@@ -7439,3 +7439,15 @@ Built: the palette (bone canvas, paper surfaces, pine accent, a forest rail: `--
 - **The welcome (first-time setup) and a helper's way in stay full-window screens** of their own: `test_brand` holds that the welcome has no logo, and the helper's screen would show its own button beside itself. They have the new palette and type.
 - **The help-me step for a card shows what is being paid beside the boxes**: the amount as the final screen the person agreed to stated it, the website, and "SIMBA never types, reads or keeps your card". **Not built, flagged:** the mockup's "Card number: filled / Expiry: filled / Security code: waiting" list. The backend learns whether the boxes are filled (a count of characters) but does not send it; that needs an additive field in `HandOver` (schema.py and schema.ts), which is for all three owners.
 - **Test runs no longer write bookings into `data/bookings.json`** (`conftest.py`, `SIMBA_BOOKINGS` per test). Until now every scripted order ("Order the book for me (practice)", number 4711, at 127.0.0.1) was kept in the real file: 46 of its 50 entries. **Flagged:** those 46 are still there; removing them is Raham's call (it is his data file).
+
+---
+
+## The final report: what it claims, and how its figures are made
+
+**Date:** 2026-11-19
+
+**Decision.** The senior project report (`docs/report/SIMBA_FYP_Report.docx`, built into the FCC template) describes SIMBA as it will stand at the defense, but reports only measured numbers as results. Everything not yet run (the 13-task live set, the model comparison, the Railways booking and FCCU application to their final screens, the safety module, the single engine, the expert review, the pilot) is written as test cases TC-31 to TC-43 with the result "Planned". Three screenshots of the dropped bus-booking flow are used and captioned as previews with sample data. The diagrams are plain UML (use case, component, class, data model, two sequence, state, deployment, activity) drawn from SVG source in `docs/report/diagrams/`, rather than the dark styled diagrams of earlier reports.
+
+**Considered.** Writing planned results as if achieved (rejected: a submitted report must not claim unrun results); leaving the bus-flow pictures out (kept, because the final and choice screens have no live pictures yet, but labelled).
+
+**Open.** The secondary advisor's name is a placeholder on the cover. The student emails and phone numbers in Appendix D, the plagiarism certificate and the plagiarism report are left for the team.
