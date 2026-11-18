@@ -49,36 +49,48 @@
      cool paper-white canvas, pure white surfaces divided by hairlines instead
      of shadows, tighter corners, and the same one teal. Every pairing below is
      re-measured (see DECISIONS.md, 2026-11-16). */
-  --canvas: #f4f5f2;
+  /* 2026-11-18, "Forest and Bone" (Raham: green and off-white, mature, not
+     childish): a warm bone canvas, paper surfaces, pine for the one thing to
+     press, and a deep forest rail that holds the person's place (`--rail-*`).
+     Measured in `test_contrast.py` like every palette before it. */
+  --canvas: #f6f4ee;
   --surface: #ffffff;
-  --sunk: #eaede8;
-  --line: #dde1db;
-  --edge: #77827c;
+  --sunk: #efece3;
+  --line: #e3ded2;
+  --edge: #7b8178;
   --field: #ffffff;
-  --ink: #121e1c;
-  --soft: #46524e;
-  --accent: #0b5e54;
-  --accent-hover: #084840;
+  --ink: #1a1f1b;
+  --soft: #4d554f;
+  --accent: #1f5a43;
+  --accent-hover: #16362b;
   --accent-ink: #ffffff;
-  --tint: #e0eeea;
-  --stuck: #9a3820;
-  --stuck-tint: #f8e0d6;
+  --tint: #e2ece5;
+  --stuck: #a3271b;
+  --stuck-tint: #f8e4e0;
+
+  /* The forest rail: the home screen's side and a task's list of steps. */
+  --rail: #16362b;
+  --rail-hover: #20473a;
+  --rail-ink: #ffffff;
+  --rail-soft: #c9d3cc;
+  --rail-faint: #93a69b;
+  --rail-mint: #a7d7b8;
 
   /* The state colours (2026-11-17, the frontend redesign), the same on every
      task screen: teal is the accent and means "SIMBA is working"; amber means
      "your turn" or "your decision"; the spotlight is the help-me step; green is
      done. Each is a bar, a pill, and nothing else, so a glance says whose turn
      it is. Text on a tint is the `-ink` of its colour, at least 4.5:1. */
-  --turn: #e9a23b;
-  --turn-tint: #fbebcf;
-  --turn-edge: #f1cf93;
-  --turn-ink: #6e4d00;
-  --done: #1f8a52;
-  --done-tint: #dff1e5;
-  --done-ink: #0f5c34;
-  --spot: #7fd3c6;
-  --spot-ground: #10221f;
-  --halo: rgb(127 211 198 / 0.35);
+  --turn: #d9932e;
+  --turn-tint: #f7e9d4;
+  --turn-edge: #ebc993;
+  --turn-ink: #6b4300;
+  --done: #2e7d4f;
+  --done-tint: #e2ece5;
+  --done-ink: #1b4d36;
+  --spot: #a7d7b8;
+  --spot-ground: #0f2a21;
+  --halo: rgb(167 215 184 / 0.4);
 
   /* A tile's picture and the pale square it sits on (2026-11-10,
      `pictures.ts`): a train, a bill, a book, and a globe for anything else.
@@ -109,20 +121,27 @@
   :root {
     color-scheme: dark;
 
-    --canvas: #0c1514;
-    --surface: #131d1c;
-    --sunk: #101918;
-    --line: #243836;
-    --edge: #62807a;
-    --field: #172625;
-    --ink: #f1f4f2;
-    --soft: #b4c1bd;
-    --accent: #7fcdbf;
-    --accent-hover: #98d9cd;
-    --accent-ink: #06201d;
-    --tint: #16312d;
+    --canvas: #0e1612;
+    --surface: #152019;
+    --sunk: #111a15;
+    --line: #263a30;
+    --edge: #6b8577;
+    --field: #18251e;
+    --ink: #eef2ec;
+    --soft: #b5c2b9;
+    --accent: #8fd0aa;
+    --accent-hover: #a7ddbc;
+    --accent-ink: #0a1f15;
+    --tint: #173126;
     --stuck: #f0a083;
     --stuck-tint: #3c2017;
+
+    --rail: #0a120e;
+    --rail-hover: #14231b;
+    --rail-ink: #f2f5f1;
+    --rail-soft: #b8c6bd;
+    --rail-faint: #82978a;
+    --rail-mint: #a7d7b8;
 
     --turn: #e9a23b;
     --turn-tint: #3a2a0c;
@@ -232,6 +251,12 @@
   --color-done-ink: var(--done-ink);
   --color-spot: var(--spot);
   --color-spot-ground: var(--spot-ground);
+  --color-rail: var(--rail);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-soft: var(--rail-soft);
+  --color-rail-faint: var(--rail-faint);
+  --color-rail-mint: var(--rail-mint);
 
   /* Depth. Soft, low, and warm-tinted in the light theme. */
   --shadow-card: var(--shadow-card);
@@ -258,22 +283,32 @@
      sized for a general audience at arm's length; this one is sized for the
      audience the product is for, and for a 1280x800 window that the old
      column left two-thirds empty. */
-  --text-caption: 18px;
+  /* 2026-11-18, Forest and Bone: brought down to a 19px body, GOV.UK's body
+     size for public services, from 23px. At 23px every heading had to be 38
+     to 72px to stand above it, and that scale is what read as childish
+     (Raham). The hierarchy now comes from the serif titles and from weight,
+     not from size alone. Flagged in DECISIONS.md: it reverses 2026-09-21. */
+  --text-caption: 15px;
   --text-caption--line-height: 1.45;
-  --text-small: 20px;
+  --text-small: 16px;
   --text-small--line-height: 1.5;
-  --text-body: 23px;
-  --text-body--line-height: 1.5;
-  --text-lead: 26px;
-  --text-lead--line-height: 1.4;
-  --text-title: 30px;
+  --text-body: 19px;
+  --text-body--line-height: 1.55;
+  --text-lead: 21px;
+  --text-lead--line-height: 1.45;
+  --text-title: 24px;
   --text-title--line-height: 1.3;
-  --text-heading: 38px;
-  --text-heading--line-height: 1.22;
-  --text-display: 48px;
+  --text-heading: 30px;
+  --text-heading--line-height: 1.2;
+  --text-display: 36px;
   --text-display--line-height: 1.15;
-  --text-hero: 72px;
-  --text-hero--line-height: 1.02;
+  --text-hero: 44px;
+  --text-hero--line-height: 1.08;
+
+  /* Titles in a book serif (2026-11-18): the focal sentence of a screen reads
+     as written, not as an app's label. Newsreader when installed, else
+     Georgia, which every Windows machine has; never a fetched font. */
+  --font-display: "Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif;
 
   /* Corners. Soft everywhere; nothing on screen is sharp. */
   --radius-sm: 8px;
@@ -311,8 +346,10 @@ body {
    it. The ring is drawn on :focus, not :focus-visible, because a box being
    typed into should say so however it was reached. */
 .simba-field {
+  /* 2px again (2026-11-18): thinned to 1.5px on 2026-11-16, against the
+     2026-10-15 decision that an empty box must look ready to type in. */
   background-color: var(--field);
-  border: 1.5px solid var(--edge);
+  border: 2px solid var(--edge);
   color: var(--ink);
   outline: none;
   transition: border-color 0.2s, outline-color 0.2s;
@@ -331,7 +368,7 @@ body {
 
 .simba-field-frame {
   background-color: var(--field);
-  border: 1.5px solid var(--edge);
+  border: 2px solid var(--edge);
   transition: border-color 0.2s, outline-color 0.2s;
 }
 

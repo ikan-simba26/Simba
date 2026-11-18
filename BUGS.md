@@ -152,3 +152,8 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Steps:** live, "Is FCCU taking Computer Science admissions for Spring 2027?".
 - **Actual:** on FCCU's Admissions page the link to the Bachelor's page reads "APPLY NOW"; SIMBA treated it as a change and showed a final screen for a question. Safe (nothing was sent; the checker pressed Don't), but wrong for the person. Worked round with a site note (the next run passed); the general rule is flagged in DECISIONS.md.
 - **Status:** worked round
+
+### F1 — In the task frame the step could scroll sideways and lose its left edge
+- **Found (2026-11-18, real window, 150%):** a step's icon and buttons touched the white panel's left edge; the panel had been scrolled 24px sideways.
+- **Cause:** StepShell's level-1 outline (`absolute -inset-x-12`) is invisible inside the frame but was still laid out 48px wider than the middle panel, so the panel could scroll; a press scrolled it. Since the frame of 2026-11-17.
+- **Fix:** the outline is not drawn inside the frame. **Status:** fixed (seen in the real window).

@@ -21,13 +21,14 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import lionMint from "../../../assets/brand/simba-lion-mint.svg";
 import lionTeal from "../../../assets/brand/simba-lion-teal.svg";
-import { FRAME, STATUS } from "../copy";
+import { BRAND, FRAME, STATUS } from "../copy";
 import { EASE, MOTION } from "../design";
 import { brief, firstLine } from "../journey";
 import { FramedContext } from "./framed";
 import { usePresenceMode } from "../presenceMode";
 import { useStore } from "../store";
 import { LevelControl } from "./LevelControl";
+import { StatusLine } from "./StatusLine";
 import { TheCard } from "./TheCard";
 import { CheckIcon } from "./ui";
 
@@ -65,11 +66,15 @@ export function StateBar() {
   );
 }
 
-const PILL: Record<"working" | "turn" | "decision" | "done", { words: string; box: string; dot: string }> = {
-  working: { words: FRAME.working, box: "bg-accent text-accent-ink", dot: "bg-spot simba-halo" },
+const PILL: Record<"working" | "turn" | "decision" | "done" | "stuck" | "calm",
+                   { words: string; box: string; dot: string }> = {
+  working: { words: FRAME.working, box: "bg-accent text-accent-ink", dot: "bg-spot" },
   turn: { words: FRAME.turn, box: "bg-turn-tint text-turn-ink", dot: "bg-turn" },
   decision: { words: FRAME.decision, box: "bg-turn-tint text-turn-ink", dot: "bg-turn" },
   done: { words: FRAME.done, box: "bg-done-tint text-done-ink", dot: "bg-done" },
+  // The closing screens inside the frame (2026-11-18).
+  stuck: { words: FRAME.stuck, box: "bg-stuck-tint text-stuck", dot: "bg-stuck" },
+  calm: { words: FRAME.calm, box: "bg-sunk text-soft", dot: "bg-edge" },
 };
 
 export function Lion({ className = "h-10 w-10" }: { className?: string }) {
@@ -81,8 +86,9 @@ export function Lion({ className = "h-10 w-10" }: { className?: string }) {
   );
 }
 
-/** The left panel is 250 wide, the card 360, and the gap between them 24. */
-const SIDE = { left: 250, right: 360, gap: 24 };
+/** The forest rail is 288 wide, the card 320, and the gap before the card 24
+ *  (2026-11-18, Forest and Bone). */
+const SIDE = { left: 288, right: 320, gap: 24 };
 
 export function TaskFrame({ children, centre }: { children: ReactNode; centre?: ReactNode }) {
   const { level, step, task, asking, answered, respond, stopTask, levelLocked, chooseLevel,
@@ -93,49 +99,85 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
   const goal = task?.goal ?? asking ?? "";
   // The simplest level folds the sides away; a final screen never folds.
   const folded = level === 3 && !step?.final;
+  const ended = phase === "done" || phase === "stuck" || phase === "calm";
   const stop = step && !answered ? step.actions.find((action) => action.kind === "secondary") : undefined;
-  const pill = PILL[phase === "turn" || phase === "decision" || phase === "done" ? phase : "working"];
+  const pill = PILL[phase === "turn" || phase === "decision" || phase === "done" || phase === "stuck"
+    || phase === "calm" ? phase : "working"];
   const move = { duration: reduce ? 0 : MOTION.slow, ease: EASE };
 
   return (
     <FramedContext.Provider value>
-      <div className="simba-canvas flex h-full min-h-0 flex-col bg-canvas pt-1.5" data-testid="task-frame"
+      <div className="flex h-full min-h-0 bg-canvas" data-testid="task-frame"
            data-phase={phase ?? undefined} data-folded={folded ? "true" : undefined}>
-        <header className="flex h-[72px] shrink-0 items-center justify-between gap-4 border-b border-line
-                           bg-surface px-8 short:h-12 short:px-5">
+        {/* The forest rail (2026-11-18): the task in the person's words, and
+            every step so far, the one now at its foot. It folds away with the
+            card at the simplest level, as the "So far" panel did. */}
+        <motion.div aria-hidden={folded} className="min-h-0 shrink-0 overflow-hidden bg-rail" initial={false}
+                    animate={{ width: folded ? 0 : SIDE.left, opacity: folded ? 0 : 1 }}
+                    transition={move}>
+          <div className="flex h-full w-[288px] flex-col gap-6 px-4 pt-6 pb-4 short:gap-3 short:pt-4">
+            <div className="flex items-center gap-2.5 px-2">
+              <img src={lionMint} alt="" className="h-7 w-7 object-contain" />
+              <span className="text-small font-semibold uppercase tracking-[0.08em] text-rail-ink">{BRAND.name}</span>
+            </div>
+            <div className="flex flex-col gap-1.5 px-2">
+              <span className="text-caption font-semibold text-rail-mint">{FRAME.yourTask}</span>
+              <p className="font-display text-title leading-[1.25] text-rail-ink line-clamp-4 short:text-lead">
+                {goal}
+              </p>
+            </div>
+            <SoFar />
+            {/* Connected or not, at the rail's foot (2026-11-18): it was pinned to
+                the window's corner and drew over the step now. */}
+            <div className="border-t border-white/10 pt-3">
+              <StatusLine activity={mode} inline onRail />
+            </div>
+          </div>
+        </motion.div>
+
+        <div className="simba-canvas flex min-h-0 min-w-0 flex-1 flex-col pt-1.5">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-line
+                           px-8 short:h-12 short:px-5">
           <div className="flex min-w-0 items-center gap-3">
             {/* The presence mark (2026-11-17): the lion, with a halo while SIMBA works.
                 Announced as it always was: "Working on it", "Your turn". */}
-            <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full short:h-10
-                              short:w-10 ${phase === "working" ? "simba-halo" : ""}`}
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full short:h-9
+                              short:w-9 ${phase === "working" ? "simba-halo" : ""}`}
                   role="status" aria-live="polite" aria-label={STATUS[mode]}
                   data-presence={mode} data-size="small" data-testid="frame-lion">
-              <Lion className="h-9 w-9 short:h-8 short:w-8" />
+              <Lion className="h-8 w-8 short:h-7 short:w-7" />
             </span>
-            <span className="truncate text-small font-semibold text-ink" data-testid="frame-title">
-              {goal}
+            <span className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1 text-small
+                              font-semibold ${pill.box}`} data-testid="state-pill">
+              <span aria-hidden className={`h-2 w-2 rounded-full ${pill.dot}`} />
+              {pill.words}
             </span>
+            {/* With the rail folded away, the task is named here instead. */}
+            {folded && (
+              <span className="truncate text-small font-semibold text-ink" data-testid="frame-title">
+                {goal}
+              </span>
+            )}
           </div>
-          <span className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-1 text-small font-medium
-                            ${pill.box}`} data-testid="state-pill">
-            <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${pill.dot}`} />
-            {pill.words}
-          </span>
           <div className="flex shrink-0 items-center gap-4">
-            <span className="flex items-center gap-1" data-testid="frame-levels">
-              <span className="text-small text-soft">{FRAME.show}</span>
-              <LevelControl />
-            </span>
+            {/* Not on an ending (2026-11-18): there is nothing left to show
+                more or less of, and every button on an ending leads onward. */}
+            {phase !== "done" && phase !== "stuck" && phase !== "calm" && (
+              <span className="flex items-center gap-1" data-testid="frame-levels">
+                <span className="text-small text-soft">{FRAME.show}</span>
+                <LevelControl />
+              </span>
+            )}
             {stop ? (
               <button type="button" onClick={() => respond(stop.id, {})} data-testid="frame-stop"
-                      className="min-h-12 rounded-md border border-edge bg-surface px-5 text-small
-                                 font-medium text-ink shadow-press hover:bg-sunk">
+                      className="min-h-11 rounded-lg border border-edge bg-surface px-5 text-small
+                                 font-semibold text-ink hover:bg-sunk short:min-h-10">
                 {stop.label}
               </button>
             ) : !step && phase === "working" ? (
               <button type="button" onClick={stopTask} data-testid="frame-stop"
-                      className="min-h-12 rounded-md border border-edge bg-surface px-5 text-small
-                                 font-medium text-ink shadow-press hover:bg-sunk">
+                      className="min-h-11 rounded-lg border border-edge bg-surface px-5 text-small
+                                 font-semibold text-ink hover:bg-sunk short:min-h-10">
                 {FRAME.stop}
               </button>
             ) : null}
@@ -157,16 +199,8 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
           )}
         </AnimatePresence>
 
-        <div className={`flex min-h-0 flex-1 px-8 pt-5 short:px-5 short:pt-2 ${
-                     folded ? "pb-10 short:pb-10" : "pb-4 short:pb-2"}`}>
-          <motion.div aria-hidden={folded} className="min-h-0 shrink-0 overflow-hidden"
-                      initial={false}
-                      animate={{ width: folded ? 0 : SIDE.left, opacity: folded ? 0 : 1,
-                                 marginRight: folded ? 0 : SIDE.gap }}
-                      transition={move}>
-            <SoFar />
-          </motion.div>
-
+        <div className={`flex min-h-0 flex-1 px-8 pt-6 short:px-5 short:pt-2 ${
+                     folded ? "pb-10 short:pb-10" : "pb-6 short:pb-2"}`}>
           <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-surface
                            shadow-card" data-testid="frame-centre" data-phase={phase ?? undefined}
                 style={phase === "turn" || phase === "decision"
@@ -181,12 +215,16 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
             {trustOpen && centre}
           </main>
 
-          <motion.div aria-hidden={folded} className="min-h-0 shrink-0 overflow-hidden" initial={false}
-                      animate={{ width: folded ? 0 : SIDE.right, opacity: folded ? 0 : 1,
-                                 marginLeft: folded ? 0 : SIDE.gap }}
+          {/* On an ending the card goes (2026-11-18): the results take the whole
+              middle (nine trains, a bill), and the card would only repeat the
+              first of them. The rail keeps the task and its steps. */}
+          <motion.div aria-hidden={folded || ended} className="min-h-0 shrink-0 overflow-hidden" initial={false}
+                      animate={{ width: folded || ended ? 0 : SIDE.right, opacity: folded || ended ? 0 : 1,
+                                 marginLeft: folded || ended ? 0 : SIDE.gap }}
                       transition={move}>
-            <TheCard />
+            {!ended && <TheCard />}
           </motion.div>
+        </div>
         </div>
       </div>
     </FramedContext.Provider>
@@ -199,18 +237,18 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
  *  an answer the person gave and nothing has been done on the website yet. */
 function Chip({ text, testid, onChange }: { text: string; testid?: string; onChange?: () => void }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-line bg-surface px-3 py-2.5 text-small
-                   leading-snug text-ink short:py-2" data-testid={testid ?? "chip"}>
-      <span aria-hidden className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full
-                                    bg-accent text-accent-ink">
-        <CheckIcon size={14} />
+    <div className="flex items-start gap-3 rounded-lg px-2 py-2 text-small leading-snug text-rail-soft
+                   short:py-1.5" data-testid={testid ?? "chip"}>
+      <span aria-hidden className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full
+                                    bg-rail-hover text-rail-mint">
+        <CheckIcon size={12} />
       </span>
       <span className="min-w-0 flex-1 break-words line-clamp-3">{text}</span>
       {onChange && (
         <button type="button" onClick={onChange} aria-label={FRAME.changeThis(text)}
                 data-testid="chip-change"
-                className="-my-1 min-h-9 shrink-0 rounded-md px-2 text-small font-semibold text-accent
-                           underline underline-offset-4 hover:bg-tint">
+                className="-my-1 min-h-9 shrink-0 rounded-md px-2 text-small font-semibold text-rail-mint
+                           underline underline-offset-4 hover:bg-rail-hover">
           {FRAME.change}
         </button>
       )}
@@ -219,14 +257,16 @@ function Chip({ text, testid, onChange }: { text: string; testid?: string; onCha
 }
 
 function SoFar() {
-  const { done, task, asking, step, checklist, answered, answerLog, committed, completed, declined,
+  const { done, step, checklist, answered, answerLog, committed, completed, declined,
           stoppedByPerson, failed, help, handover, changeAnswer } = useStore();
   const phase = usePhase();
-  const goal = task?.goal ?? asking ?? "";
   // The checklist's lines before the one being done are finished too.
   const finishedRows = checklist.slice(0, -1).map((row) => brief(row.label, 48));
   const chips = [...done, ...finishedRows].filter((text, index, all) => text && text !== all[index - 1]);
-  const now = step && !answered
+  const ended = phase === "done" || phase === "stuck" || phase === "calm";
+  const now = phase === "done" ? FRAME.nowDone : phase === "stuck" ? FRAME.nowStuck
+    : phase === "calm" ? FRAME.nowCalm
+    : step && !answered
     ? brief(firstLine(step.instruction), 70)
     : checklist.length > 0 ? brief(checklist[checklist.length - 1].label, 70) : FRAME.nowWorking;
   const turn = phase === "turn" || phase === "decision";
@@ -247,19 +287,9 @@ function SoFar() {
   }, [chips.length, reduce]);
 
   return (
-    <aside aria-label={FRAME.soFar} className="flex h-full w-[250px] flex-col gap-3 pb-9" data-testid="so-far">
-      <p className="text-small font-semibold text-soft">{FRAME.soFar}</p>
-      <div className="simba-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
-        {goal && (
-          <div className="flex items-start gap-3 rounded-lg border border-line bg-surface px-3 py-2.5
-                         text-small leading-snug text-ink short:py-2" data-testid="chip-asked">
-            <span aria-hidden className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center
-                                          rounded-full bg-accent text-accent-ink"><CheckIcon size={14} /></span>
-            <span className="min-w-0 break-words line-clamp-3">
-              <span className="text-soft">{FRAME.asked}</span> {goal}
-            </span>
-          </div>
-        )}
+    <aside aria-label={FRAME.soFar} className="flex min-h-0 flex-1 flex-col gap-2" data-testid="so-far">
+      <p className="px-2 text-caption font-semibold text-rail-mint">{FRAME.soFar}</p>
+      <div className="simba-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-1">
         {chips.map((text, index) => {
           const record = recordOf(text);
           return <Chip key={`${index}-${text}`} text={text}
@@ -267,10 +297,20 @@ function SoFar() {
         })}
         <div ref={end} aria-hidden className="h-px shrink-0" />
       </div>
-      <p className={`rounded-lg border-2 px-3 py-2.5 text-small font-semibold leading-snug
-                     ${turn ? "border-turn bg-turn-tint text-turn-ink" : "border-accent bg-tint text-accent"}`}
-         data-testid="chip-now" aria-current="step">
-        <span>{FRAME.now}</span> <span className="break-words line-clamp-3">{now}</span>
+      <p className="flex items-start gap-3 rounded-lg bg-rail-hover px-2 py-2.5 text-small font-semibold
+                    leading-snug text-rail-ink" data-testid="chip-now" aria-current="step">
+        {ended ? (
+          <span aria-hidden className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full
+                                        ${phase === "done" ? "bg-rail-mint text-rail" : "bg-rail text-rail-soft"}`}>
+            <CheckIcon size={12} />
+          </span>
+        ) : (
+          <span aria-hidden className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full
+                                        border-2 ${turn ? "border-turn" : "border-rail-mint"}`}>
+            <span className={`h-2 w-2 rounded-full ${turn ? "bg-turn" : "bg-rail-mint"}`} />
+          </span>
+        )}
+        <span className="min-w-0"><span>{FRAME.now}</span> <span className="break-words line-clamp-3">{now}</span></span>
       </p>
     </aside>
   );

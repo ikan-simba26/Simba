@@ -192,7 +192,9 @@ def test_it_sits_at_the_end_of_the_cards_first_line(browser, overlay: str,  # no
         page.close()
 
 
-TALL = {**DAY, "instruction": " ".join(["What day are you travelling?"] * 6)}
+# Too tall to fit a 632px window. Six repeats were enough at the old 23px body;
+# at 19px (2026-11-18) it fits, so the guard's notice never came: fourteen.
+TALL = {**DAY, "instruction": " ".join(["What day are you travelling?"] * 14)}
 
 
 def test_a_notice_never_covers_the_button(browser, overlay: str,  # noqa: F811

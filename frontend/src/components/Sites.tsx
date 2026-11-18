@@ -187,7 +187,7 @@ export function AddSite() {
     <div className="flex min-h-[calc(100dvh-176px)] flex-col justify-center gap-5
                     short:min-h-[calc(100dvh-92px)] short:gap-3" data-testid="add-site-screen">
       <div className="flex flex-col gap-2">
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink short:text-heading">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink short:text-heading">
           {SITES.addAsk}
         </h1>
         <p className="text-lead text-ink short:text-body">{SITES.addDetail}</p>

@@ -35,7 +35,7 @@ export function StuckNote({ reason, suggestion, unconfirmed = false }: {
       transition={ARRIVE}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-display font-semibold tracking-[-0.015em] text-stuck">
+      <h1 className="text-display font-display font-normal tracking-[-0.01em] text-stuck">
         {unconfirmed ? STOPPED.unconfirmed : STOPPED.heading}
       </h1>
       {/* A change the site did not confirm: the reason is the message, read

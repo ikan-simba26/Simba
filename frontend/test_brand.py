@@ -512,8 +512,10 @@ def test_it_sits_top_left_and_touches_nothing(
         assert not logo["on_the_screen"], logo
         assert not logo["scrolls"], logo
         assert logo["presses"] == "none", logo
-        # The presence mark is still SIMBA's sign on the same screen.
-        assert page.get_by_test_id("shape").count() == 1
+        # SIMBA's sign on the same screen: since the home redesigns of 17 and
+        # 18 November it is the connection line at the foot of the forest
+        # rail ("Connected · Ready"), not the turning shape.
+        assert page.get_by_test_id("status-line").count() == 1
     finally:
         page.context.close()
 

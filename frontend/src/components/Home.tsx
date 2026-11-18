@@ -57,10 +57,13 @@ export function looksLikeAddress(text: string): boolean {
  * first letter on its kind's colour otherwise, and until the icon arrives.
  * Never from a third party: only the website itself is asked.
  */
-export function SiteIcon({ address, name, genre, size = 44, solid = false }:
+export function SiteIcon({ address, name, genre, size = 44, solid = false, calm = false }:
                          { address: string; name: string; genre: string; size?: number;
                            /** The first screen's cards (2026-11-17): the kind's colour, a light letter. */
-                           solid?: boolean }) {
+                           solid?: boolean;
+                           /** Forest and Bone (2026-11-18): every card's letter in pine on sage,
+                            *  so the cards read as one set, not a row of four colours. */
+                           calm?: boolean }) {
   let icon: string | null = null;
   try {
     const url = new URL(address);
@@ -74,8 +77,8 @@ export function SiteIcon({ address, name, genre, size = 44, solid = false }:
     <span className="relative flex shrink-0 items-center justify-center overflow-hidden
                      rounded-lg font-semibold"
           style={{ width: size, height: size, fontSize: Math.round(size * 0.5),
-                   background: solid ? `var(--pic-${kind})` : `var(--pic-${kind}-tint)`,
-                   color: solid ? "var(--surface)" : `var(--pic-${kind})` }}
+                   background: calm ? "var(--tint)" : solid ? `var(--pic-${kind})` : `var(--pic-${kind}-tint)`,
+                   color: calm ? "var(--accent)" : solid ? "var(--surface)" : `var(--pic-${kind})` }}
           data-testid="site-icon" data-icon={state} aria-hidden>
       {state !== "shown" && (name.trim()[0] ?? "?").toUpperCase()}
       {icon && state !== "none" && (
@@ -114,7 +117,7 @@ function Body({ children }: { children: React.ReactNode }) {
 
 /** How many website cards the first screen shows before "See all": two rows
  *  of four, the last one being "Another website". */
-const SHOWN_SITES = 7;
+const SHOWN_SITES = 5;
 
 /** Run one thing a website can do, as a suggestion pressed. */
 function runTask(site: CatalogueSite, task: CatalogueTask): void {
@@ -196,7 +199,7 @@ function Where() {
                           shadow-card short:gap-2.5 short:px-6 short:py-4">
         <p className="text-small text-soft" data-testid="greeting">{HOME.hello(hour, profile.name)}</p>
         <label htmlFor="home-goal"
-               className="text-heading font-bold leading-[1.1] tracking-[-0.02em] text-ink
+               className="font-display text-display font-normal leading-[1.1] tracking-[-0.01em] text-ink
                           short:text-title">
           {HOME.question}
         </label>
@@ -283,15 +286,15 @@ function Where() {
                 <section key={genre} aria-label={genre} data-testid="site-genre"
                          className="flex flex-col gap-2">
                   <p className="text-small font-semibold text-soft">{genre}</p>
-                  <div className="grid grid-cols-4 gap-3.5 short:gap-2.5">
+                  <div className="grid grid-cols-3 gap-3.5 short:gap-2.5">
                     {inGenre.map((site) => <SiteCard key={`${genre}-${site.id}`} site={site} />)}
                   </div>
                 </section>
               ))}
-              <div className="grid grid-cols-4 gap-3.5"><AnotherCard /></div>
+              <div className="grid grid-cols-3 gap-3.5"><AnotherCard /></div>
             </div>
           ) : (
-            <div className="grid grid-cols-4 gap-3.5 short:gap-2.5" data-testid="site-grid">
+            <div className="grid grid-cols-3 gap-3.5 short:gap-2.5" data-testid="site-grid">
               {shown.map((site) => <SiteCard key={site.id} site={site} />)}
               <AnotherCard />
             </div>
@@ -303,7 +306,7 @@ function Where() {
 }
 
 const CARD =
-  "flex min-h-[84px] min-w-0 items-center gap-3.5 rounded-2xl border bg-surface p-4 text-left "
+  "flex min-h-[80px] min-w-0 items-center gap-3.5 rounded-xl border bg-surface px-4 py-3.5 text-left "
   + "transition-[box-shadow,border-color,transform] duration-200 hover:border-accent/50 "
   + "hover:shadow-lift active:translate-y-px short:min-h-[68px] short:gap-2.5 short:p-2.5";
 
@@ -313,17 +316,17 @@ function SiteCard({ site }: { site: CatalogueSite }) {
   return (
     <button type="button" data-testid="site" title={hostOf(site.address)} aria-label={site.name}
             onClick={() => chooseSite(site.id)} className={`${CARD} border-line`}>
-      <SiteIcon address={site.address} name={site.name} genre={site.genre} size={48} solid />
+      <SiteIcon address={site.address} name={site.name} genre={site.genre} size={44} calm />
       <span className="flex min-w-0 flex-col">
         {/* Without a name's aside in brackets, which the kind already says: "(practice copy)". */}
-        <span className="line-clamp-2 text-small font-semibold leading-tight text-ink">
+        <span className="line-clamp-2 text-body font-semibold leading-tight text-ink" data-testid="site-name">
           {site.name.replace(/\s*\([^)]*\)\s*$/, "")}
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="line-clamp-1 text-small text-soft">{site.genre}</span>
           {(site.tested || site.look_up_only) && (
             <strong data-testid={site.look_up_only ? "badge-lookup" : "badge-tested"}
-                  className="rounded-full bg-tint px-2 text-small font-semibold text-accent">
+                  className="whitespace-nowrap rounded-full bg-tint px-2 text-caption font-semibold text-accent">
               {site.look_up_only ? HOME.lookUpOnlyBadge : HOME.testedBadge}
             </strong>
           )}
@@ -549,7 +552,7 @@ function There({ site }: { site: CatalogueSite | null }) {
             </span>
           </p>
         )}
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink
                        short:text-heading" data-testid="there-heading">
           {site ? SITES.whatThere : SITES.anotherAsk}
         </h1>

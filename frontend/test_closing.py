@@ -108,7 +108,9 @@ def test_with_no_findings_it_says_what_happened_instead_of_the_goal(
 
     assert page.get_by_test_id("explanation").inner_text() == (
         "You are registered for MATH-210 section 001.")
-    assert GOAL not in page.inner_text("body")
+    # The ending's own words, in the middle: since 2026-11-18 the forest rail
+    # beside it names the task, as on every task screen.
+    assert GOAL not in page.get_by_test_id("frame-centre").inner_text()
 
 
 THREE = [
@@ -417,10 +419,12 @@ def test_each_train_shows_when_it_leaves_and_arrives_and_how_long(
     # Each ticket inside the answer's card, as wide as the buttons under it
     # (2026-10-16: on the live site this pair pushed the card 112px wider),
     # and nothing to scroll.
-    card = page.get_by_test_id("findings").locator("xpath=ancestor::*[contains(@class,'rounded-xl')][1]")
-    right = card.bounding_box()["x"] + card.bounding_box()["width"]
+    # Since 2026-11-18 the answer sits in the task frame's middle panel, not a
+    # card of its own: the buttons' right edge is the answer's.
     done = page.get_by_role("button", name="Back to start").bounding_box()
-    assert abs(right - (done["x"] + done["width"])) < 2, (right, done)
+    right = done["x"] + done["width"]
+    found = page.get_by_test_id("findings").bounding_box()
+    assert found["x"] + found["width"] <= right + 1, (found, done)
     for ticket in page.get_by_test_id("ticket").all():
         box = ticket.bounding_box()
         assert box["x"] + box["width"] <= right, box
@@ -485,8 +489,9 @@ def test_a_registration_quotes_the_portals_confirmation(
 
     assert page.get_by_test_id("scope").inner_text() == script[-1][1]["scope"]
     assert page.get_by_test_id("confirmation").inner_text() == script[-1][1]["confirmation"]
-    # The goal is not repeated where the line says what changed.
-    assert GOAL not in page.inner_text("body")
+    # The goal is not repeated where the line says what changed (the forest
+    # rail beside it names the task, as on every task screen, since 2026-11-18).
+    assert GOAL not in page.get_by_test_id("frame-centre").inner_text()
     # No caveat sent, none shown.
     assert page.get_by_test_id("caveat").count() == 0
 

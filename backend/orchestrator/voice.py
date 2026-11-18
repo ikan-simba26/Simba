@@ -974,6 +974,13 @@ def stop_choice() -> StepAction:
     return StepAction(id=CANCEL_ID, label=STOP, kind="secondary")
 
 
+def card_other_ways() -> list[StepAction]:
+    """Beside "use this card" (2026-11-18, moved here from `loop.py` so the
+    voice is set in one place): type it myself, or don't pay now."""
+    return [StepAction(id=MYSELF_ID, label=TYPE_MYSELF, kind="secondary"),
+            StepAction(id=DECLINE_ID, label=DONT_PAY_NOW, kind="secondary")]
+
+
 def typing_detail(said: str) -> str:
     return f"Type {said}"
 

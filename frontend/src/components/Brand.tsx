@@ -121,10 +121,13 @@ function Logo({ light, dark, className }: { light: string; dark: string; classNa
 }
 
 /** The small horizontal logo, in the first screen's top bar (2026-11-17). */
-export function BrandMark() {
+export function BrandMark({ onRail = false }: { onRail?: boolean }) {
+  // On the forest rail (2026-11-18) the ground is dark in both themes, so the
+  // logo drawn for a dark ground is used in both.
   return (
-    <span data-testid="home-logo" className="flex items-center">
-      <Logo light={horizontal} dark={horizontalDark} className="h-10 w-auto short:h-9" />
+    <span data-testid="home-logo" className="pointer-events-none flex items-center">
+      <Logo light={onRail ? horizontalDark : horizontal} dark={horizontalDark}
+            className={onRail ? "h-9 w-auto short:h-8" : "h-10 w-auto short:h-9"} />
     </span>
   );
 }

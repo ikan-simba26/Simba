@@ -133,7 +133,7 @@ export function Welcome() {
 function Heading({ ask, detail }: { ask: string; detail: string }) {
   return (
     <div className="flex flex-col gap-3 short:gap-2">
-      <h1 className="text-display font-semibold tracking-[-0.015em] text-ink short:text-heading">
+      <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink short:text-heading">
         {ask}
       </h1>
       <p className="text-lead text-soft short:text-body">{detail}</p>

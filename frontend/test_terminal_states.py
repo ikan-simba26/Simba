@@ -48,7 +48,9 @@ FRONTEND = Path(__file__).resolve().parent
 BUILD = FRONTEND.parent / ".scratch" / "overlay-terminal"
 
 GOAL = "Find out what I owe"
-GREETING = "Where do you want to go?"
+# The home screen's question since the 17 November redesign; it was
+# "Where do you want to go?" until then, and this test still waited for it.
+GREETING = "What would you like to do?"
 
 # In a script, wait here for the overlay's `step.response` before going on.
 AWAIT_RESPONSE = "(await step.response)"

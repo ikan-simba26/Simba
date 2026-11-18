@@ -1387,7 +1387,7 @@ class OpenGoalPlanner(LLMPlanner):
                 self._site_options = {f"{OPTION_ID_PREFIX}{i}": text for i, text in enumerate(labels)}
                 actions = [StepAction(id=key, label=text, kind="primary")
                            for key, text in self._site_options.items()]
-                actions.append(StepAction(id=voice.CANCEL_ID, label=voice.STOP, kind="secondary"))
+                actions.append(voice.stop_choice())
                 return Move(instruction=question, detail=voice.WHICH_ONE_SITE, operations=[],
                             expect=Expectation(), fields=[], actions=actions, question=True,
                             kind="choose")
@@ -1425,7 +1425,7 @@ class OpenGoalPlanner(LLMPlanner):
                 self._method_options = ways
                 actions = [StepAction(id=key, label=voice.short_name(_without_icons(e.label))
                                       or e.label, kind="primary") for key, e in ways.items()]
-                actions.append(StepAction(id=voice.CANCEL_ID, label=voice.STOP, kind="secondary"))
+                actions.append(voice.stop_choice())
                 return Move(instruction=voice.PAY_HOW, detail=voice.PAY_HOW_DETAIL,
                             operations=[], expect=Expectation(), fields=[], actions=actions,
                             question=True, kind="choose")
@@ -1502,7 +1502,7 @@ class OpenGoalPlanner(LLMPlanner):
             actions.append(StepAction(id=key, label=card.name, kind="primary",
                                       sub=card.price or None, picture=picture))
         self._card_options = options
-        actions.append(StepAction(id=voice.CANCEL_ID, label=voice.STOP, kind="secondary"))
+        actions.append(voice.stop_choice())
         return Move(instruction=voice.WHICH_ONE, detail=voice.WHICH_ONE_DETAIL, operations=[],
                     expect=Expectation(), fields=[], actions=actions, question=True,
                     kind="choose")
@@ -1592,7 +1592,7 @@ class OpenGoalPlanner(LLMPlanner):
             self._site_options = {f"{OPTION_ID_PREFIX}{i}": text for i, text in enumerate(options)}
             actions = [StepAction(id=key, label=text, kind="primary")
                        for key, text in self._site_options.items()]
-            actions.append(StepAction(id=voice.CANCEL_ID, label=voice.STOP, kind="secondary"))
+            actions.append(voice.stop_choice())
             return Move(instruction=question, detail=voice.WHICH_ONE_SITE, operations=[],
                         expect=Expectation(), fields=[], actions=actions, question=True,
                         kind="choose")
@@ -1638,7 +1638,7 @@ class OpenGoalPlanner(LLMPlanner):
         self._site_options = {f"{OPTION_ID_PREFIX}{i}": text for i, text in enumerate(options)}
         actions = [StepAction(id=key, label=text, kind="primary")
                    for key, text in self._site_options.items()]
-        actions.append(StepAction(id=voice.CANCEL_ID, label=voice.STOP, kind="secondary"))
+        actions.append(voice.stop_choice())
         return Move(instruction=question, detail=voice.WHICH_ONE_SITE, operations=[],
                     expect=Expectation(), fields=[], actions=actions, question=True,
                     kind="choose")

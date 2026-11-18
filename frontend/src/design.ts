@@ -10,14 +10,14 @@
 
 /** The type scale in pixels. Mirrors `--text-*` in `index.css`. */
 export const TYPE = {
-  caption: 18,
-  small: 20,
-  body: 23,
-  lead: 26,
-  title: 30,
-  heading: 38,
-  display: 48,
-  hero: 72,
+  caption: 15,
+  small: 16,
+  body: 19,
+  lead: 21,
+  title: 24,
+  heading: 30,
+  display: 36,
+  hero: 44,
 } as const;
 
 /** How wide the column is. Most of the 1280px window, with room either side. */

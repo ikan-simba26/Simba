@@ -36,7 +36,7 @@ export function TheCard() {
   const model = useMemo(
     () => buildCard({ goal, genre: taskSite?.genre, site: taskSite?.name ?? null, facts,
                       final: finalDetails, findings: completed?.findings ?? findingsSoFar,
-                      step: step && !step.routine ? step : null }),
+                      step: step && !step.routine ? step : null, done: Boolean(completed) }),
     [goal, taskSite, facts, finalDetails, findingsSoFar, step, completed]);
   return <CardView model={model} />;
 }
@@ -55,7 +55,7 @@ export function CardView({ model, number, saved = false }: {
   return (
     <aside aria-label={copy.title} data-testid="the-card" data-shape={model.shape}
            data-complete={complete ? "true" : undefined}
-           className={`flex h-full w-[360px] flex-col overflow-hidden rounded-xl bg-surface shadow-card
+           className={`flex h-full w-[320px] flex-col overflow-hidden rounded-xl bg-surface shadow-card
                        ${complete ? "border-2 border-turn" : "border border-line"}`}>
       <div className="flex shrink-0 items-center justify-between gap-3 bg-accent px-5 py-3 text-accent-ink
                       short:py-2">
@@ -63,6 +63,9 @@ export function CardView({ model, number, saved = false }: {
         {complete ? (
           <span className="rounded-full bg-turn-tint px-3 py-0.5 text-small font-semibold text-turn-ink"
                 data-testid="card-status">{CARD.complete}</span>
+        ) : model.done ? (
+          <span className="rounded-full bg-done-tint px-3 py-0.5 text-small font-semibold text-done-ink"
+                data-testid="card-status">{CARD.found}</span>
         ) : (
           <span className="text-small opacity-90" data-testid="card-status">{CARD.filling}</span>
         )}
@@ -97,7 +100,8 @@ export function CardView({ model, number, saved = false }: {
 
       <p className="shrink-0 border-t border-dashed border-line px-5 py-2.5 text-small text-soft"
          data-testid="card-count">
-        {saved ? CARD.saved : complete ? CARD.ready : CARD.filled(model.filled, model.total)}
+        {saved ? CARD.saved : complete ? CARD.ready : model.done ? CARD.foundNote
+          : CARD.filled(model.filled, model.total)}
       </p>
     </aside>
   );

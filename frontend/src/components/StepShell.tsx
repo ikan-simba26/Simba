@@ -170,13 +170,18 @@ export function StepShell({
           adds a hairline round it — faded in rather than a border that pops —
           so the densest level still reads as the most form-like. The insets
           match the card's padding, so the line is the card's own edge. */}
-      <motion.div
-        aria-hidden
-        className="pointer-events-none absolute -inset-x-12 -inset-y-10 rounded-xl border
-                   border-line short:-inset-y-7"
-        animate={{ opacity: spec.shell === "card" && !framed ? 1 : 0 }}
-        transition={FOLD}
-      />
+      {/* Not drawn inside the task frame (2026-11-18): invisible there, it
+          still stood 48px wider than the middle panel and let it scroll
+          sideways, cutting the step's left edge off. */}
+      {!framed && (
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute -inset-x-12 -inset-y-10 rounded-xl border
+                     border-line short:-inset-y-7"
+          animate={{ opacity: spec.shell === "card" ? 1 : 0 }}
+          transition={FOLD}
+        />
+      )}
 
       <div className="relative flex flex-col">
         {/* The card's first line: one thing at a time (2026-10-14). A notice
@@ -231,7 +236,7 @@ export function StepShell({
               // Grow after the collapse, for the same reason as UNFOLD.
               transition: { ...FOLD, delay: 0.1 },
             }}
-            className="min-w-0 flex-1 font-semibold leading-[1.25] tracking-[-0.015em] text-ink"
+            className="min-w-0 flex-1 font-display font-normal leading-[1.25] tracking-[-0.01em] text-ink"
           >
             {instruction}
           </motion.h1>

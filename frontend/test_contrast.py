@@ -179,3 +179,23 @@ def test_the_words_on_a_state_colour_are_at_least_4_5(dark: bool) -> None:
     # And the amber of the bar is seen against both the page and the card (a 6px band).
     for ground in ("canvas", "surface"):
         assert contrast(colours["turn"], colours[ground]) >= 1.8, ground
+
+
+# --- the forest rail (2026-11-18, Forest and Bone) ----------------------------
+
+RAIL_TEXT = [("rail-ink", "rail"), ("rail-ink", "rail-hover"), ("rail-soft", "rail"),
+             ("rail-soft", "rail-hover"), ("rail-mint", "rail"), ("rail-mint", "rail-hover"),
+             ("rail-faint", "rail")]
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_the_words_on_the_forest_rail_are_at_least_4_5(dark: bool) -> None:
+    """The rail is dark in both themes: its words, the step now (on the
+    hover colour) and the mint ticks and labels at least 4.5:1, and the words
+    the person reads most (the goal, the step now) at AAA."""
+    values = dict(re.findall(r"--(rail[a-z-]*):\s*(#[0-9a-fA-F]{6});", block(":root", dark)))
+    low = {f"{a} on {b}": round(contrast(values[a], values[b]), 2)
+           for a, b in RAIL_TEXT if contrast(values[a], values[b]) < 4.5}
+    assert not low, low
+    assert contrast(values["rail-ink"], values["rail"]) >= 7
+    assert contrast(values["rail-ink"], values["rail-hover"]) >= 7

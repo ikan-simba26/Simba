@@ -20,7 +20,7 @@ export function TilesEditor() {
     <div className="flex min-h-[calc(100dvh-176px)] flex-col justify-center gap-7
                     short:min-h-[calc(100dvh-92px)] short:gap-4" data-testid="tiles-editor">
       <div className="flex flex-col gap-3 short:gap-2">
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink short:text-heading">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink short:text-heading">
           {TILES.editAsk}
         </h1>
         <p className="text-lead text-soft short:text-body">{TILES.editDetail}</p>

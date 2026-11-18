@@ -1,13 +1,12 @@
 /**
- * The first screen's frame (2026-11-17, the home redesign, "Concept 2"): a top
- * bar with the logo on the left, the status pill in the middle and, on the
- * right, "For helpers: teach a task" as a proper button and the settings.
- * Under it, the screen itself, with room of its own.
+ * The first screen's frame (2026-11-18, "Forest and Bone"): a deep forest rail
+ * down the left, holding the logo, where the person is, the helper's way in
+ * ("For helpers: teach a task"), the settings and, at its foot, whether SIMBA
+ * is connected. The screen itself sits on the bone canvas to its right.
  *
- * Until now "Teach a task" and "My bookings" were fixed in the window's top
- * right corner and, at 150%, drew over the greeting. In a bar of their own,
- * nothing can reach anything else: the three parts of the bar share one row
- * that cannot be narrower than they are.
+ * It replaces the top bar of 2026-11-17. The rail's parts are stacked, one to
+ * a row, so nothing on it can reach anything else at any scaling; the screen
+ * beside it keeps every pixel of its height.
  */
 
 import type { ReactNode } from "react";
@@ -19,37 +18,69 @@ import { BrandMark } from "./Brand";
 import { StatusLine } from "./StatusLine";
 import { GearIcon } from "./ui";
 
+const RAIL_ROW = `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-small
+                  transition-colors short:min-h-10`;
+
+function HomeIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />
+    </svg>
+  );
+}
+
+function TeachIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m10 8 6 4-6 4z" />
+    </svg>
+  );
+}
+
 export function HomeFrame({ children }: { children: ReactNode }) {
   const setTeachOpen = useStore((state) => state.setTeachOpen);
   const openWelcome = useStore((state) => state.openWelcome);
   const mode = usePresenceMode();
 
   return (
-    <div className="simba-canvas flex h-full min-h-0 flex-col bg-canvas" data-testid="home-frame">
-      <header className="grid h-[76px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b
-                         border-line bg-surface px-9 short:h-[60px] short:px-5"
-              data-testid="home-bar">
-        <div className="flex min-w-0 items-center">
-          <BrandMark />
+    <div className="flex h-full min-h-0 bg-canvas" data-testid="home-frame">
+      <nav aria-label={HOME.railHome}
+           className="flex w-[248px] shrink-0 flex-col justify-between bg-rail px-3.5 pt-6 pb-4
+                      short:pt-4 short:pb-3"
+           data-testid="home-bar">
+        <div className="flex flex-col gap-7 short:gap-5">
+          <div className="px-3">
+            <BrandMark onRail />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span aria-current="page"
+                  className={`${RAIL_ROW} bg-rail-hover font-semibold text-rail-ink`}>
+              <HomeIcon />
+              {HOME.railHome}
+            </span>
+          </div>
         </div>
-        <StatusLine activity={mode} inline />
-        <div className="flex min-w-0 items-center justify-end gap-3">
+        <div className="flex flex-col gap-1">
           <button type="button" onClick={() => setTeachOpen(true)} data-testid="teach-a-task"
-                  className="min-h-12 truncate rounded-lg border-2 border-accent bg-surface px-5 text-small
-                             font-semibold text-accent transition-colors hover:bg-tint short:min-h-11
-                             short:px-4">
-            {HOME.forHelpers}
+                  className={`${RAIL_ROW} text-rail-soft hover:bg-rail-hover hover:text-rail-ink`}>
+            <TeachIcon />
+            <span className="min-w-0">{HOME.forHelpers}</span>
           </button>
-          <button type="button" onClick={openWelcome} aria-label={HOME.settings}
-                  data-testid="change-settings"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border
-                             border-edge bg-surface text-ink transition-colors hover:bg-tint
-                             short:h-11 short:w-11">
+          <button type="button" onClick={openWelcome} data-testid="change-settings"
+                  className={`${RAIL_ROW} text-rail-soft hover:bg-rail-hover hover:text-rail-ink`}>
             <GearIcon />
+            <span className="min-w-0">{HOME.settings}</span>
           </button>
+          <div className="mt-3 border-t border-white/10 pt-3">
+            <StatusLine activity={mode} inline onRail />
+          </div>
         </div>
-      </header>
-      <div className="flex min-h-0 flex-1 gap-7 px-9 pt-7 pb-5 short:gap-4 short:px-5 short:pt-4 short:pb-3">
+      </nav>
+      <div className="simba-canvas flex min-h-0 min-w-0 flex-1 gap-7 px-10 pt-9 pb-6
+                      short:gap-4 short:px-6 short:pt-5 short:pb-3">
         {children}
       </div>
     </div>

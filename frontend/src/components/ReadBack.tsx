@@ -30,7 +30,7 @@ export function ReadBack({ step, values, answered, onChange, onAction }: {
           <span>{step.note}</span>
         </p>
       )}
-      <h1 className="text-title font-semibold leading-[1.25] tracking-[-0.015em] text-ink
+      <h1 className="text-title font-display font-normal leading-[1.25] tracking-[-0.01em] text-ink
                      short:text-lead">
         {step.instruction}
       </h1>

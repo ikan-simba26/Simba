@@ -7399,3 +7399,36 @@ Asked by Raham after a project-wide audit (no code engine changes yet).
 **FCCU site note** gained one line: the Admissions page's "APPLY NOW" buttons only open program pages.
 
 **Flagged for review.** A link whose words say apply, register or book but which only opens another page gets a final screen (BUGS.md W4; FBR's "Register…" links before it). Options: (a) site notes, case by case (done for FCCU); (b) treat a plain link (an `<a>` with an address, no form) as a page to open, keeping the final screen for buttons and form submits; (c) leave it. Recommendation: (b), with tests that a real "Apply" submit still gets its final screen. It is the safety gate, so it waits for review.
+
+## 2026-11-18 (late night) — Forest and Bone in the app, first stage (`feat/interface-forest-and-bone`)
+
+Built: the palette (bone canvas, paper surfaces, pine accent, a forest rail: `--rail-*`, measured in `test_contrast.py`, now also for the rail), the serif for every screen title and the step's question, Home's forest sidebar (logo, Home, For helpers, settings, connection at its foot), the task frame's forest rail (the task in serif, every step so far, the step now, connection at its foot) with the work area and the card on bone. No contract change; every test id kept.
+
+**Decided in passing, for review:**
+- **The type scale is smaller: body 19px (was 23), headings 30/36/44 (were 38/48/72).** This reverses 2026-09-21, which raised the scale for this audience. Reason: Raham's "childish, oversized headings"; 19px is GOV.UK's body size for public services. Options: keep 19; go back to 23 with the new look; a setting for the person ("Bigger text"). Recommendation: 19 by default plus a "Bigger text" choice in settings, since some people this is for need it. Not built.
+- **The title serif is Georgia** for now. Newsreader (as on the design canvas) would be a new dependency (`@fontsource/newsreader`): asking first.
+- **Home shows 5 websites, three to a row** (was 7, four to a row): at four the names were cut ("IESCO electricit…"). The letter squares are one colour (pine on sage) instead of four.
+- **The summary card is 320px (was 360)** and the rail 288px, so the middle keeps about 560px.
+- **The connection line moved into the rails' foot**; it was pinned to the window's corner and drew over the step now.
+- At the simplest level the rail folds away with the card, as "So far" did (the fold test asks for a middle over 1,100px).
+
+**Not done yet:** the closing screens (answer, done, stopped) are still the old column, outside the frame; the final screen, the help-me and pay screens, setup and the full website list are restyled only by the palette and type.
+
+### 2026-11-19 — Forest and Bone, second stage: the endings in the frame, and the tests brought back
+
+**Built.** The closing screens (answer, done, stopped, could not finish, "Don't") are drawn inside the task frame: the rail keeps every step to the end ("Now: finished"), the pill says Done, Couldn't finish or Stopped. Buttons are 56px (48 in a short window), not 80 (64). The help-me step's buttons are mint and outlined on its dark ground (new `onDark` variants). A look-up's card says "Found" when the task has ended.
+
+**Decided in passing, for review:**
+- **On an ending the summary card is not drawn**, so results get the whole middle (nine trains, a bill) and nothing is said twice. The card stays on every screen before the end.
+- **On an ending the level dots are not shown**: there is nothing left to show more or less of, and every button on an ending must lead onward (`test_terminal_states`).
+- **Boxes to type in have a 2px edge again** (1.5px since 2026-11-16, against the 2026-10-15 decision that an empty box must look ready to type in).
+- **Website names on Home are 19px** (the body size), their kind 16px.
+- **"Stop" beside a question and the card step's other ways are written by `voice.py` only** (`stop_choice`, `card_other_ways`); `llm_loop.py` and `loop.py` wrote them themselves (BUGS.md B7, `test_copy`).
+
+**Tests changed, and why each still checks what it was for:**
+- `test_terminal_states`: waited for "Where do you want to go?", which the home screen has not said since 17 November (`6fe0851`); now its question, "What would you like to do?". These 42 failures predate this work.
+- `test_closing`: the goal is checked absent from the ending's own words (`frame-centre`), not the whole window, since the rail names the task; the answer's tickets are checked against the buttons' right edge, as the answer has no card of its own in the frame.
+- `test_brand`: the home screen's sign of SIMBA is the connection line, not the turning shape (gone since the 17 November home).
+- `test_show_me_once`: the way in is checked on the rail, below the logo and wholly in the window, not "on the right half".
+- `test_sites`: a card's kind at least 16px and its name at least 19px (was 20 for both, at the old scale).
+- `test_speak`: the step meant to be too tall to fit is made taller (14 repeats, was 6): at 19px it fitted and the notice the test is about never came.

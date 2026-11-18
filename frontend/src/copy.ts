@@ -108,6 +108,8 @@ export const HOME = {
   anotherSiteDetail: "Type any address",
   /** On the button in the top bar, for a helper (it was a link in the corner). */
   forHelpers: "For helpers: teach a task",
+  /** The forest rail's first entry, the screen the person is on (2026-11-18). */
+  railHome: "Home",
   tasksHint: "One press each. No waiting.",
   tasksNone: "When you keep a task, or a helper shows me one, it will be here.",
   /** In the empty space beside the list of websites (2026-11-16). */
@@ -1055,6 +1057,8 @@ export const LABELS: Record<string, string> = {
 export const FRAME = {
   /** The left panel's heading: what is finished. */
   soFar: "So far",
+  /** Above the goal on the forest rail (2026-11-18). */
+  yourTask: "Your task",
   /** Beside a finished answer in the left panel: go back and answer it again. */
   change: "Change",
   /** What a screen reader hears for one: "Change: Karachi City". */
@@ -1069,6 +1073,14 @@ export const FRAME = {
   decision: "Your decision",
   help: "Your help",
   done: "Done",
+  /** The closing screens inside the frame (2026-11-18): it could not finish,
+   *  or the person stopped it or said don't. */
+  stuck: "Couldn't finish",
+  calm: "Stopped",
+  /** The rail's last line on those screens. */
+  nowDone: "finished",
+  nowStuck: "stopped here",
+  nowCalm: "stopped, nothing was changed",
   /** Before what SIMBA does after this move, at the usual levels. */
   next: "Next:",
   /** The way to stop, when the screen has none of its own. */
@@ -1094,6 +1106,9 @@ export const FRAME = {
 export const CARD = {
   filling: "Filling in…",
   complete: "Complete",
+  /** A look-up that has ended with its answer (2026-11-18). */
+  found: "Found",
+  foundNote: "Read from the website, word for word",
   /** A field SIMBA is waiting for the person to give. */
   waiting: "Waiting for you",
   /** A field not known yet, for a screen reader. */

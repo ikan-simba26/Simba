@@ -57,6 +57,9 @@ export interface CardModel {
   total: number;
   /** The page's own final screen has been shown: the card is complete. */
   complete: boolean;
+  /** The task has ended with an answer (2026-11-18): the card is what was
+   *  found, not a form still filling in. */
+  done?: boolean;
 }
 
 /* ---------------------------------------------------------------- shapes */
@@ -343,6 +346,8 @@ export interface CardInput {
   findings: Finding[];
   /** The step on screen, if it asks something. */
   step: StepPresented | null;
+  /** The task has ended, and what it found is final (2026-11-18). */
+  done?: boolean;
 }
 
 export function buildCard(input: CardInput): CardModel {
@@ -437,10 +442,14 @@ function formCard(facts: Fact[], input: CardInput, complete: boolean): CardModel
 
 function answerCard(input: CardInput, complete: boolean): CardModel {
   const found = input.findings[0] ?? input.step?.findings?.[0];
-  const slots: Slot[] = [
+  const all: Slot[] = [
     { key: "answer", label: "Answer", value: found ? (found.values?.[0] ?? found.value) : null, waiting: false },
     { key: "site", label: "From", value: input.site ?? null, waiting: false },
   ];
+  // Once the task has ended with its answer, a line still empty is never
+  // going to fill: it is left out rather than shown waiting (2026-11-18).
+  const done = Boolean(input.done && found);
+  const slots = done ? all.filter((slot) => slot.value !== null) : all;
   return { shape: "answer", slots, filled: slots.filter((slot) => slot.value !== null).length,
-           total: slots.length, complete };
+           total: slots.length, complete, done };
 }

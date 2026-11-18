@@ -52,7 +52,7 @@ export function HelpMe({ bar }: { bar: HandOver }) {
     <div className="flex h-full w-full flex-col items-center gap-4 bg-spot-ground px-8 pt-6 pb-6
                     text-white short:gap-2 short:pt-3 short:pb-3" data-testid="help-me" data-kind={kind}>
       <div className="flex w-full max-w-[1100px] flex-col gap-1" aria-live="polite">
-        <h1 className="text-title font-semibold leading-[1.2] tracking-[-0.015em] text-white
+        <h1 className="text-title font-display font-normal leading-[1.2] tracking-[-0.01em] text-white
                        short:text-lead" data-testid="handover-sentence">
           {bar.idle ? HELP.stillThere : bar.sentence}
         </h1>
@@ -66,22 +66,22 @@ export function HelpMe({ bar }: { bar: HandOver }) {
       <div className="flex w-full max-w-[1100px] items-center gap-4">
         {bar.idle ? (
           <>
-            <Button size="md" wide={false} data-testid="handover-again"
+            <Button size="md" wide={false} variant="onDark" data-testid="handover-again"
                     onClick={() => answer("again")}>
               {HELP.again}
             </Button>
-            <Button size="md" wide={false} variant="secondary" data-testid="handover-stop"
+            <Button size="md" wide={false} variant="onDarkQuiet" data-testid="handover-stop"
                     onClick={() => answer("cancel")}>
               {HELP.stop}
             </Button>
           </>
         ) : (
           <>
-            <Button size="md" wide={false} data-testid="handover-done"
+            <Button size="md" wide={false} variant="onDark" data-testid="handover-done"
                     onClick={() => answer("done")}>
               {HELP.done}
             </Button>
-            <Button size="md" wide={false} variant="secondary" data-testid="handover-stop"
+            <Button size="md" wide={false} variant="onDarkQuiet" data-testid="handover-stop"
                     onClick={() => answer("cancel")}>
               {HELP.stop}
             </Button>

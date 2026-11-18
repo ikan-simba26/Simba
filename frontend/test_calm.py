@@ -113,12 +113,15 @@ def thinking(page: Page, overlay: str, backend: Backend) -> None:  # noqa: F811
 def test_one_presence_mark_small_and_still_on_the_home_screen(
     moving_page: Page, overlay: str, backend: Backend  # noqa: F811
 ) -> None:
-    """The shape is the presence mark (2026-10-14): one of it, and no dot."""
+    """One presence mark on the home screen, and still. The turning shape
+    (2026-10-14) left the home screen with the redesign of 17 November; since
+    18 November the mark is the connection line at the foot of the forest
+    rail, and nothing on the home screen breathes or turns."""
     home(moving_page, overlay, backend)
 
-    assert moving_page.locator("[data-testid=shape]").count() == 1
-    assert moving_page.get_attribute("[data-presence]", "data-size") == "small"
-    assert len(set(samples(moving_page, SHAPE_POSE, count=6, every_ms=500))) == 1
+    assert moving_page.locator("[data-testid=status-line]").count() == 1
+    assert moving_page.locator("[data-testid=shape]").count() == 0
+    assert moving_page.locator(".simba-halo").count() == 0
 
 
 def test_it_turns_only_while_simba_is_working(moving_page: Page, overlay: str,  # noqa: F811

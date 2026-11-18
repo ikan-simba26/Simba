@@ -30,7 +30,7 @@ export function FinalCheck({ step, answered, onAction }: {
   return (
     <div className="flex flex-col gap-4 short:gap-3" data-testid="final-check">
       <TopLine step={step} stages full answered={answered} />
-      <h1 className={`font-semibold leading-[1.25] tracking-[-0.015em] text-ink ${framed
+      <h1 className={`font-display font-normal leading-[1.25] tracking-[-0.01em] text-ink ${framed
         ? "text-heading short:text-title" : "text-title short:text-lead"}`}>
         {step.instruction}
       </h1>

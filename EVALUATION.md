@@ -9604,3 +9604,19 @@ The app restarted on the fix each time; one run each; model `anthropic/claude-ha
 - passports-fee, first run after the fix: a different failure; the model opened the home page's Fee picture and could not close it (BUGS.md W3). The second run went to the ordinary passport page and answered.
 - fccu-cs-spring, first run after the first fix: the answer sentence was still missing (a long run of timeline text with no full stops, cut at 300 characters); fixed by splitting such runs into pieces. Second run: the model pressed a link labelled "APPLY NOW" that only opens the program page, and SIMBA put up a final screen (BUGS.md W4); the checker pressed Don't. A one-line site note, then a pass.
 - These are single runs: they show the cause is gone, not a pass rate. Prompt size is unchanged (the same 2,400 characters of page text).
+
+## 2026-11-18 (late night) — Forest and Bone, first stage: tests and the real window
+
+`feat/interface-forest-and-bone`. Frontend tests for the changed screens (`test_build_card`, `test_home`, `test_brand`, `test_change_answer`, `test_copy`, `test_first_screen`): **140 passed, 18 failed** on the first run. After the logo was made to take no presses: `test_brand` 31 passed, 16 failed, all one test at 16 sizes, now failing on its last line, a presence "shape" on the home screen that `main`'s home screen does not draw either. `test_copy` and `test_first_screen` fail as on `main` (BUGS.md B7). `test_contrast` 27 passed, the forest rail included. Not run: the rest of the frontend suite (`test_window_fit`, `test_new_tab_links` and others; the full suite takes well over 15 minutes).
+
+Real window (150% scaling, 1266×632), pictures in `.scratch/design-shots/`: Home and two live passport look-ups. "How much does a normal 36-page passport valid for 10 years cost on the passports website?" answered **Rs.13,500/-** again (about 30 s). Found and fixed on the way: the connection line drew over the rail's "Now"; website names cut at four cards a row.
+
+## 2026-11-19 — Forest and Bone, second stage: the whole frontend suite
+
+`feat/interface-forest-and-bone`. Full frontend suite before the fixes: **84 failed, 687 passed, 5 skipped** (34 min). After: **769 passed, 2 failed, 5 skipped** (34 min); the last two (`test_calm`) then fixed and re-run with `test_build_card` and `test_checklist`: **56 passed**. AI-planner tests (`llm_loop.py` changed): **81 passed**. `test_copy` and the card-payment tests: **66 passed** (the 20-minute handover test not run).
+
+What the 84 were: 42 in `test_terminal_states` waiting for the home screen's old words (failing since 17 November); 16 + 1 expecting the turning shape on the home screen (gone since 17 November); 2 known B7 (`test_copy`, `test_first_screen`); the rest from this redesign (endings in the frame, the smaller type, the rail), each fixed in the code or, where the test pinned the old layout, updated (DECISIONS.md, 2026-11-19).
+
+**A real cost found by `test_calm`:** with two breathing halos on screen while SIMBA works (the small lion and the big lion in the middle), 0.34 s of main-thread work in 5 s against 0.16 s held still (budget +0.15 s). One halo now (the small lion's): within budget.
+
+Real window (150%), live: the passport fee (Rs.13,500/-) and the urgent passport (5 working days) answered and shown inside the frame. Pictures in `.scratch/design-shots/`.

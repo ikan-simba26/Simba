@@ -439,9 +439,14 @@ def test_the_way_in_fits_the_fullest_home_screen_at_every_size(
     # greeting, wholly in the window: it pushes nothing.
     fits, measured = box_fits(page)
     assert fits, measured
-    # Nor does it sit on the logo's side of the window.
+    # Nor does it touch the logo. Since 2026-11-18 both are on the forest
+    # rail: the logo at its top, the way in at its foot, wholly in the window.
     entry = page.get_by_test_id("teach-a-task").bounding_box()
-    assert entry["x"] > SIZES[size][0] / 2, entry
+    logo = page.get_by_test_id("home-logo").bounding_box()
+    rail = page.get_by_test_id("home-bar").bounding_box()
+    assert entry["y"] > logo["y"] + logo["height"], (entry, logo)
+    assert rail["x"] <= entry["x"] and entry["x"] + entry["width"] <= rail["x"] + rail["width"], (entry, rail)
+    assert entry["y"] + entry["height"] <= SIZES[size][1], entry
 
 
 def test_the_bar_lists_what_it_has_learned_newest_last(

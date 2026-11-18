@@ -38,7 +38,7 @@ export function ChoiceCards({ step, answered, onAction }: {
   return (
     <div className="flex flex-col gap-4 short:gap-3" data-testid="choice-cards">
       <TopLine step={step} stages full answered={answered} />
-      <h1 className={`font-semibold leading-[1.25] tracking-[-0.015em] text-ink short:text-lead
+      <h1 className={`font-display font-normal leading-[1.25] tracking-[-0.01em] text-ink short:text-lead
                       ${simplest ? "text-center text-display" : "text-title"}`}>
         {step.instruction}
       </h1>

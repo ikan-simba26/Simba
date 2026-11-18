@@ -19,7 +19,7 @@ import { NOTICE, STATUS } from "../copy";
 
 /* --------------------------------------------------------------- buttons */
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "quiet";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "quiet" | "onDark" | "onDarkQuiet";
 /** `fluid` sets no height: for the step's buttons, whose height the level fold animates. */
 export type ButtonSize = "lg" | "md" | "fluid";
 
@@ -45,11 +45,12 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "lg"): st
     variant === "quiet"
       ? "px-2 py-1 text-small"
       : size === "lg"
-        // 80px, and 64 in a short window: still the largest thing to press.
-        ? "min-h-20 short:min-h-16 rounded-lg px-9 text-lead font-semibold"
+        // 56px, and 48 in a short window (2026-11-18, Forest and Bone; it was
+        // 80 and 64): still the largest thing to press, no longer a slab.
+        ? "min-h-14 short:min-h-12 rounded-md px-8 text-body font-semibold"
         : size === "fluid"
-          ? "rounded-lg px-9 text-lead font-semibold"
-          : "min-h-16 short:min-h-14 rounded-md px-7 text-body font-semibold";
+          ? "rounded-md px-8 text-body font-semibold"
+          : "min-h-12 short:min-h-11 rounded-md px-6 text-small font-semibold";
   const tone = {
     primary:
       "bg-accent text-accent-ink shadow-lift hover:bg-accent-hover " +
@@ -62,6 +63,12 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "lg"): st
     quiet:
       "rounded-md text-soft underline decoration-soft/40 underline-offset-[5px] " +
       "hover:text-ink hover:decoration-ink/60",
+    // On a dark ground, the help-me step's (2026-11-18): pine on forest was
+    // about 1.9:1 and the button's edge could not be seen.
+    onDark:
+      "bg-rail-mint text-rail shadow-lift hover:bg-white active:shadow-press disabled:opacity-45",
+    onDarkQuiet:
+      "border border-rail-faint bg-transparent text-white hover:bg-rail-hover disabled:opacity-45",
   }[variant];
   return `${base} ${sizing} ${tone}`;
 }

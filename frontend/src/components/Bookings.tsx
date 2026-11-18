@@ -14,7 +14,7 @@ export function Bookings() {
   return (
     <div className="flex flex-col gap-5 short:gap-3" data-testid="bookings">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink short:text-heading">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink short:text-heading">
           {BOOKINGS.title}
         </h1>
         <Button size="md" wide={false} variant="secondary" data-testid="bookings-back"

@@ -121,7 +121,6 @@ export default function App() {
         <TaskFrame centre={<LivePage />}>
           <Column inFrame />
         </TaskFrame>
-        <StatusNow />
         <ProofPanel />
         <DebugPanel />
       </>
@@ -172,11 +171,17 @@ function StatusNow() {
   return <StatusLine activity={mode} />;
 }
 
-/** Whether the screen is one of a task's: the working, checklist and question screens. */
+/** The screens a task ends on. */
+const CLOSING = new Set(["completed", "failed", "stopped", "declined", "stuck"]);
+
+/** Whether the screen is one of a task's: working, checklist, question and closing screens. */
 function useIsFramed(): boolean {
   const screen = useScreen();
   const routine = useStore((state) => Boolean(state.step?.routine));
-  return (screen === "working" || screen === "checklist" || screen.startsWith("step-")) && !routine;
+  // The closing screens too since 2026-11-18 (Forest and Bone): the rail keeps
+  // every step to the end, and the card on the right is the answer or receipt.
+  return (screen === "working" || screen === "checklist" || screen.startsWith("step-")
+          || CLOSING.has(screen)) && !routine;
 }
 
 function PresenceBar() {
@@ -445,7 +450,7 @@ function Reply() {
             with no road to the first one. Beside the heading, so the screen
             is no taller; the two replies that carry their own are left alone. */}
         <div className="flex items-start justify-between gap-6">
-          <h1 className="min-w-0 flex-1 text-display font-semibold tracking-[-0.015em] text-ink
+          <h1 className="min-w-0 flex-1 text-display font-display font-normal tracking-[-0.01em] text-ink
                          short:text-heading">
             {heading}
           </h1>
@@ -559,9 +564,9 @@ function Working() {
     // What was asked is in the header and the left panel already.
     return (
       <div className="flex min-h-[360px] flex-col items-center justify-center gap-6 text-center">
-        <span aria-hidden className="simba-halo flex h-36 w-36 items-center justify-center rounded-full
+        <span aria-hidden className="flex h-36 w-36 items-center justify-center rounded-full
                                      bg-tint short:h-28 short:w-28"><Lion className="h-24 w-24 short:h-20 short:w-20" /></span>
-        <h1 className="max-w-[520px] text-heading font-semibold tracking-[-0.015em] text-ink
+        <h1 className="max-w-[520px] text-heading font-display font-normal tracking-[-0.01em] text-ink
                        short:text-title">
           {presence(situation)}
         </h1>
@@ -570,7 +575,7 @@ function Working() {
   }
   return (
     <div className="flex flex-col items-center gap-5 pt-20 text-center">
-      <h1 className="text-display font-semibold tracking-[-0.015em] text-ink">
+      <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink">
         {presence(situation)}
       </h1>
       {goal && <p className="max-w-[700px] text-lead text-soft">{goal}</p>}
@@ -718,11 +723,11 @@ function Checklist() {
       <div className="flex min-h-[360px] flex-col items-center justify-center gap-5 text-center
                       short:gap-3" data-testid="checklist">
         <div className="w-full"><TopLine step={null} stages full answered /></div>
-        <span aria-hidden className="simba-halo flex h-28 w-28 items-center justify-center rounded-full
+        <span aria-hidden className="flex h-28 w-28 items-center justify-center rounded-full
                                      bg-tint short:h-20 short:w-20"><Lion className="h-20 w-20 short:h-14 short:w-14" /></span>
         <p className="rounded-full bg-tint px-4 py-0.5 text-small font-medium text-accent"
            data-testid="journey-here">{CHECKLIST.now}</p>
-        <h1 className="max-w-[540px] text-heading font-semibold leading-tight tracking-[-0.015em] text-ink
+        <h1 className="max-w-[540px] font-display text-heading font-normal leading-tight tracking-[-0.01em] text-ink
                        short:text-title" data-testid="journey-doing">{now?.label}</h1>
         {/* At the simplest level how many are left; at the others, which. */}
         {coming.length > 0 && simplest && (
@@ -759,7 +764,7 @@ function Checklist() {
     <Card className="px-12 py-10 short:py-7">
       <div className="flex flex-col gap-6 short:gap-4" data-testid="checklist">
         <TopLine step={null} stages full answered />
-        <h1 className="text-heading font-semibold tracking-[-0.015em] text-ink short:text-title">
+        <h1 className="text-heading font-display font-normal tracking-[-0.01em] text-ink short:text-title">
           {CHECKLIST.heading}
         </h1>
         <div className="flex items-start gap-8">
@@ -904,6 +909,7 @@ function Completed() {
   const short = useShortWindow();
   const screen = useRef<HTMLDivElement>(null);
   const dropped = useFitByDropping(screen);
+  const framed = useFramed();
 
   return (
     <div ref={screen} className="flex flex-col gap-8 short:gap-5">
@@ -913,7 +919,7 @@ function Completed() {
         // site's own words, with what it gave back.
         <ChangeDone />
       ) : findings.length > 0 ? (
-        <Card className="px-12 py-12 short:py-8">
+        <Surface framed={framed}>
           <AnswerSite />
           {/* The sentence, when there is one, in the lead-in's place: it
               says what the lead-in says and more, and both together were the
@@ -955,7 +961,7 @@ function Completed() {
               )}
             </div>
           )}
-        </Card>
+        </Surface>
       ) : (
         <div className="flex flex-col items-start gap-5 short:gap-3">
           {/* The mark beside the heading, not above it (2026-10-16): with the
@@ -966,7 +972,7 @@ function Completed() {
                              bg-tint text-accent" aria-hidden>
               <CheckIcon size={34} />
             </span>
-            <h1 className="text-display font-semibold tracking-[-0.015em] text-ink">
+            <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink">
               {ENDING.withoutAnswer}
             </h1>
           </div>
@@ -1104,7 +1110,7 @@ function ChangeDone() {
                          bg-tint text-accent" aria-hidden>
           <CheckIcon size={34} />
         </span>
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink
                        short:text-heading" data-testid="done-heading">
           {qualified ? completed?.heading : ENDING.withoutAnswer}
         </h1>
@@ -1502,13 +1508,14 @@ function Found({ label, size, children }: {
 
 function Failed() {
   const { failed, startOver } = useStore();
+  const framed = useFramed();
   return (
     <div className="flex flex-col gap-8 short:gap-5">
-      <Card tone="stuck" className="flex flex-col gap-4 px-12 py-10 short:py-7">
+      <Card tone="stuck" className={`flex flex-col gap-4 ${framed ? "px-7 py-6" : "px-12 py-10"} short:py-7`}>
         <span className="text-stuck" aria-hidden>
           <AlertIcon size={34} />
         </span>
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-stuck">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-stuck">
           {STOPPED.failedHeading}
         </h1>
         <p className="text-lead text-ink">{failed?.reason}</p>
@@ -1536,9 +1543,10 @@ function Stuck() {
   // AI first, then teach (2026-11-13): when the AI planner could not do a
   // goal on a website, a helper can show SIMBA there, from here.
   const teachSite = help?.teach_site;
+  const framed = useFramed();
   return (
     <div className="flex flex-col gap-8 short:gap-5">
-      <Card tone="stuck" className="px-12 py-10 short:py-7">
+      <Card tone="stuck" className={`${framed ? "px-7 py-6" : "px-12 py-10"} short:py-7`}>
         <StuckNote reason={help?.reason} suggestion={help?.suggestion}
                    unconfirmed={help?.unconfirmed ?? false} />
       </Card>
@@ -1573,7 +1581,7 @@ function StoppedByPerson() {
                          text-soft" aria-hidden>
           <CheckIcon size={34} />
         </span>
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink">
           {STOPPED.byYou}
         </h1>
       </div>
@@ -1596,7 +1604,7 @@ function NothingChanged() {
                          text-soft" aria-hidden>
           <CheckIcon size={34} />
         </span>
-        <h1 className="text-display font-semibold tracking-[-0.015em] text-ink">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink">
           {FINAL.notDone}
         </h1>
         <p className="text-lead text-ink">{FINAL.nothingChanged}</p>

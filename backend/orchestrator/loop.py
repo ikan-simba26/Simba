@@ -1826,8 +1826,7 @@ class _Run:
                     StepAction(id=voice.USE_CARD_ID, label=voice.USE_CARD, kind="primary"),
                     *([StepAction(id=voice.KEEP_CARD_ID, label=voice.KEEP_CARD,
                                   kind="primary")] if can_keep else []),
-                    StepAction(id=voice.MYSELF_ID, label=voice.TYPE_MYSELF, kind="secondary"),
-                    StepAction(id=voice.DECLINE_ID, label=voice.DONT_PAY_NOW, kind="secondary"),
+                    *voice.card_other_ways(),
                 ])
             payload = await self.present(asked, goal=goal, findings=findings, view=view)
             action = payload.get("action_id")

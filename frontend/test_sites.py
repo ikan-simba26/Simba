@@ -265,11 +265,14 @@ def test_the_first_screen_asks_what_to_do_and_every_website_is_a_card_that_fits(
     genres = [g.get_attribute("aria-label") for g in page.get_by_test_id("site-genre").all()]
     assert genres == [g for g in offer["genres"]
                       if any(site["genre"] == g for site in offer["sites"])]
-    # Each card has its website's icon, or its first letter, and a name in type no
-    # smaller than 20px.
+    # Each card has its website's icon, or its first letter, a name at the body
+    # size and its kind no smaller than 16px (the scale of 2026-11-18: body 19,
+    # small 16; it was 20 when the body was 23).
     assert page.get_by_test_id("site-grid").get_by_test_id("site-icon").count() == len(names)
     assert page.get_by_test_id("site").first.locator("span").last.evaluate(
-        "e => parseFloat(getComputedStyle(e).fontSize)") >= 20
+        "e => parseFloat(getComputedStyle(e).fontSize)") >= 16
+    assert page.get_by_test_id("site").first.get_by_test_id("site-name").evaluate(
+        "e => parseFloat(getComputedStyle(e).fontSize)") >= 19
 
     # Four to a row, none sticking out sideways, the first in view, and the page never
     # scrolls, sideways or down.
