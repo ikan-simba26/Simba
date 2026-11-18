@@ -126,3 +126,10 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Fix:** while the bar shows, the site view starts below it (`frontend/electron/main.ts`, `place`). It keeps its 1280x800 size, so the page's viewport, perception and every kept routine are unchanged; it reaches past the window's bottom edge by the bar's height, which CLAUDE.md records as measured safe. Back at the origin when the bar goes; the help-me step still places it itself.
 - **Proof:** type-checked (`tsc -b tsconfig.electron.json`). **Not yet seen in the real window.**
 - **Status:** fixed in code, live check pending
+
+### R3 — "Which one?" on Readings' front page: the same book twice, and a book sharing one word
+- **Seen live (18 Nov, night):** goal "Order me Gitanjali Song Offerings on Readings, cash on delivery". The front page now lists the book, so the cards came before any search: "Gitnajali (Song Offerings)" twice (two strips) and "The Song Of Achilles" (the word "song").
+- **Fix:** `llm_loop.cards_about` keeps one card per name and price. When the best card says two or more of the goal's words, it drops cards that say fewer than two (or than half of the best). Tests: `test_which_one.py` (12 pass, 2 new).
+- **Status:** fixed in tests; live once the backend is restarted
+- **W1** (Railways stations) was seen again the same night, 20 minutes after a restart. Still open.
+

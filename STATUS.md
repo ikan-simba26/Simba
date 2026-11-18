@@ -15,7 +15,7 @@ items sat under "blocked on quota" for eight days after the quota had reset.
 - **Teach bar.** It no longer covers the website's menu (T1).
 - **Live checks.** `tools/evaluation/live_check.py` is committed, with its tasks in `live_tasks.json`.
 - **Recipes.** A run that worked is kept as a recipe, and the same goal on the same website reuses its moves with no model call. The model reads the answer afresh, and takes over when the page differs (`recipes.py`).
-- **Not done:** no live run on this branch yet: the real window must be restarted from it.
+- **Live checks in the real window on this branch: 16 of 18 passed.** Readings order to its final screen 5 of 6, and every look-up 10 of 10 apart from Railways 1 of 2 (W1). Recipes cut the second-round look-ups from 17 model calls to 9 (EVALUATION.md). Nothing was ordered.
 
 **2026-11-18, bugs and live sites** (`fix/bugs-b1-b5`): B1 date (exact date, year always said, calendar moved by reading it), B2 "Works on any website. These are tested." with a count and a badge, B3 "Change" in So far (the other answers kept), B4/B5 whole page read, Which one? from the right page; per-site notes given to the AI planner; twelve live sites tried (BUGS.md). Three runs each: bill, OLX, PakWheels, Zameen, Dawn 3/3; Railways and Readings 3/3 after a fresh restart (Railways 0/3 in a long-running window, cause unknown); Wikipedia 1/3. Hidden: NUST, Chughtai, FBR. **Real Readings order placed by Raham: order no. 329308** (cash on delivery, one Do it; EVALUATION.md, 2026-11-18 later). Not done: Teach on Readings with Raham (Step 4c). EVALUATION.md, DECISIONS.md, BUGS.md, 2026-11-18.
 

@@ -9551,3 +9551,26 @@ Measured with tests only, against pages served from this machine with the model 
 **Teach bar:** `tsc -b tsconfig.electron.json` passes. It has not been seen in the real window.
 
 **Not measured:** any live site, the frontend test suite, the full backend suite.
+
+### Live, the same night: the real window on `fix/live-checkout` (`tools/evaluation/live_check.py`)
+
+The stack was restarted from the branch at about 15:35. Model: OpenRouter `anthropic/claude-haiku-5.5` (from the backend log). The checker pressed only the read-back, carry-on buttons and the first "Which one?" card, and left every final screen with "Don't do it". **Nothing was ordered.**
+
+| Task | Passed | Seconds | Model calls (first run → a later run) |
+|---|---|---|---|
+| Readings order (to its final screen) | **5 of 6** | 101, 145, 78, 64, 89 | 5 |
+| Readings price | 2 of 2 | 55, 54 | 3 → **1** (2 moves from the recipe) |
+| Pakistan Railways search | 1 of 2 | 30 | written plan |
+| OLX price | 2 of 2 | 64, 62 | 5 → 4 (1 from the recipe, then the page differed) |
+| PakWheels | 2 of 2 | 56, 73 | 3 → **2** (2 from the recipe) |
+| Zameen | 2 of 2 | 61, 50 | 4 → **1** (3 from the recipe) |
+| Dawn | 2 of 2 | 31, 30 | 2 → **1** (1 from the recipe) |
+
+**Total: 16 of 18 runs passed.** Second-round look-ups needed **9 model calls against 17** in the first round.
+
+**The two failures:**
+- **Readings order, run 2.** Readings' front page now lists "Gitnajali (Song Offerings)" twice, in two strips. "Which one?" therefore came before any search, with the book twice and "The Song Of Achilles" (one shared word). The checker's press on the first card was not taken (the overlay's press guard). The checker counted it as done and waited until it timed out. Both are fixed (BUGS.md R3): the checker counts a card only once the screen moves on, and the next three runs passed 3 of 3. The card fix in `cards_about` is tested (`test_which_one.py`, 12 pass) but needs a backend restart to be live.
+- **Railways, run 2.** "I couldn't find a station called Lahore.": the website offered no stations. This is BUGS.md W1 again, 20 minutes after a restart and with nothing of this branch in the station step. Still open.
+
+The judging is the checker's: an order passes at a final screen whose words name Place Order or a total; a look-up passes at a closing screen whose words match the task's pattern. A pass says the run ended there, not that every word on it is right.
+
