@@ -557,6 +557,18 @@ def not_confirmed(action: str, who: str = "portal") -> str:
             f"so I can't tell you it worked. Please check the {who} before you rely on it.")
 
 
+def site_did_not_take(action: str, said: list[str]) -> str:
+    """When a press that orders or changes something was not taken by the
+    website, which said why (2026-11-18, the real Readings order). Its own
+    words, quoted; never "done", and nothing pressed again."""
+    if not said:
+        return not_confirmed(action, "website")
+    quoted = " ".join(f"“{text}”" for text in said)
+    return (f"I pressed “{action}”, but the website didn't take it. It says: "
+            f"{quoted} I haven't pressed it again. Please check the website before you "
+            f"rely on it.")
+
+
 def portal_says(heading: str, label: str | None = None, value: str | None = None,
                 who: str = "portal") -> str:
     """The site's own confirmation, quoted (2026-10-16): 'The portal says
@@ -600,6 +612,16 @@ FORGET_ID = "forget"
 
 #: The detail line on a step that will sign in with saved details.
 USING_SAVED = "I'll use the sign-in details you saved for this site."
+#: A move taken from a recipe, not asked of a model (`recipes.py`, 2026-11-18):
+#: the step's line reads "Worked out with what I did last time."
+FROM_RECIPE = "what I did last time"
+FROM_RECIPE_WHY = "This worked last time for the same task."
+#: Several accounts saved for one website (2026-11-18).
+WHICH_ACCOUNT = "You have more than one account saved here. Which one should I use?"
+
+
+def sign_in_as(username: str) -> str:
+    return f"Use {username}" if username else "Use the saved account"
 #: The detail line once they have been forgotten, on the same step asked again.
 FORGOTTEN = "I've forgotten them. Type them in to sign in this time."
 FORGET = "Forget my saved password"
@@ -929,6 +951,27 @@ REMEMBER_DETAIL = "Remember this for next time"
 
 def ask_detail(said: str) -> str:
     return f"Please type {said}."
+
+
+def which_detail(said: str) -> str:
+    """Several of the person's own kept, or an address (2026-11-18)."""
+    return f"Which of {said}es should I use?" if said.endswith("address") \
+        else f"Which of {said}s should I use?"
+
+
+WHICH_DETAIL_DETAIL = "You can also type a new one, for this order only."
+
+_NEW_DETAIL = {"address": "A new address", "phone": "A new phone number",
+               "email": "A new email", "name": "A different name", "city": "A different city"}
+
+
+def new_detail(kind: str) -> str:
+    return _NEW_DETAIL.get(kind, "A new one")
+
+
+def stop_choice() -> StepAction:
+    """The way to stop beside a question's choices: the voice's, here only."""
+    return StepAction(id=CANCEL_ID, label=STOP, kind="secondary")
 
 
 def typing_detail(said: str) -> str:
