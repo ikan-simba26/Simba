@@ -111,7 +111,8 @@ def decrypt(data: bytes) -> bytes:
 
 
 class Vault:
-    """Saved sign-in details, one entry per site."""
+    """Saved sign-in details, by site; several accounts per site since
+    2026-11-18, each a user name and its password."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = Path(path or os.environ.get("SIMBA_VAULT") or DEFAULT_PATH)
@@ -137,31 +138,62 @@ class Vault:
             "sites": entries,
         }, indent=2), encoding="utf-8")
 
-    def get(self, url: str) -> Credentials | None:
-        """The saved details for the site this page is on, or None."""
+    #: At most this many accounts are kept for one website (2026-11-18).
+    MOST_ACCOUNTS = 5
+
+    def accounts(self, url: str) -> list[Credentials]:
+        """Every account kept for the site this page is on, oldest first
+        (several since 2026-11-18; one entry before, read the same way)."""
         sealed = self._entries().get(site_of(url))
         if sealed is None:
-            return None
+            return []
         try:
             opened = json.loads(decrypt(base64.b64decode(sealed)))
         except (VaultUnavailable, ValueError):
-            return None
-        return Credentials(opened["username"], opened["password"])
+            return []
+        rows = opened.get("accounts") if isinstance(opened, dict) and "accounts" in opened             else [opened]
+        return [Credentials(str(r.get("username") or ""), str(r["password"]))
+                for r in rows if isinstance(r, dict) and r.get("password")]
+
+    def get(self, url: str, username: str | None = None) -> Credentials | None:
+        """The saved account for this page's site: the one named, or the only
+        one. None when there is none — or several, which are the person's to
+        choose between, never SIMBA's."""
+        kept = self.accounts(url)
+        if username is not None:
+            return next((c for c in kept if c.username == username), None)
+        return kept[0] if len(kept) == 1 else None
 
     def put(self, url: str, credentials: Credentials) -> None:
-        """Save, replacing anything saved for that site. Raises
-        `VaultUnavailable` when this machine cannot encrypt."""
-        sealed = encrypt(json.dumps({"username": credentials.username,
-                                     "password": credentials.password}).encode())
+        """Save, beside the site's other accounts; an account with the same
+        user name is replaced. Raises `VaultUnavailable` when this machine
+        cannot encrypt."""
+        kept = [c for c in self.accounts(url) if c.username != credentials.username]
+        kept.append(credentials)
+        kept = kept[-self.MOST_ACCOUNTS:]
+        sealed = encrypt(json.dumps({"accounts": [
+            {"username": c.username, "password": c.password} for c in kept]}).encode())
         entries = self._entries()
         entries[site_of(url)] = base64.b64encode(sealed).decode()
         self._write(entries)
 
-    def forget(self, url: str) -> bool:
-        """Delete what was saved for that site. True if there was something."""
+    def forget(self, url: str, username: str | None = None) -> bool:
+        """Delete one account for that site, by its user name, or all of them.
+        True if there was something."""
         entries = self._entries()
-        if entries.pop(site_of(url), None) is None:
+        if site_of(url) not in entries:
             return False
+        if username is not None:
+            kept = [c for c in self.accounts(url) if c.username != username]
+            if len(kept) == len(self.accounts(url)):
+                return False
+            if kept:
+                sealed = encrypt(json.dumps({"accounts": [
+                    {"username": c.username, "password": c.password} for c in kept]}).encode())
+                entries[site_of(url)] = base64.b64encode(sealed).decode()
+                self._write(entries)
+                return True
+        entries.pop(site_of(url), None)
         self._write(entries)
         return True
 

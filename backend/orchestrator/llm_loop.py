@@ -23,6 +23,7 @@ from dataclasses import dataclass, replace
 
 from backend.orchestrator import cards as cardlib
 from backend.orchestrator import profile as profilelib
+from backend.orchestrator import recipes as recipelib
 from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import CHANGE_WORDS, Move, Task, is_stepping, resolve
 from backend.orchestrator import voice
@@ -589,6 +590,9 @@ _OPTIONS_JS = """e => {
   return [];
 }"""
 CART_GO_ID = "cart:go"
+#: Which of the person's kept values (2026-11-18), and "A new one".
+DETAIL_ID_PREFIX = "detail:"
+NEW_DETAIL_ID = "detail:new"
 
 #: How much of what the page says goes in the prompt. A free tier's tokens a
 #: minute are the limit that bites (8,000 on Groq; EVALUATION.md, 2026-11-12).
@@ -802,8 +806,29 @@ def cards_about(cards: "list[cardlib.Card]", goal: str, site_words: set[str]
     alchemist book on Readings" is about "alchemist", and "(Readings Classics)"
     says nothing about it. No topic word in the goal means no card is about it."""
     words = [w for w in goal_words(goal) if w not in site_words]
-    about = [c for c in cards if words and any(w in _plain(c.name) for w in words)]
-    return sorted(about, key=lambda c: -sum(w in _plain(c.name) for w in words))
+    if not words:
+        return []
+
+    def score(card: "cardlib.Card") -> int:
+        return sum(w in _plain(card.name) for w in words)
+
+    about = [c for c in cards if score(c) > 0]
+    if not about:
+        return []
+    # One shared word is not "about" it when another card says much more of the
+    # goal (2026-11-18, live: "Gitanjali Song Offerings" also offered "The Song Of
+    # Achilles"). And the same book shown twice by two strips of one page is one
+    # card.
+    best = max(score(c) for c in about)
+    floor = 1 if best <= 1 else max(2, (best + 1) // 2)
+    seen: set[tuple[str, str]] = set()
+    kept: list[cardlib.Card] = []
+    for card in sorted(about, key=lambda c: -score(c)):
+        key = (_plain(card.name), _plain(card.price or ""))
+        if score(card) >= floor and key not in seen:
+            seen.add(key)
+            kept.append(card)
+    return kept
 
 
 def _plain(text: str) -> str:
@@ -894,9 +919,18 @@ class OpenGoalPlanner(LLMPlanner):
     no_progress = voice.AI_NO_PROGRESS
 
     def __init__(self, provider: Provider, task: Task, ask_answer: bool = True,
-                 notes: str = "") -> None:
+                 notes: str = "", recipes: "recipelib.RecipeStore | None" = None) -> None:
         super().__init__(provider, task)
         self._ask_answer = ask_answer
+        #: What worked before on this goal and website (`recipes.py`, 2026-11-18):
+        #: loaded when the page is attached, followed while the page matches.
+        self._recipes = recipes
+        self._recipe: list[recipelib.RecipeStep] = []
+        self._recipe_at = 0
+        self._recording: list[recipelib.RecipeStep] = []
+        self._start_url = ""
+        #: Moves taken from the recipe in this run, with no model call.
+        self.recipe_steps = 0
         #: How this website works, in a few plain lines (`data/catalogue.json`,
         #: 2026-11-18): written from live runs, given to the model with the goal.
         self.notes = notes
@@ -945,11 +979,91 @@ class OpenGoalPlanner(LLMPlanner):
         self._site_question: str = ""
         self._site_element: Element | None = None
         self._site_chosen: tuple[Element, str] | None = None
+        # Which of the person's kept addresses, phones…, or a new one (2026-11-18).
+        self._detail_element: tuple[str, str] | None = None
+        self._detail_options: dict[str, str] = {}
+        self._detail_pick: str | None = None
+        #: The person chose "A new address": this order's name, phone and
+        #: address are typed for it alone.
+        self._new_recipient = False
+
+    @property
+    def replayed_steps(self) -> int:
+        """What `task.completed.replayed` reads off any planner."""
+        return self.recipe_steps
 
     def attach(self, page) -> None:
         """The page, for what only the page can say: the cards of a list and
         what a cart holds (`cards.py`). Called by the loop."""
         self.page = page
+        self._start_url = page.url if page is not None else ""
+        if self._recipes is not None and not self._recipe:
+            self._recipe = self._recipes.find(self._task.goal, self._start_url)
+            if self._recipe:
+                log.info("recipe: %d moves kept from a run that worked", len(self._recipe))
+
+    # --- recipes: what worked before (2026-11-18) ------------------------------------
+
+    async def _from_recipe(self, elements: list[Element],
+                           setback: str | None) -> "_Choice | None":
+        """The next move of the recipe, when the page has it: the same kind of
+        element with the same words. Anything else — a setback, a page that
+        moved on, the answer — and the model takes over for the rest."""
+        if self._recipe_at >= len(self._recipe):
+            return None
+        if setback:
+            log.info("recipe: left after %d moves (a move did not work)", self._recipe_at)
+            self._recipe_at = len(self._recipe)
+            return None
+        step = self._recipe[self._recipe_at]
+        found = next((e for e in usable(elements, self._failed)
+                      if e.role == step.role and e.label == step.label), None)
+        if found is None:
+            log.info("recipe: left after %d moves (the page is not the same)", self._recipe_at)
+            self._recipe_at = len(self._recipe)
+            return None
+        if (step.kind == "click" and self.page is not None
+                and SENDS_FORM.search(_without_icons(found.label) or "")):
+            # As for the model's own choice: never a form sent with a required
+            # box empty. The model takes over to fill it.
+            try:
+                empty = await empty_required_boxes(resolve(self.page, elements, found.id))
+            except Exception:  # noqa: BLE001 - cannot tell: the model decides
+                empty = ["?"]
+            if empty:
+                log.info("recipe: left after %d moves (a required box is empty)",
+                         self._recipe_at)
+                self._recipe_at = len(self._recipe)
+                return None
+        self._recipe_at += 1
+        self.recipe_steps += 1
+        return _Choice(action=Action(action=step.kind, element_id=found.id, value=step.value,
+                                     reasoning=voice.FROM_RECIPE_WHY), element=found)
+
+    def _record(self, choice: "_Choice") -> None:
+        """A move the model (or the recipe) chose, kept for the next recipe.
+        A typed value only when it is the goal's words or a search's."""
+        action, element = choice.action, choice.element
+        if element is None or action.action not in recipelib.KINDS:
+            return
+        value = action.value if action.action in ("type", "select") else None
+        if value is not None:
+            words = " ".join(filter(None, [element.label, element.name]))
+            personal = bool(PERSONAL.search(words)) and not _is_search(element)
+            goal_or_search = (_said_in(value, self._task.goal) or _is_search(element)
+                              or action.action == "select")
+            if element.is_password or personal or not goal_or_search:
+                value = None
+        self._recording.append(recipelib.RecipeStep(kind=action.action, role=element.role,
+                                                    label=element.label, value=value))
+
+    def finished(self, completed: list[Move]) -> None:  # noqa: ARG002 - the moves are ours
+        """Called by the loop when the run has ended with its answer: what was
+        chosen is kept as this goal's recipe on this website."""
+        if self._recipes is None or self.answer is None or not self._recording:
+            return
+        if self._recipes.save(self._task.goal, self._start_url, self._recording):
+            log.info("recipe: kept, %d moves", len(self._recording))
 
     def take_facts(self) -> list[Detail]:
         """What the person chose since last asked, for the final screen."""
@@ -985,6 +1099,13 @@ class OpenGoalPlanner(LLMPlanner):
                     label=voice.short_name(self._site_question.rstrip("? ")) or voice.FACT_CHOSEN,
                     value=chosen))
             self._site_options = {}
+            return
+        if action_id in self._detail_options or (action_id == NEW_DETAIL_ID
+                                                  and self._detail_element is not None):
+            self._detail_pick = self._detail_options.get(action_id, NEW_DETAIL_ID)
+            if action_id == NEW_DETAIL_ID:
+                self._new_recipient = True
+            self._detail_options = {}
             return
         if action_id == CART_GO_ID:
             self._cart_ok = True
@@ -1094,6 +1215,18 @@ class OpenGoalPlanner(LLMPlanner):
                 return await self._shape(_Choice(
                     action=Action(action="select", element_id=now.id, value=text,
                                   reasoning="This is the one you chose."), element=now))
+        if self._detail_pick is not None and self._detail_element is not None:
+            # The person chose which of their details, or a new one: that box,
+            # on the page as it is now.
+            pick, wanted = self._detail_pick, self._detail_element
+            self._detail_pick = self._detail_element = None
+            now = next((e for e in usable(elements, self._failed)
+                        if (e.role, e.label) == wanted), None)
+            if now is not None:
+                self._made = ("type", now.role, now.label)
+                return await self._shape(_Choice(
+                    action=Action(action="type", element_id=now.id, value=None,
+                                  reasoning="The detail you chose."), element=now), pick=pick)
         if self._card_chosen is not None:
             # The person chose one of the cards: press that one, and only it.
             wanted, self._card_chosen = self._card_chosen, None
@@ -1107,11 +1240,16 @@ class OpenGoalPlanner(LLMPlanner):
         which = await self._which_one(elements, on_top)
         if which is not None:
             return which
-        choice = await self._choose(elements, history, setback)
+        choice = await self._from_recipe(elements, setback)
+        if choice is not None:
+            self.worked_out_by = voice.FROM_RECIPE
+        else:
+            choice = await self._choose(elements, history, setback)
+            self.worked_out_by = getattr(self._provider, "label", None)
         self._chose(choice)
-        self.worked_out_by = getattr(self._provider, "label", None)
         if choice is None:
             return None
+        self._record(choice)
         dated = self._date_box(choice, elements)
         if dated is not None:
             return await dated
@@ -1415,7 +1553,26 @@ class OpenGoalPlanner(LLMPlanner):
 
     # --- a move, in plain words, and whether it runs by itself --------------------
 
-    async def _shape(self, choice: "_Choice") -> Move:
+    def _which_detail(self, choice: "_Choice", detail: str,
+                      options: list[tuple[str, str]]) -> Move:
+        """Several kept values of one detail, or an address: asked as
+        buttons, the kept ones and a new one (2026-11-18). Their words are the
+        person's own, shown to them only; the model never sees them."""
+        self._detail_element = (choice.element.role, choice.element.label)
+        self._detail_options = {f"{DETAIL_ID_PREFIX}{i}": value
+                                for i, (_, value) in enumerate(options)}
+        self.keep_private(self._detail_options.values())
+        said = profilelib.WORDS.get(detail, "this")
+        actions = [StepAction(id=key, label=name, kind="primary")
+                   for key, (name, _) in zip(self._detail_options, options)]
+        actions.append(StepAction(id=NEW_DETAIL_ID, label=voice.new_detail(detail),
+                                  kind="primary"))
+        actions.append(voice.stop_choice())
+        return Move(instruction=voice.which_detail(said), detail=voice.WHICH_DETAIL_DETAIL,
+                    operations=[], expect=Expectation(), fields=[], actions=actions,
+                    question=True, kind="choose")
+
+    async def _shape(self, choice: "_Choice", pick: str | None = None) -> Move:
         action, element = choice.action, choice.element
         kind = "fill" if action.action == "type" else action.action
         label = _without_icons(element.label)
@@ -1441,8 +1598,19 @@ class OpenGoalPlanner(LLMPlanner):
                   if kind == "fill" and not element.is_password and not given
                   and not _is_search(element) else None)
         remembered = None
-        if detail is not None and asks:
-            remembered = profilelib.ProfileVault().get(detail)
+        # Several kept values, or an address (2026-11-18, Raham): the person's
+        # to choose, with "A new address" for an order going somewhere else.
+        # A new address means this order's name, phone and address are typed
+        # for it alone: none of the kept ones is used without being chosen.
+        recipient = self._new_recipient and detail in profilelib.RECIPIENT_KINDS
+        if detail is not None and asks and pick is None and not recipient:
+            kept = profilelib.ProfileVault()
+            options = kept.options(detail)
+            if len(options) >= 2 or (detail == "address" and options):
+                return self._which_detail(choice, detail, options)
+            remembered = kept.get(detail)
+        elif pick is not None and pick != NEW_DETAIL_ID:
+            remembered = pick
         if remembered:
             value, asks, search = remembered, False, False
             self.keep_private([remembered])
@@ -1473,7 +1641,11 @@ class OpenGoalPlanner(LLMPlanner):
             kinds = ((field_id, detail),)
             said = profilelib.WORDS.get(detail, "this")
             instruction = voice.ask_detail(said)
-            if profilelib.ProfileVault().available:
+            # For a new address, only the address is offered to be kept, as one
+            # of the person's own; the name and phone are for this order only.
+            if (profilelib.ProfileVault().available
+                    and (not (self._new_recipient or pick == NEW_DETAIL_ID)
+                         or detail == "address")):
                 actions = [actions[0], StepAction(id=voice.REMEMBER_ID,
                                                   label=voice.REMEMBER_DETAIL, kind="primary"),
                            *actions[1:]]
@@ -1620,9 +1792,10 @@ class OpenGoalBrief:
 
     def __init__(self, provider: Provider, goal: str, site_name: str, *,
                  steps: int, auto: bool = True, reader: Provider | None = None,
-                 notes: str = "") -> None:
+                 notes: str = "", recipes: "recipelib.RecipeStore | None" = None) -> None:
         self.goal = goal
         self._notes = notes
+        self._recipes = recipes
         self.estimated_steps = steps
         self._provider = provider
         self._reader = reader
@@ -1654,5 +1827,5 @@ class OpenGoalBrief:
         # Asked to confirm every move: the answer is asked about too, as it
         # was until 2026-11-14.
         self.planner = OpenGoalPlanner(self._provider, task, ask_answer=not self._auto,
-                                       notes=self._notes)
+                                       notes=self._notes, recipes=self._recipes)
         return self.planner, task

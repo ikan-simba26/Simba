@@ -60,8 +60,33 @@ def kind_of(label: str, name: str | None = None, input_type: str | None = None) 
     return None
 
 
+#: At most this many of one detail are kept: several addresses, several
+#: phones, several emails — never an unbounded list.
+MOST_PER_DETAIL = 5
+#: The kinds that make up where an order goes: when the person sends it to a
+#: new address, these are typed for that order only (2026-11-18).
+RECIPIENT_KINDS = ("name", "phone", "address", "city")
+
+
+def short_form(value: str, most: int = 34) -> str:
+    """A kept value as a button says it: short, whole words."""
+    value = " ".join(value.split())
+    if len(value) <= most:
+        return value
+    cut = value[:most].rsplit(" ", 1)[0].rstrip(",;")
+    return f"{cut}…"
+
+
 class ProfileVault:
-    """The person's details, sealed with this Windows account's own key."""
+    """The person's own details, sealed with this Windows account's own key
+    (2026-11-17). SIMBA is personal to one person (Raham, 2026-11-18): there
+    are no other people kept here. Since 2026-11-18 a detail may hold several
+    values — a home and an office address, two phones — each with an optional
+    name ("Home"), and the person chooses between them; SIMBA never does.
+
+    Kept as {kind: [{"label", "value"}]}. A file from before (one value each)
+    is read as it was, and written in the new shape the next time something
+    is kept."""
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = Path(path or os.environ.get("SIMBA_PROFILE") or DEFAULT_PATH)
@@ -73,31 +98,64 @@ class ProfileVault:
         except VaultUnavailable:
             return False
 
-    def all(self) -> dict[str, str]:
+    def _load(self) -> dict[str, list[dict[str, str]]]:
         try:
             sealed = json.loads(self.path.read_text(encoding="utf-8")).get("profile")
             opened = json.loads(decrypt(base64.b64decode(sealed)))
-            return {k: str(v) for k, v in opened.items() if isinstance(v, str) and v}
         except (OSError, ValueError, TypeError, VaultUnavailable):
             return {}
+        if not isinstance(opened, dict):
+            return {}
+        if opened.get("version") != 2:   # before 2026-11-18: one value each
+            return {k: [{"label": "", "value": v}] for k, v in opened.items()
+                    if isinstance(v, str) and v}
+        clean: dict[str, list[dict[str, str]]] = {}
+        for kind, entries in (opened.get("details") or {}).items():
+            if isinstance(entries, list):
+                clean[str(kind)] = [{"label": str(e.get("label") or ""),
+                                     "value": str(e["value"])}
+                                    for e in entries if isinstance(e, dict) and e.get("value")]
+        return clean
 
-    def get(self, kind: str) -> str | None:
-        return self.all().get(kind)
-
-    def put(self, kind: str, value: str) -> None:
-        """Raises `VaultUnavailable` where this machine cannot encrypt."""
-        value = " ".join((value or "").split())
-        if not value:
-            return
-        details = self.all()
-        details[kind] = value
-        sealed = encrypt(json.dumps(details).encode())
+    def _save(self, details: dict[str, list[dict[str, str]]]) -> None:
+        sealed = encrypt(json.dumps({"version": 2, "details": details}).encode())
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({
             "about": "The person's details, encrypted with this Windows account's own "
                      "key (DPAPI). Not readable on another machine. Never commit.",
             "profile": base64.b64encode(sealed).decode(),
         }, indent=2), encoding="utf-8")
+
+    def options(self, kind: str) -> list[tuple[str, str]]:
+        """Every value kept of one detail, as (name for the button, value),
+        oldest first. A value with no name of its own is named by itself."""
+        return [(e["label"] or short_form(e["value"]), e["value"])
+                for e in self._load().get(kind, [])]
+
+    def all(self) -> dict[str, str]:
+        """The details with exactly one value: what can be typed without asking."""
+        return {k: v[0]["value"] for k, v in self._load().items() if len(v) == 1}
+
+    def get(self, kind: str) -> str | None:
+        """The one value kept, or None when there is none — or several, which
+        are the person's to choose between, never SIMBA's."""
+        values = self._load().get(kind, [])
+        return values[0]["value"] if len(values) == 1 else None
+
+    def put(self, kind: str, value: str, label: str = "") -> None:
+        """Kept beside any other value of the same detail: a second address is
+        a second address, not a replacement. Raises `VaultUnavailable` where
+        this machine cannot encrypt."""
+        value = " ".join((value or "").split())
+        if not value:
+            return
+        details = self._load()
+        entries = details.setdefault(kind, [])
+        if any(e["value"].lower() == value.lower() for e in entries):
+            return
+        entries.append({"label": " ".join((label or "").split())[:30], "value": value})
+        del entries[:-MOST_PER_DETAIL]
+        self._save(details)
 
     def forget(self) -> bool:
         try:

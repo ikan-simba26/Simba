@@ -876,6 +876,15 @@ async def amounts_on_page(page: Page, most: int = 3) -> list[Detail]:
     return details
 
 
+#: An order's confirmation in a page's running text, where `done_words` does
+#: not look: Readings says "Thank you for your Order. Your Order No. is 329308."
+#: in a paragraph (2026-11-18).
+ORDER_DONE_TEXT = re.compile(
+    r"(thank you for your (order|purchase|booking)|your order (no\.?|number|#|id)|"
+    r"order (has been |was |is )?(placed|confirmed|received)|booking (is )?confirmed)",
+    re.IGNORECASE)
+
+
 def done_words(snapshot: "Snapshot") -> str | None:
     """The page's own words saying a payment or an order went through, or None."""
     for text in [snapshot.title] + [h.text for h in snapshot.content.headings] \
@@ -907,16 +916,84 @@ def on_replica(url: str) -> bool:
     return (urlparse(url).hostname or "") in REPLICA_HOSTS
 
 
+#: A press that changes what a cart holds (2026-11-18, the real Readings order:
+#: the model lowered a quantity and moved a book to the wishlist, with no final
+#: screen). The person's to agree, like any change to their account.
+CART_EDIT_WORDS = re.compile(
+    r"\b(remove|delete|move to (my )?wish ?list|add to (my )?wish ?list|save for later|"
+    r"update (the )?(cart|basket|bag)|empty (the )?(cart|basket|bag)|"
+    r"clear (the )?(cart|basket|bag)|decrease|increase|reduce|qty|quantity)\b",
+    re.IGNORECASE)
+
+
 def would_change(move: "Move", planner: object) -> bool:
     """Whether a move books, pays, registers or changes a record: marked so
     by a planner that marks its own, or, for one that does not, a press whose
-    words say so."""
+    words say so — or one that changes a cart: a press to remove, move or
+    count again, or a quantity typed or chosen (2026-11-18)."""
     if move.changes:
         return True
     if getattr(planner, "marks_changes", False) or move.question:
         return False
-    return any(operation.kind == "click" and CHANGE_WORDS.search(operation.target.label or "")
-               for operation in move.operations)
+    for operation in move.operations:
+        label = operation.target.label or ""
+        if operation.kind == "click" and (CHANGE_WORDS.search(label)
+                                          or CART_EDIT_WORDS.search(label)):
+            return True
+        if operation.kind in ("fill", "select") and re.search(r"\b(qty|quantity)\b", label,
+                                                              re.IGNORECASE):
+            return True
+    return False
+
+
+#: The site's own words about what is wrong or missing, read after a press it
+#: did not take: an alert, a message styled as an error, a box the page marks
+#: invalid. Visible only, three at most, each short.
+_SITE_MESSAGES_JS = r"""() => {
+  const seen = new Set(), out = [];
+  const shown = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length)
+    && getComputedStyle(e).visibility !== 'hidden';
+  const add = text => {
+    text = (text || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 3 || seen.has(text)) return;
+    seen.add(text); out.push(text.length > 160 ? text.slice(0, 157) + '...' : text);
+  };
+  const said = '[role=alert], [aria-live=assertive], .error, .errors, .error-message, '
+    + '.invalid-feedback, .text-danger, .alert-danger, .alert-error, .field-error, '
+    + '.validation-message, .help-block.error, .woocommerce-error, .message-error';
+  for (const e of document.querySelectorAll(said)) if (shown(e)) add(e.innerText);
+  for (const e of document.querySelectorAll('input, select, textarea')) {
+    if (!shown(e)) continue;
+    const bad = e.getAttribute('aria-invalid') === 'true'
+      || (e.required && !e.value && e.type !== 'hidden');
+    if (!bad) continue;
+    const label = (e.labels && e.labels[0] && e.labels[0].innerText)
+      || e.getAttribute('aria-label') || e.placeholder || e.name || 'A box';
+    add(label.trim().replace(/[:*]+$/, '') + ': ' + (e.validationMessage || 'needs filling in'));
+  }
+  return out.slice(0, 3);
+}"""
+
+
+async def site_messages(page: Page) -> list[str]:
+    """What the site says is wrong or missing, in its own words (2026-11-18).
+    Empty when it says nothing, or when the page cannot be read."""
+    try:
+        said = await page.evaluate(_SITE_MESSAGES_JS)
+    except PlaywrightError:
+        return []
+    return [str(text) for text in said or [] if text]
+
+
+def told_to_fix(label: str, said: list[str]) -> str:
+    """For the model, after a press the site did not take (2026-11-18)."""
+    if said:
+        words = " ".join(f'"{text}"' for text in said)
+        return (f'You pressed "{label}", but the website did not take it. It says: {words}. '
+                "Do what it asks first (for example open its address form and fill it in, "
+                f'or choose what it needs), and only then press "{label}" again.')
+    return (f'You pressed "{label}", but the website has not confirmed it. Look at the page '
+            "for what it still needs before pressing it again.")
 
 
 async def only_opens(page: Page, elements: list[Element], move: "Move") -> bool:
@@ -1426,6 +1503,9 @@ def answers_to_save(move: "Move", input_values: dict[str, str]) -> Credentials |
     return Credentials(input_values.get(username.id, "") if username else "",
                        input_values[password.id])
 
+
+#: A button for one of several saved accounts on a website (2026-11-18).
+ACCOUNT_ID_PREFIX = "account:"
 
 #: How often a run waiting on a put-away window looks again, in seconds.
 WINDOW_POLL_S = 0.5
@@ -2423,6 +2503,14 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     checks = 0
     # Pages whose "we've sent you an email" was explained (2026-11-14).
     emailed: set[str] = set()
+    # An order press and what came of it (2026-11-18, the real Readings order:
+    # Place Order brought up "add an address", the page had changed, and the
+    # press was called done). `awaiting` is the label of a change just made,
+    # looked at on the next reading; `refused` is one the site did not take,
+    # with its own words; `not_taken` counts them by label.
+    awaiting: str | None = None
+    refused: tuple[str, list[str]] | None = None
+    not_taken: dict[str, int] = {}
 
     # A planner that asks, or that finishes a step quietly, takes more turns
     # than it shows steps. The second bound is what stops one that never
@@ -2508,6 +2596,21 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             history.append("The person opened the website's email and pressed its link.")
             continue
 
+        # The page after a change was made (2026-11-18): the site's own
+        # confirmation, or its own words about what is wrong — told to the
+        # planner, so it does what the site asks rather than pressing again.
+        # A written plan reads its own confirmation (`task.confirms`).
+        if awaiting is not None:
+            label, awaiting = awaiting, None
+            if (task.confirms is None and done_words(before) is None
+                    and not ORDER_DONE_TEXT.search(before.content.text or "")):
+                said = await site_messages(page)
+                refused = (label, said)
+                not_taken[label] = not_taken.get(label, 0) + 1
+                log.info("change not taken by the site: %d message(s)", len(said))
+                if said:
+                    setback = told_to_fix(label, said)
+
         # Only a task with a success expectation can finish early. `holds`
         # alone is not a finish line: a filled form nobody has searched with
         # holds every value the goal named. Nor a planner that must finish
@@ -2533,6 +2636,11 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         setback = None
 
         if move is None:
+            if refused is not None:
+                # The site did not take a change, and the planner has nothing
+                # more: its own words say why (2026-11-18).
+                await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
+                return
             reason = getattr(planner, "stuck_reason", None)
             if reason:
                 await give_up(reason)
@@ -2589,6 +2697,19 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # our replicas, and now on a live site too. A press that pays on a
         # live site is then handed to the person: SIMBA never presses it.
         # Whichever planner asked.
+        # Never the same change again straight after the site refused it, with
+        # nothing done in between; and never a third time (2026-11-18).
+        if would_change(move, planner):
+            label = pressed(move)
+            if refused is not None and refused[0] == label and refused[1]:
+                await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
+                return
+            if not_taken.get(label, 0) >= 2:
+                await give_up(voice.site_did_not_take(
+                    label, refused[1] if refused and refused[0] == label else []),
+                    unconfirmed=True)
+                return
+
         paying = False
         if (would_change(move, planner) and not await only_opens(page, elements, move)
                 and not await only_moves_on(page, elements, move)):
@@ -2662,6 +2783,18 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             # backend, and the field for a new one is always empty.
             saved = run.saved() if sign_in_fields(move)[1] is not None else None
             shown = with_saved_details(move, saved, run.can_save)
+            # Several accounts kept for this website (2026-11-18): which one is
+            # the person's to say. A button for each, by its user name, beside
+            # the boxes for another; the password is typed by the backend.
+            choices = (run.vault.accounts(page.url)
+                       if saved is None and run.can_save and sign_in_fields(move)[1] is not None
+                       else [])
+            if len(choices) >= 2:
+                lead, *others = shown.actions
+                shown = replace(shown, detail=voice.WHICH_ACCOUNT, actions=[
+                    *(StepAction(id=f"{ACCOUNT_ID_PREFIX}{i}",
+                                 label=voice.sign_in_as(c.username), kind="primary")
+                      for i, c in enumerate(choices)), lead, *others])
             # A box for a *new* password (2026-11-14): SIMBA can make a
             # strong one, type it in, and keep it — the person never has to
             # invent or remember it. Only where it can be kept.
@@ -2673,13 +2806,18 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             payload = await run.present(shown, goal=task.goal, findings=findings, view=view)
             if payload.get("action_id") == voice.FORGET_ID and saved is not None:
                 # Deleted, then the same step again, asking.
-                run.vault.forget(page.url)
+                run.vault.forget(page.url, saved.username)
                 saved = None
                 shown = replace(with_saved_details(move, None, run.can_save),
                                 detail=voice.FORGOTTEN)
                 payload = await run.present(shown, goal=task.goal, findings=findings,
                                             view=view)
             action = payload.get("action_id")
+            if (action or "").startswith(ACCOUNT_ID_PREFIX) and len(choices) >= 2:
+                index = int(action[len(ACCOUNT_ID_PREFIX):])
+                if 0 <= index < len(choices):
+                    saved, action = choices[index], voice.CONFIRM_ID
+                    payload = {**payload, "action_id": action, "input_values": {}}
             if action == voice.DECLINE_ID and any(a.id == voice.DECLINE_ID
                                                   for a in shown.actions):
                 # No, to a yes-or-no question about one move (2026-10-16):
@@ -2811,6 +2949,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         consecutive_setbacks = 0
         last_failure = None
         ask_next = False
+        if move.changes:
+            awaiting = pressed(move)
+        else:
+            refused = None  # something was done since: it may be what the site asked
         if by_itself:
             run.glimpse()  # the page after the move, while the next is chosen
         if keep is not None:
@@ -2845,6 +2987,9 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     # was it, and only if the page still says it, word for word.
     answer = getattr(planner, "answer", None)
     if getattr(planner, "must_answer", False):
+        if answer is None and refused is not None:
+            await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
+            return
         if answer is None:
             await give_up(last_failure or getattr(planner, "stuck_reason", None)
                           or voice.AI_COULD_NOT)

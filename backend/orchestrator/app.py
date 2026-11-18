@@ -73,6 +73,7 @@ from backend.orchestrator.ai_settings import (
     AiStore, SettingsError, check as check_ai, provider_for, settings_from,
 )
 from backend.orchestrator.llm_loop import REGISTRATION_TASK, LLMPlanner, OpenGoalBrief
+from backend.orchestrator.recipes import RecipeStore
 from backend.orchestrator import robots
 from backend.orchestrator.bookings import BookingStore
 from backend.estimator import page_model
@@ -455,6 +456,8 @@ def change_tile(tiles: TileStore, message: dict, routines: RoutineStore | None =
         # And the websites the person added (2026-11-13).
         CatalogueStore().clear()
         Vault().clear()
+        # And what SIMBA learned from the person's runs (2026-11-18).
+        RecipeStore().clear()
         try:
             TraceStore(os.environ.get("SIMBA_TRACE_DB", DEFAULT_DB)).forget_the_person()
         except sqlite3.Error:
@@ -704,7 +707,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # done. Asked to confirm every move, every move is asked, as before.
         brief = OpenGoalBrief(open_provider, goal, site_name(site, catalogue),
                               steps=OPEN_GOAL_STEPS, auto=auto, reader=quick_provider(),
-                              notes=site_notes(site, catalogue))
+                              notes=site_notes(site, catalogue), recipes=RecipeStore())
         log.info("open goal on %s, with %s%s", host_of(site),
                  getattr(open_provider, "label", "the model"),
                  "" if auto else ", every move asked")
@@ -712,8 +715,9 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             await run_brief(page, connection, brief, site, recorder, rules,
                             vault=Vault(), window=window_watch(page), auto=auto,
                             teach_site=site)
-        log.info("open goal: %d model calls",
-                 brief.planner.calls_made if brief.planner else 0)
+        log.info("open goal: %d model calls, %d moves from a recipe",
+                 brief.planner.calls_made if brief.planner else 0,
+                 brief.planner.recipe_steps if brief.planner else 0)
         try:
             await websocket.close()
         except RuntimeError:
