@@ -223,6 +223,86 @@ def test_what_the_page_says_is_cut_to_fit_a_free_tier():
     assert render_content(None) == "(the page says nothing readable)"
 
 
+# --- the parts of a long page that are about the goal (2026-11-18, BUGS.md W2) ---
+#
+# Live, dgip.gov.pk's ordinary passport page: 16,044 characters, the delivery
+# times at character 4,128 and the fee table at 5,278. The model was shown the
+# first 2,400 and said "The fee table is not showing in the text here".
+
+def _passport_page():
+    from backend.perception.content import Content, Heading, Row, Table
+
+    menu = [Heading(level=3, text=f"Menu item {i}: passport information and services")
+            for i in range(50)]
+    requirements = " ".join(
+        f"Requirement {i}: bring your original passport and one photocopy to the passport office."
+        for i in range(60))
+    fees = Table(
+        headers=("Sno.", "Category", "Period", "Normal Fee", "Urgent Fee"),
+        rows=(
+            Row(cells=(("Sno.", "1"), ("Category", "36 Pages"), ("Period", "5 Years"),
+                       ("Normal Fee", "Rs.9,000/-"), ("Urgent Fee", "Rs.15,000/-"))),
+            Row(cells=(("Sno.", ""), ("Category", "36 Pages"), ("Period", "10 Years"),
+                       ("Normal Fee", "Rs.13,500/-"), ("Urgent Fee", "Rs.22,500/-"))),
+            Row(cells=(("Sno.", "2"), ("Category", "72 Pages"), ("Period", "5 Years"),
+                       ("Normal Fee", "Rs.16,500/-"), ("Urgent Fee", "Rs.27,000/-"))),
+        ))
+    duration = ("Passport shall require following time duration for its delivery after being "
+                "successfully processed: Urgent 5 working days. Normal 21 working days.")
+    text = requirements + " " + duration + " " + requirements
+    return Content(headings=menu, tables=[fees], text=text)
+
+
+def test_a_table_about_the_goal_reaches_the_model_on_a_long_page():
+    page = _passport_page()
+    goal = "How much does a normal 36-page passport valid for 10 years cost?"
+    assert "13,500" not in render_content(page)           # the old cut, kept with no goal
+    rendered = render_content(page, goal=goal)
+    assert "13,500" in rendered
+    assert "Normal Fee" in rendered                         # with the headers it is read by
+    assert len(rendered) <= 2400 + len("\n(... the rest is cut)")
+
+
+def test_a_sentence_about_the_goal_reaches_the_model_on_a_long_page():
+    page = _passport_page()
+    rendered = render_content(page, goal="How long does an urgent passport take?")
+    assert "Urgent 5 working days" in rendered
+    assert len(rendered) <= 2400 + len("\n(... the rest is cut)")
+
+
+def test_a_word_on_every_line_does_not_crowd_out_the_answer():
+    # "passport" is in every requirement; "urgent" is in one sentence only.
+    page = _passport_page()
+    rendered = render_content(page, goal="urgent passport")
+    about = rendered.split("The page from the top:")[0]
+    assert "Urgent 5 working days" in about
+    assert about.count("Requirement") <= 2
+
+
+def test_an_answer_after_a_run_of_text_with_no_full_stops_is_found():
+    # Live, FCCU's /bs-programs/ (18 Nov): the timeline has no full stops, so
+    # "...Retake Jan 8, 2027 APPLY NOW Admissions for Computer Science are not
+    # open for the Spring." read as one sentence, cut at 300 characters before
+    # its end, and the answer never reached the model.
+    from backend.perception.content import Content, Heading
+
+    timeline = " ".join(f"Deadline for month {i} applications Dec {i}, 2026 FEAT Accuplacer"
+                        f" Dec {i + 2}, 2026 (tentative) Merit List to be Displayed" for i in range(12))
+    text = ("Our Bachelor's program is an American-style four-year degree. " * 30 + timeline
+            + " APPLY NOW Admissions for Computer Science are not open for the Spring. "
+            + "Minimum 50% marks are required for BS Computer Science. " * 20)
+    page = Content(headings=[Heading(level=3, text=f"Menu {i}") for i in range(10)], text=text)
+    rendered = render_content(page, goal="Is FCCU taking Computer Science admissions for Spring 2027?")
+    assert "are not open for the Spring" in rendered.split("The page from the top:")[0]
+
+
+def test_a_page_that_fits_is_given_whole_and_unchanged():
+    from backend.perception.content import Content, Heading
+
+    short = Content(headings=[Heading(level=1, text="Fees")], text="A passport costs Rs 9,000.")
+    assert render_content(short, goal="passport fee") == render_content(short)
+
+
 CHALLENGE = """<!doctype html><html><head><title>Just a moment...</title></head><body>
 <h1>Just a moment…</h1><p>Checking your browser before accessing the site.</p></body></html>"""
 

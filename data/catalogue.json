@@ -54,20 +54,24 @@
     },
     {
       "id": "fccu",
+      "notes": "Bachelor's admission deadlines are in the TIMELINE table on the Bachelor's admissions page (Admissions menu, then Bachelor's Programs: /bs-programs/); that page also says which programs are not open this session. Its 'Apply Now' button opens the online application, a two-page form on mysis-fccollege.empower-xl.com: page 1 is the person's details, page 2 the program. Sending the application is a change. Fees are under Admissions, Fee Structure (/tuition-fee/). Some links on the site lead to 'Page not found': go back and use the Admissions menu. On the Admissions page the 'APPLY NOW' buttons only open the program pages, but their words say apply: to read, use the menu link 'Bachelor's Programs' instead.",
       "name": "Forman Christian College",
       "address": "https://www.fccollege.edu.pk/",
       "genre": "Education",
       "tasks": [
+        {"label": "Admission deadlines", "goal": "When is the deadline for Bachelor's admissions at FCCU?", "how": "ai"},
         {"label": "Fill in the admissions form", "goal": "Fill in the admissions form", "how": "ai"}
       ]
     },
     {
       "id": "passports",
+      "notes": "Passport fees and delivery times are in tables on the ordinary passport page (/passport/ordinary-passport.php): 'e-Passport Fee' gives the fee by pages, years valid, normal and urgent; the duration table gives working days. The home page's 'Fee' link opens a picture, not text: use the ordinary passport page instead.",
       "name": "Directorate of Passports",
       "address": "https://dgip.gov.pk/",
       "genre": "Government",
       "tasks": [
-        {"label": "Track my passport", "goal": "Track my passport application", "how": "ai"}
+        {"label": "Passport fee", "goal": "How much does a 36-page passport valid for 10 years cost on the passports website?", "how": "ai"},
+        {"label": "How long a passport takes", "goal": "How long does an urgent passport take, according to the passports website?", "how": "ai"}
       ]
     },
     {

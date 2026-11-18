@@ -7370,3 +7370,32 @@ What was settled that the task did not specify:
 - A new recipient's name and phone are not offered to be kept with the address; an address entry has no name or phone of its own yet.
 - Aly: the overlay draws the address choice as an ordinary question with buttons; no new screen and no contract change. There is no screen yet to name, rename or delete a kept address or account.
 - Recipes match the same goal only. "Find the price of The Alchemist" does not help "Find the price of Gitanjali". Options: (a) leave it; (b) keep the goal's changing words (a title, a date) as slots, as taught routines ask them. Recommendation: (b) after the live checks show which tasks repeat. Recipes have no tile on the home screen yet: the person types the goal again.
+
+## 2026-11-18 (late) — The reset: target sites, the second design direction, the benchmark grows
+
+Asked by Raham after a project-wide audit (no code engine changes yet).
+
+**Target live websites, set by Raham:** Readings, Pakistan Railways (search, booking and payment), Forman Christian College (FCCU) and one government site. The government site chosen is the Directorate of Passports (dgip.gov.pk): public, no sign-in, no personal data, and its fee and delivery-time tables give answers that can be checked (a normal 36-page, 10-year passport is Rs 13,500; urgent takes 5 working days, as the page stated on 18 November).
+
+**Two claims, kept apart (for the report):** "built to work on any website, tested on a named set" (the revised proposal's Scope wording) and, measured separately, a run on websites never tuned for. The revised proposal's summary line "keeps a tested catalogue of 30 sites" is not true (about 3 carry the Tested mark) and should be reworded.
+
+**Bills without a reference.** Options: (a) a team member's own household bill reference, typed by that person, with the LESCO site's image CAPTCHA done by the person in the help-me step; (b) the practice bill copy and its test gateway for paying. Recommendation, not yet agreed: both, (a) for a live look-up and (b) for payment, since the PITC bill sites only show bills and take no payment.
+
+**Site notes added** (`data/catalogue.json`) for FCCU (where deadlines, programs not open, the two-page application and fees are; some links lead to "Page not found") and the passports site (fees and times are text on the ordinary passport page; the home page's Fee link is a picture). Their tiles' example tasks changed to tasks with checkable answers ("Track my passport" needed a tracking number nobody has).
+
+**Benchmark** (`tools/evaluation/live_tasks.json`): six tasks added, now 13: `fccu-deadline`, `fccu-cs-spring`, `fccu-apply` (to the final screen), `passports-fee`, `passports-urgent`, `railways-book` (to the final screen). `fccu-apply` types the person's saved details on a live site and `railways-book` needs the person's sign-in, so neither is run without Raham.
+
+**Design direction v2 ("Forest and Bone")**, a design canvas only, nothing built: deep forest green rail, warm off-white work area, Newsreader for titles and Atkinson Hyperlegible Next for everything read; one screen per kind of step (answer, choice, form, working, final screen, payment handover, done, stopped), never one per website. Replaces the teal and grey v1 shown earlier the same evening.
+
+**Flagged for review.**
+- Newsreader is a new font. On the canvas it comes from Google Fonts; in the app it would be a new dependency (`@fontsource`), which needs asking. Without it, titles fall back to Georgia.
+- Railways payment: what Pakistan Railways' payment page asks for (card, wallet, or a gateway in another frame) is not known until someone signed in reaches it. Perception does not read iframes (`snapshot.py`), so a card form inside a gateway's frame would not be seen. To be surveyed with Raham signed in before anything is built.
+- The passport fee list on dgip.gov.pk's home page is a picture. A text-only planner cannot read it; a picture of the page sent to the model only when stuck would. That changes what a model is sent (CLAUDE.md privacy rules), so it is for all three owners.
+
+### 2026-11-18 (late, later) — Long pages: the parts about the goal first (BUGS.md W2)
+
+**Decided in passing, for review:** `render_content` keeps its 2,400-character room. When a page does not fit, up to 1,200 characters go to the parts about the goal (table rows under their headers, sentences, long runs split into 200-character pieces), then the page from the top. A goal word found in more than a quarter of the page's parts counts as common and does not choose a part on its own. Raising the room instead was the other option: simpler, but more tokens on every step and still blind past the new limit. Short pages are unchanged.
+
+**FCCU site note** gained one line: the Admissions page's "APPLY NOW" buttons only open program pages.
+
+**Flagged for review.** A link whose words say apply, register or book but which only opens another page gets a final screen (BUGS.md W4; FBR's "Register…" links before it). Options: (a) site notes, case by case (done for FCCU); (b) treat a plain link (an `<a>` with an address, no form) as a page to open, keeping the final screen for buttons and form submits; (c) leave it. Recommendation: (b), with tests that a real "Apply" submit still gets its final screen. It is the safety gate, so it waits for review.

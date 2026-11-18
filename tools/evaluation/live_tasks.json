@@ -22,6 +22,25 @@
      "answers": ["@first-card"], "passes_when": "answer", "expect": "(?i)[0-9][0-9,]* (houses?|results?)|rent"},
     {"name": "dawn-top-story", "kind": "look-up",
      "goal": "What is the top story on Dawn today?",
-     "answers": [], "passes_when": "answer", "expect": "(?i)story|dawn"}
+     "answers": [], "passes_when": "answer", "expect": "(?i)story|dawn"},
+    {"name": "fccu-deadline", "kind": "look-up",
+     "goal": "When is the deadline for December Bachelor's admissions at FCCU?",
+     "answers": [], "passes_when": "answer", "expect": "(?i)10 dec|dec(ember)?\\.? 10"},
+    {"name": "fccu-cs-spring", "kind": "look-up",
+     "goal": "Is FCCU taking Computer Science admissions for Spring 2027?",
+     "answers": [], "passes_when": "answer", "expect": "(?i)not open|no\\b"},
+    {"name": "fccu-apply", "kind": "form",
+     "goal": "Apply to FCCU for BS Psychology",
+     "answers": [], "passes_when": "final", "expect": "(?i)submit|send|apply|application"},
+    {"name": "passports-fee", "kind": "look-up",
+     "goal": "How much does a normal 36-page passport valid for 10 years cost on the passports website?",
+     "answers": [], "passes_when": "answer", "expect": "13,?500"},
+    {"name": "passports-urgent", "kind": "look-up",
+     "goal": "How long does an urgent passport take, according to the passports website?",
+     "answers": [], "passes_when": "answer", "expect": "(?i)(5|five) working days"},
+    {"name": "railways-book", "kind": "order",
+     "goal": "Book me a train from Lahore to Karachi next Friday on Pakistan Railways",
+     "answers": ["Lahore Jn.", "Karachi City", "Yes, that's right", "@first-card"],
+     "passes_when": "final", "expect": "(?i)fare|total|rs\\.?\\s?[0-9]|book"}
   ]
 }

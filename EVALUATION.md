@@ -9574,3 +9574,33 @@ The stack was restarted from the branch at about 15:35. Model: OpenRouter `anthr
 
 The judging is the checker's: an order passes at a final screen whose words name Place Order or a total; a look-up passes at a closing screen whose words match the task's pattern. A pass says the run ended there, not that every word on it is right.
 
+
+## 2026-11-18 (late) — the new target sites, one live run each (`main`, real window)
+
+Stack started from `main` with `run.ps1` (`SIMBA_RUN_SECONDS=1800`, not restarted between runs), driven by `tools/evaluation/live_check.py`, model OpenRouter `anthropic/claude-haiku-5.5`. One run each, so these are hints, not rates. Nothing was typed but the goal; nothing was ordered or sent.
+
+| Task | Result | Seconds | Model calls | How it ended |
+|---|---|---|---|---|
+| passports-fee | fail | 98 | 6 | stopped: "I couldn't do this on this website." |
+| passports-urgent | fail | 83 | 6 | stopped, same words |
+| fccu-deadline | **pass** | 76 | n/a | answer matched "10 Dec" |
+| fccu-cs-spring | not measured | 108 | n/a | the window was minimised during the run and SIMBA paused, as it should; a re-run could not start while that task waited |
+
+**Why both passport runs failed (found, not fixed).** The model reached the right page (dgip.gov.pk/passport/ordinary-passport.php) and said so: "The fee table is not showing in the text here". The page's text is 16,044 characters; the delivery times start at character 4,128 and the fee table at 5,278, while the planner is given the first 2,400 (`llm_loop.CONTENT_CHARS`). The answer was on the page and never reached the model, which then went round the site's links until the stall rule stopped it. Same cause in both runs (the "working days" words were in none of the six prompts of the second run). BUGS.md W2.
+
+**Not measured:** `fccu-apply` and `railways-book` (they need Raham: his saved details on a live form, his Railways sign-in), more than one run of anything, tokens and cost.
+
+### The same night, after the W2 fix (`main`, not committed)
+
+The app restarted on the fix each time; one run each; model `anthropic/claude-haiku-5.5`.
+
+| Task | Before | After | Seconds | SIMBA's answer |
+|---|---|---|---|---|
+| passports-urgent | fail | **pass** | 72 | 5 working days |
+| passports-fee | fail | fail, then **pass** | 94, 67 | Rs.13,500/- |
+| fccu-cs-spring | not measured | fail, final screen, then **pass** | 151 (window minimised), 42, 54 | "Admissions for Computer Science are not open for the Spring." |
+| fccu-deadline | pass | (not re-run) | 76 | |
+
+- passports-fee, first run after the fix: a different failure; the model opened the home page's Fee picture and could not close it (BUGS.md W3). The second run went to the ordinary passport page and answered.
+- fccu-cs-spring, first run after the first fix: the answer sentence was still missing (a long run of timeline text with no full stops, cut at 300 characters); fixed by splitting such runs into pieces. Second run: the model pressed a link labelled "APPLY NOW" that only opens the program page, and SIMBA put up a final screen (BUGS.md W4); the checker pressed Don't. A one-line site note, then a pass.
+- These are single runs: they show the cause is gone, not a pass rate. Prompt size is unchanged (the same 2,400 characters of page text).

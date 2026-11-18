@@ -133,3 +133,22 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Status:** fixed in tests; live once the backend is restarted
 - **W1** (Railways stations) was seen again the same night, 20 minutes after a restart. Still open.
 
+
+### W2 — An answer further down a long page never reaches the model
+- **Steps:** live, "How much does a normal 36-page passport valid for 10 years cost on the passports website?" (and the urgent-passport time).
+- **Expected:** Rs 13,500 (5 working days), read from the tables on dgip.gov.pk's ordinary passport page.
+- **Actual (18 Nov, live, 1 run each):** SIMBA opens the right page, the model says "The fee table is not showing in the text here", clicks round the site and stops with "I couldn't do this on this website."
+- **Cause:** the page text is 16,044 characters; the answers start at 4,128 and 5,278; the planner is shown the first 2,400 (`llm_loop.CONTENT_CHARS`).
+- **Fix (18 Nov):** a page too long to give whole now leads with its parts about the goal (`llm_loop.about_the_goal`): table rows under their headers and sentences holding the goal's words, a word found on most of the page ("passport" on a passport site) not enough on its own, at most 1,200 of the 2,400 characters; the rest is the page from the top as before. Long runs with no full stops are split into 200-character pieces, not cut (FCCU's answer sat at the end of one). The answer check is unchanged.
+- **Proof live (real window, one run each):** urgent passport "5 working days", 72 s; passport fee "Rs.13,500/-", 67 s; FCCU "Admissions for Computer Science are not open for the Spring.", 54 s. Tests: 5 new in `test_open_goal.py`; the six AI-planner test files 81 passed.
+- **Status:** fixed
+
+### W3 — The passports home page's "Fee" link opens a picture SIMBA cannot close
+- **Steps:** live, passport fee goal, 18 Nov, run 2.
+- **Actual:** the model pressed the home page's Fee link despite the site note, a picture opened in a pop-up, two presses on its close did nothing, and the stall rule stopped the run. Seen once in three runs.
+- **Status:** reproduced once, not fixed
+
+### W4 — A link labelled "APPLY NOW" that only opens a page gets a final screen
+- **Steps:** live, "Is FCCU taking Computer Science admissions for Spring 2027?".
+- **Actual:** on FCCU's Admissions page the link to the Bachelor's page reads "APPLY NOW"; SIMBA treated it as a change and showed a final screen for a question. Safe (nothing was sent; the checker pressed Don't), but wrong for the person. Worked round with a site note (the next run passed); the general rule is flagged in DECISIONS.md.
+- **Status:** worked round

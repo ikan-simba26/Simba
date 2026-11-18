@@ -8,6 +8,9 @@ named person or external thing acts.** Something nobody has done yet is
 *open*, not blocked. Until 2026-09-17 this file mixed the two, and several
 items sat under "blocked on quota" for eight days after the quota had reset.
 
+**2026-11-18 (late), the reset** (`main`, not committed): project-wide audit done; recommendation: keep perception, the safety rules, saved details, the estimator and the contract; replace the execution core (five ways to run a task) with one engine behind a flag, measured on the benchmark; rebuild the overlay's look. Target live sites set by Raham: Readings, Pakistan Railways (booking and payment), FCCU, and the passports site (dgip.gov.pk). Site notes for FCCU and passports added to `data/catalogue.json`; the benchmark has 13 tasks (6 new). Design direction v2 "Forest and Bone" is a canvas only (10 boards), nothing built. **Open:** survey the Railways payment page with Raham signed in; the engine work; the frontend build; `fccu-apply` and `railways-book` need Raham. DECISIONS.md, 2026-11-18 (late).
+**Then, the same night: BUGS.md W2 fixed** (`llm_loop.about_the_goal`: a long page leads with its parts about the goal). Live, one run each after the fix: passport fee, urgent passport, FCCU "CS not open for Spring" all answered correctly; FCCU deadline passed before it. AI-planner tests 81 passed. New: W3 (passports' Fee picture pop-up, seen once), W4 (an "APPLY NOW" link gets a final screen; flagged).
+
 **2026-11-18 (night), live checkout, saved details, live checks** (`fix/live-checkout`, **not merged; `main` untouched for the submission**):
 - **Orders.** After a press that orders, SIMBA reads the site's answer: its confirmation, or its own words about what is missing. Those words go to the AI. The same press is never repeated straight after a refusal, and if the site still won't take it the person is told in the site's words (BUGS.md R1).
 - **Cart.** A cart edit (remove, wishlist, quantity) waits for "Do it" (R2).

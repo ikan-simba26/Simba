@@ -601,9 +601,114 @@ CONTENT_CHARS = 2400
 TABLE_ROWS = 12
 
 
-def render_content(content: Content | None, limit: int = CONTENT_CHARS) -> str:
+#: Of that room, the most given to the parts of a long page about the goal
+#: (2026-11-18, BUGS.md W2): the rest still shows the page from the top.
+ABOUT_CHARS = 1200
+#: Words of a question that say how it is asked, not what it is about.
+QUESTION_WORDS = {
+    "how", "much", "many", "does", "did", "long", "take", "takes", "cost", "costs", "are",
+    "was", "who", "why", "where", "according", "about", "there", "its", "their",
+}
+
+
+def _about_terms(goal: str) -> list[str]:
+    """What a goal is about, for finding it on a page: words of three letters
+    or more and every number ("36-page", "10 years"), a plural's last s off."""
+    terms: list[str] = []
+    for word in re.findall(r"[a-z]{3,}|[0-9]+", (goal or "").lower()):
+        if word in GOAL_FILLER or word in QUESTION_WORDS:
+            continue
+        if word.isalpha() and len(word) >= 5 and word.endswith("s"):
+            word = word[:-1]
+        if word not in terms:
+            terms.append(word)
+    return terms
+
+
+def _term_pattern(term: str) -> re.Pattern:
+    if term.isdigit():
+        return re.compile(rf"(?<![0-9]){term}(?![0-9])")
+    return re.compile(rf"\b{re.escape(term)}", re.IGNORECASE)
+
+
+#: The longest piece of a page's text judged as one. A run with no full stops
+#: (a timeline, a menu) is split at spaces into pieces this long, never cut:
+#: FCCU's answer sat at the end of one (2026-11-18).
+PIECE_CHARS = 200
+
+
+def _pieces(text: str) -> list[str]:
+    """A page's text as sentences, a long one split at spaces into pieces of
+    at most PIECE_CHARS, so its end is judged as well as its start."""
+    pieces: list[str] = []
+    for sentence in re.split(r"(?<=[.!?:])\s+", text):
+        sentence = sentence.strip()
+        while len(sentence) > PIECE_CHARS:
+            cut = sentence.rfind(" ", 0, PIECE_CHARS)
+            cut = cut if cut > PIECE_CHARS // 2 else PIECE_CHARS
+            pieces.append(sentence[:cut].strip())
+            sentence = sentence[cut:].strip()
+        if sentence:
+            pieces.append(sentence)
+    return pieces
+
+
+def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
+    """The parts of a page about the goal, best first, within `room`
+    characters (2026-11-18, BUGS.md W2): table rows under their headers, and
+    sentences of the page's own text. A word on most of the page ("passport"
+    on a passport site) finds nothing by itself; a part needs a rarer one."""
+    patterns = [_term_pattern(term) for term in _about_terms(goal)]
+    if not patterns or not content:
+        return ""
+    # Every candidate part: (position, text, the terms it holds).
+    parts: list[tuple[int, str, set[int]]] = []
+    for t, table in enumerate(content.tables):
+        header = " | ".join(table.headers)
+        for r, row in enumerate(table.rows):
+            line = " | ".join(row.values)
+            held = {i for i, p in enumerate(patterns) if p.search(line) or p.search(header)}
+            parts.append((t * 1000 + r, ("Table: " + table.caption + "\n" if table.caption else "")
+                          + header + "\n" + line, held))
+    for s, sentence in enumerate(_pieces(content.text or "")):
+        held = {i for i, p in enumerate(patterns) if p.search(sentence)}
+        parts.append((10**6 + s, sentence, held))
+    # How many parts hold each term: one on more than a quarter of them is
+    # common, and a part held only by common terms is not about the goal.
+    counts = [sum(1 for _, _, held in parts if i in held) for i in range(len(patterns))]
+    common = {i for i, n in enumerate(counts) if n > 3 and n > len(parts) / 4}
+    scored = []
+    for position, text, held in parts:
+        rare = held - common
+        if not rare:
+            continue
+        weight = sum(1.0 / counts[i] for i in held)
+        scored.append((-len(rare), -weight, position, text))
+    chosen: list[tuple[int, str]] = []
+    used = 0
+    seen_headers: set[str] = set()
+    for _, _, position, text in sorted(scored):
+        if position < 10**6:
+            # A table row: its headers once, then each row under them.
+            header, line = text.rsplit("\n", 1)
+            piece = line if header in seen_headers else text
+        else:
+            piece = text
+        if used + len(piece) + 1 > room:
+            continue
+        if position < 10**6:
+            seen_headers.add(text.rsplit("\n", 1)[0])
+        chosen.append((position, piece))
+        used += len(piece) + 1
+    return "\n".join(piece for _, piece in sorted(chosen))
+
+
+def render_content(content: Content | None, limit: int = CONTENT_CHARS,
+                   goal: str | None = None) -> str:
     """What the page says, for the model: headings, labelled values and the
-    first rows of each table, cut at `limit` characters."""
+    first rows of each table, cut at `limit` characters. A page too long to
+    give whole leads with its parts about `goal` (2026-11-18, BUGS.md W2):
+    on dgip.gov.pk the fee table sat past the cut, and the model never saw it."""
     if not content and not (content is not None and content.text):
         return "(the page says nothing readable)"
     lines: list[str] = []
@@ -625,7 +730,13 @@ def render_content(content: Content | None, limit: int = CONTENT_CHARS) -> str:
     text = "\n".join(line for line in lines if line.strip())
     if content.text:
         text = (text + "\n\n" if text else "") + "All the text, in order:\n" + content.text
-    return text if len(text) <= limit else text[:limit] + "\n(... the rest is cut)"
+    if len(text) <= limit:
+        return text
+    about = about_the_goal(content, goal or "", min(ABOUT_CHARS, limit // 2)) if goal else ""
+    if about:
+        lead = "Parts of the page about the goal:\n" + about + "\n\nThe page from the top:\n"
+        return lead + text[:max(0, limit - len(lead))] + "\n(... the rest is cut)"
+    return text[:limit] + "\n(... the rest is cut)"
 
 
 # --- what runs by itself, and what stops (2026-11-14) --------------------------
@@ -1700,7 +1811,7 @@ class OpenGoalPlanner(LLMPlanner):
         feedback = setback
         valid = {element.id: element for element in usable(elements, self._failed)}
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
-                + "\n\nWhat the page says:\n" + render_content(self._content))
+                + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal))
         unanswered = 0
         for _ in range(2):
             self.calls_made += 1
