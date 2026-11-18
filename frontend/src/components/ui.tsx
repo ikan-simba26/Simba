@@ -188,8 +188,8 @@ function Svg({ children, size = 24, weight = 1.8 }: {
 /**
  * The four pictures a tile can wear (2026-11-10, `pictures.ts`): a train, a
  * bill with a small bolt on it, an open book, and a globe for anything else
- * on a website. The same drawings as the large ones on a new person's home
- * screen (`Illustrations.tsx`), cut down to a line each.
+ * on a website. (The large versions, `Illustrations.tsx`, were removed with
+ * the old home screen on 2026-11-19.)
  */
 export function PictureIcon({ kind, size = 30 }: { kind: PictureKind; size?: number }) {
   if (kind === "course") {

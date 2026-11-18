@@ -20,11 +20,6 @@ window.addEventListener("blur", stillWhenAway);
 document.addEventListener("visibilitychange", stillWhenAway);
 stillWhenAway();
 
-// The colour direction: B, the deep teal, by default since 2026-10-15; A, the
-// warm palette, with `?palette=a` (index.css).
-if (new URLSearchParams(window.location.search).get("palette") === "a") {
-  document.documentElement.dataset.palette = "a";
-}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

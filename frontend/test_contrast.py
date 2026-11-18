@@ -59,7 +59,6 @@ def contrast(a: str, b: str) -> float:
 
 THEMES = {
     "B light": (":root", False), "B dark": (":root", True),
-    "A light": (':root[data-palette="a"]', False), "A dark": (':root[data-palette="a"]', True),
 }
 GROUNDS = ["canvas", "surface", "sunk", "tint", "field"]
 TEXT = ([("ink", "stuck-tint")]
@@ -116,13 +115,6 @@ def test_no_words_are_drawn_translucent() -> None:
             if TRANSLUCENT.search(text) and "aria-hidden" not in text:
                 found.append(f"{path.name}:{number}: {text.strip()}")
     assert not found, found
-
-
-def test_the_two_directions_differ() -> None:
-    """A is a direction of its own, not B again."""
-    for dark in (False, True):
-        b, a = palette(":root", dark), palette(':root[data-palette="a"]', dark)
-        assert a["accent"] != b["accent"] and a["canvas"] != b["canvas"]
 
 
 # --- a tile's picture on its own colour (2026-11-10) ------------------------
