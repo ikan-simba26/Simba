@@ -218,9 +218,11 @@ app.whenReady().then(async () => {
   // The overlay's whole content area, as last fitted, and the bar it is
   // shrunk to while SIMBA watches a helper (2026-11-04, "Show me once"): then
   // the overlay is only a bar across the top and the site view shows below
-  // it, for the helper to use. The site view itself is never moved, resized
-  // or hidden — only the overlay stops covering it, and covers it again when
-  // the bar goes. Everywhere else it is covered, not hidden (CLAUDE.md).
+  // it, for the helper to use. The site view is never resized or hidden; since
+  // 2026-11-18 it is moved down by the bar's height while the bar shows, so
+  // the bar no longer covers the website's top menu (`place`), and put back at
+  // the origin when the bar goes. Everywhere else it is covered, not hidden
+  // (CLAUDE.md).
   let overlayBounds = { x: 0, y: 0, width: VIEWPORT.width, height: VIEWPORT.height };
   let bar: number | null = null;
   // The help-me step (2026-11-17): the site view is moved over a frame the
@@ -247,8 +249,18 @@ app.whenReady().then(async () => {
     if (first) win.contentView.addChildView(siteView);  // above the overlay
   };
   const place = (): void => {
-    overlay.setBounds(bar === null ? overlayBounds
-      : { ...overlayBounds, height: Math.min(bar, overlayBounds.height) });
+    const top = bar === null ? null : Math.min(bar, overlayBounds.height);
+    overlay.setBounds(top === null ? overlayBounds : { ...overlayBounds, height: top });
+    // While a helper is watched (2026-11-18), the site view starts below the
+    // bar instead of under it: the bar hid the website's own top menu. It
+    // keeps its 1280x800 size, so the page's viewport, and so perception and
+    // every routine kept, do not change; it reaches past the window's bottom
+    // edge by the bar's height, which is measured safe (CLAUDE.md: it may
+    // extend past the window, never be positioned outside it — its origin is
+    // inside). The help-me step places the site view itself.
+    if (help === null) {
+      siteView.setBounds(top === null ? VIEWPORT : { ...VIEWPORT, x: 0, y: top });
+    }
   };
 
   const fit = (display: Display) => {

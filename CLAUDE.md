@@ -192,7 +192,9 @@ Findings from the `spike/` Electron + CDP + Playwright test.
   stays `setVisible(true)` at full 1280x800 bounds, positioned at the window's
   origin, and the overlay view is added to the window *after* it, filling the
   window's content area, so it covers every part of the site view the window
-  shows. Chromium keeps compositing a covered view, so screenshots stay
+  shows. (Two exceptions, both inside the window: the help-me step places and
+  zooms it, and while the Teach a task bar shows it starts below the bar,
+  still 1280x800 — 2026-11-18.) Chromium keeps compositing a covered view, so screenshots stay
   reliable; the user still never sees it. This is the standard approach —
   `spike/main.js` is the reference; `frontend/electron/main.ts` adds the
   fitting to the screen.
