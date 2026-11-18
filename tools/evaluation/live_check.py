@@ -165,8 +165,14 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
         if answers and answers[0] == "@first-card":
             card = page.locator("[data-testid=card]")
             if card.count():
+                # A press right after the cards appear can be ignored by the
+                # overlay's press guard (STATUS.md, Aly): wait, press, and count
+                # it only once the screen has moved on (2026-11-18, live).
+                page.wait_for_timeout(1500)
                 card.first.click()
-                answers.pop(0)
+                page.wait_for_timeout(2500)
+                if not page.locator("[data-testid=card]").count():
+                    answers.pop(0)
                 changed = time.monotonic()
                 continue
         if answers and any(b.lower().startswith(answers[0].lower()) for b in buttons):

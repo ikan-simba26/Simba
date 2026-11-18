@@ -212,3 +212,22 @@ def test_a_press_on_a_choice_already_made_is_not_a_failure() -> None:
     assert chosen is True        # already selected: nothing to press
     assert other is False        # a different choice still gets pressed
     assert button is False       # a plain button is never "already chosen"
+
+
+def test_a_card_sharing_one_word_is_not_offered_beside_one_that_says_the_goal() -> None:
+    # Readings' front page, 18 Nov (night), live: "Gitanjali Song Offerings"
+    # also offered "The Song Of Achilles"; and the same book twice, from two strips.
+    tiles = [cardlib.Card(index=0, name="Gitnajali (Song Offerings) (Readings Classics)",
+                          price="Rs.350", link_text="", has_picture=False, link_rect=None),
+             cardlib.Card(index=1, name="Gitnajali (Song Offerings) (Readings Classics)",
+                          price="Rs.350", link_text="", has_picture=False, link_rect=None),
+             cardlib.Card(index=2, name="The Song Of Achilles: Tiktok Made Me Buy It!",
+                          price="Rs.2695", link_text="", has_picture=False, link_rect=None)]
+    found = cards_about(tiles, "Order me Gitanjali Song Offerings on Readings, cash on delivery",
+                        {"readings"})
+    assert [c.index for c in found] == [0]
+
+
+def test_one_word_goals_still_find_every_match() -> None:
+    tiles = [card(0, "The Alchemist"), card(1, "Alchemist graphic novel")]
+    assert len(cards_about(tiles, "Order The Alchemist", set())) == 2

@@ -806,8 +806,29 @@ def cards_about(cards: "list[cardlib.Card]", goal: str, site_words: set[str]
     alchemist book on Readings" is about "alchemist", and "(Readings Classics)"
     says nothing about it. No topic word in the goal means no card is about it."""
     words = [w for w in goal_words(goal) if w not in site_words]
-    about = [c for c in cards if words and any(w in _plain(c.name) for w in words)]
-    return sorted(about, key=lambda c: -sum(w in _plain(c.name) for w in words))
+    if not words:
+        return []
+
+    def score(card: "cardlib.Card") -> int:
+        return sum(w in _plain(card.name) for w in words)
+
+    about = [c for c in cards if score(c) > 0]
+    if not about:
+        return []
+    # One shared word is not "about" it when another card says much more of the
+    # goal (2026-11-18, live: "Gitanjali Song Offerings" also offered "The Song Of
+    # Achilles"). And the same book shown twice by two strips of one page is one
+    # card.
+    best = max(score(c) for c in about)
+    floor = 1 if best <= 1 else max(2, (best + 1) // 2)
+    seen: set[tuple[str, str]] = set()
+    kept: list[cardlib.Card] = []
+    for card in sorted(about, key=lambda c: -score(c)):
+        key = (_plain(card.name), _plain(card.price or ""))
+        if score(card) >= floor and key not in seen:
+            seen.add(key)
+            kept.append(card)
+    return kept
 
 
 def _plain(text: str) -> str:
