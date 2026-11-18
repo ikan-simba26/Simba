@@ -9620,3 +9620,7 @@ What the 84 were: 42 in `test_terminal_states` waiting for the home screen's old
 **A real cost found by `test_calm`:** with two breathing halos on screen while SIMBA works (the small lion and the big lion in the middle), 0.34 s of main-thread work in 5 s against 0.16 s held still (budget +0.15 s). One halo now (the small lion's): within budget.
 
 Real window (150%), live: the passport fee (Rs.13,500/-) and the urgent passport (5 working days) answered and shown inside the frame. Pictures in `.scratch/design-shots/`.
+
+## 2026-11-19 — the new design is `main`; the installer rebuilt
+
+`main` at `89e41e1`: the redesign merged, palette A and `Illustrations.tsx` removed. Full frontend suite **760 passed, 0 failed, 5 skipped** (33 min). Installer from `main` (`tools/build_installer.py`): first attempt stopped at packaging (`electron-builder` missing from `frontend/node_modules`, though declared in `package.json`; `npm install` added it), second **`SIMBA-Setup-0.0.1.exe`, 199.7 MB, 258 s** (`.scratch/installer-build/dist/`). Not installed or launched from the installer: that installs on the machine, so it waits for Raham.
