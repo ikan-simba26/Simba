@@ -99,3 +99,30 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **F1 (FBR).** The default-deny rule treats any press with "register" as a change. Left as it is; flagged for review.
 - **N1 (NUST).** Not our bug: the page does not load. Hidden/marked in the catalogue.
 - **Harness note.** A minimised window makes SIMBA wait ("I waited while the window was closed"); my runner restores it.
+
+---
+
+## From the real Readings order (18 Nov, night, `fix/live-checkout`)
+
+### R1 — An order press the site did not take was called done, and could be pressed again
+- **Steps:** real window, Readings, "Order me Gitanjali Song Offerings on Readings, cash on delivery", an account with no delivery address.
+- **Expected:** after Place Order, SIMBA reads what the site says. An order number means done; "add a delivery address" means it does what the site asks, or tells the person in the site's own words. It never presses Place Order again blindly.
+- **Actual (Raham's order, 18 Nov):** Place Order brought up the site's address request instead of an order number. The page had changed, so the loop's check ("did the page change?") called the press done. Nothing read the site's message, and the AI planner tried again. Raham typed the address on the site himself.
+- **Cause:** `loop.attempt_move` verifies any press by "the page changed"; for a press that orders, a validation message is a change. The site's words never reached the planner.
+- **Fix:** after a change the loop reads the page on its next look: the site's confirmation (`done_words`, or `ORDER_DONE_TEXT` in the running text: "Thank you for your Order") — or its own messages (`loop.site_messages`: alerts, error-styled text, boxes marked invalid or required and empty). Those words go to the planner (`told_to_fix`). The same press straight after one the site did not take, with nothing done in between, is refused; a third try of the same press is refused; the run then stops with the site's words (`voice.site_did_not_take`), marked unconfirmed.
+- **Proof:** `backend/orchestrator/test_order_outcome.py` (5): the message is read; a model that does what the site asks gets a second final screen and the order number; a model that presses again blindly presses once, and the person is told "It says: Please add a delivery address…". **Not yet proved live** (needs the real window restarted on this branch).
+- **Status:** fixed in tests, live check pending
+
+### R2 — The AI changed the cart with no final screen
+- **Steps:** as R1, with copies left in the cart from earlier runs.
+- **Actual:** the AI lowered a quantity and moved a book to the wishlist: a change to the account nobody agreed to.
+- **Fix:** `loop.CART_EDIT_WORDS`: a press to remove, delete, move to or add to a wishlist, save for later, update or empty a cart, increase or decrease, and any quantity typed or chosen, is a change (`would_change`): it gets a final screen and waits for "Do it".
+- **Proof:** `test_order_outcome.py::test_a_change_to_the_cart_waits_for_the_person` (Remove, Decrease quantity): final screen shown, "Don't do it" leaves the cart as it was.
+- **Status:** fixed in tests
+
+### T1 — The Teach a task bar covers the website's top menu
+- **Steps:** home, "For helpers: teach a task", any website.
+- **Actual:** the overlay shrinks to a 160px bar at the top, over a site view that stays at the window's origin, so the top 160px of the website (its menu) is under the bar.
+- **Fix:** while the bar shows, the site view starts below it (`frontend/electron/main.ts`, `place`). It keeps its 1280x800 size, so the page's viewport, perception and every kept routine are unchanged; it reaches past the window's bottom edge by the bar's height, which CLAUDE.md records as measured safe. Back at the origin when the bar goes; the help-me step still places it itself.
+- **Proof:** type-checked (`tsc -b tsconfig.electron.json`). **Not yet seen in the real window.**
+- **Status:** fixed in code, live check pending

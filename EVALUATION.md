@@ -9531,3 +9531,23 @@ It took four attempts that day and each stopped somewhere different; every one w
 4. **Cart.** Earlier runs had left copies in the cart; the AI lowered the quantity and moved another book to the wishlist, which is a change to the account made without a final screen. **Flagged:** a cart edit by the AI should be asked first.
 
 Not verified by me: that the order holds one copy at the expected total (Raham saw the final screen); it is for him to check in "My orders". Nothing else was bought.
+
+
+## 2026-11-18 (night) — live checkout, saved details, recipes, live checks: tests (`fix/live-checkout`)
+
+Measured with tests only, against pages served from this machine with the model scripted. **No live run on this branch yet**: the real window has to be restarted from it, and a backend started at 13:11 (not by this work) holds port 8000.
+
+**New tests, all passing:**
+
+| File | Tests | What they show |
+|---|---|---|
+| `test_order_outcome.py` | 5 | The site's message is read ("Please add a delivery address before placing your order."). A model that does what it asks reaches a second final screen and the order number: 2 presses, 2 final screens. A model that presses again blindly presses once, and the person is told the site's words. Remove and Decrease quantity wait for "Do it". |
+| `test_saved_details.py` | 4 | A file from before is read. A second address is kept beside the first. Two accounts on one site: none chosen by SIMBA. The person picks "Office" from buttons and SIMBA types it. "A new address" asks the address and the name for this order, offers to keep only the address, and nothing kept reaches the model. |
+| `test_recipes.py` | 4 | First run: 3 model calls. The same goal again: **1 model call** (the answer), 2 moves from the recipe. A page that changed: 1 move from the recipe, then the model, and the recipe is mended. Nothing the person typed is in the recipe file, and a recipe's order press still gets its final screen. |
+| `tools/evaluation/test_live_check.py` | 7 | The checker's judging: an order passes only at its final screen, a stop is never a pass, final buttons are never pressed. |
+
+**Related files re-run with the changes** (23 files, `-v`): **275 passed, 2 failed, in 30 min 48 s**. The 2 failures are `test_sign_up.py` (account made; not agreeing to the terms). They fail the same way on an untouched `main` checkout: the run reaches a checklist step, and the test's fake connection has no `poll` (`'Person' object has no attribute '_websocket'`). They are not from this work and are open. `test_card_payment.py::test_in_handover_mode_nothing_is_typed` passes but takes 1201 s: it waits out the 20-minute handover (`HANDOVER_WAIT_S`). That is why the first attempt at this run looked stuck; it was stopped and re-run.
+
+**Teach bar:** `tsc -b tsconfig.electron.json` passes. It has not been seen in the real window.
+
+**Not measured:** any live site, the frontend test suite, the full backend suite.
