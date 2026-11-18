@@ -1,0 +1,27 @@
+{
+  "about": "The live tasks SIMBA is checked on, in the real window (tools/evaluation/live_check.py). Each run stops at a final screen at the latest: the runner never presses Do it or Pay. 'answers' are pressed in order when they appear ('@first-card' presses the first 'Which one?' card). 'passes_when' is 'answer' (a closing screen whose words match 'expect') or 'final' (a final screen whose words match 'expect').",
+  "tasks": [
+    {"name": "readings-order", "kind": "order",
+     "goal": "Order me Gitanjali Song Offerings on Readings, cash on delivery",
+     "answers": ["@first-card"], "passes_when": "final", "expect": "(?i)place order|total"},
+    {"name": "readings-price", "kind": "look-up",
+     "goal": "Find the price of the book The Alchemist on Readings",
+     "answers": ["@first-card"], "passes_when": "answer", "expect": "(?i)rs\\.?\\s?[0-9]"},
+    {"name": "railways-search", "kind": "look-up",
+     "goal": "Find trains from Lahore to Karachi next Friday",
+     "answers": ["Lahore Jn.", "Karachi City", "Yes, that's right"],
+     "passes_when": "answer", "expect": "There (is|are) [0-9]+ train"},
+    {"name": "olx-price", "kind": "look-up",
+     "goal": "Find the price of a used laptop on OLX",
+     "answers": ["@first-card"], "passes_when": "answer", "expect": "(?i)rs\\.?\\s?[0-9]"},
+    {"name": "pakwheels-car", "kind": "look-up",
+     "goal": "Find a used Suzuki Alto on PakWheels",
+     "answers": ["@first-card"], "passes_when": "answer", "expect": "(?i)alto"},
+    {"name": "zameen-rent", "kind": "look-up",
+     "goal": "Find a house to rent in Lahore on Zameen",
+     "answers": ["@first-card"], "passes_when": "answer", "expect": "(?i)[0-9][0-9,]* (houses?|results?)|rent"},
+    {"name": "dawn-top-story", "kind": "look-up",
+     "goal": "What is the top story on Dawn today?",
+     "answers": [], "passes_when": "answer", "expect": "(?i)story|dawn"}
+  ]
+}
