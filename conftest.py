@@ -77,3 +77,17 @@ def _own_ai_setup(tmp_path_factory, monkeypatch) -> None:
     if "SIMBA_AI_SETTINGS" not in os.environ:
         monkeypatch.setenv("SIMBA_AI_SETTINGS",
                            str(tmp_path_factory.mktemp("ai") / "ai.json"))
+
+
+@pytest.fixture(autouse=True)
+def _own_bookings(tmp_path_factory, monkeypatch) -> None:
+    """Every test gets its own file of bookings (2026-11-19). Without it the
+    scripted orders of the test runs ("Order the book for me (practice)",
+    number 4711, at 127.0.0.1) were kept in the real `data/bookings.json` and
+    filled the person's My bookings. A test that sets `SIMBA_BOOKINGS` itself
+    still wins."""
+    import os
+
+    if "SIMBA_BOOKINGS" not in os.environ:
+        monkeypatch.setenv("SIMBA_BOOKINGS",
+                           str(tmp_path_factory.mktemp("bookings") / "bookings.json"))

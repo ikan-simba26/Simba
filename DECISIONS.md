@@ -7432,3 +7432,10 @@ Built: the palette (bone canvas, paper surfaces, pine accent, a forest rail: `--
 - `test_show_me_once`: the way in is checked on the rail, below the logo and wholly in the window, not "on the right half".
 - `test_sites`: a card's kind at least 16px and its name at least 19px (was 20 for both, at the old scale).
 - `test_speak`: the step meant to be too tall to fit is made taller (14 repeats, was 6): at 19px it fitted and the notice the test is about never came.
+
+### 2026-11-19 (later) — Forest and Bone, third stage: the remaining screens
+
+- **My bookings, "Add a website", the tiles and SIMBA's replies are drawn in the home screen's shell** (the forest rail on the left). The rail gains **My bookings**, highlighted when open.
+- **The welcome (first-time setup) and a helper's way in stay full-window screens** of their own: `test_brand` holds that the welcome has no logo, and the helper's screen would show its own button beside itself. They have the new palette and type.
+- **The help-me step for a card shows what is being paid beside the boxes**: the amount as the final screen the person agreed to stated it, the website, and "SIMBA never types, reads or keeps your card". **Not built, flagged:** the mockup's "Card number: filled / Expiry: filled / Security code: waiting" list. The backend learns whether the boxes are filled (a count of characters) but does not send it; that needs an additive field in `HandOver` (schema.py and schema.ts), which is for all three owners.
+- **Test runs no longer write bookings into `data/bookings.json`** (`conftest.py`, `SIMBA_BOOKINGS` per test). Until now every scripted order ("Order the book for me (practice)", number 4711, at 127.0.0.1) was kept in the real file: 46 of its 50 entries. **Flagged:** those 46 are still there; removing them is Raham's call (it is his data file).

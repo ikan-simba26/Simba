@@ -25,8 +25,14 @@ const ZOOM: Record<string, number> = { captcha: 1.5, code: 1.5, card: 1.25, othe
 
 export function HelpMe({ bar }: { bar: HandOver }) {
   const answer = useStore((state) => state.answerHandover);
+  const finalDetails = useStore((state) => state.finalDetails);
   const hole = useRef<HTMLDivElement>(null);
   const kind = bar.kind ?? "other";
+  // The amount, as the final screen the person agreed to stated it
+  // (2026-11-19): shown beside the card boxes, never worked out here.
+  const amount = kind === "card"
+    ? finalDetails?.find((detail) => /(total|amount|fare|price|to pay)/i.test(detail.label))?.value
+    : undefined;
 
   // Tell the host where the frame is, now and whenever the window changes.
   useLayoutEffect(() => {
@@ -60,9 +66,26 @@ export function HelpMe({ bar }: { bar: HandOver }) {
           {bar.idle ? HELP.stillThereDetail : HELP.never(bar.site)}
         </p>
       </div>
-      {/* The frame: empty. The real page is laid over it by the host. */}
-      <div ref={hole} data-testid="help-hole"
-           className="simba-spot-ring min-h-0 w-full max-w-[1100px] flex-1 rounded-xl bg-surface" />
+      {/* The frame: empty. The real page is laid over it by the host. On a
+          card step, what is being paid sits beside it (2026-11-19). */}
+      <div className="flex min-h-0 w-full max-w-[1100px] flex-1 gap-6">
+        <div ref={hole} data-testid="help-hole"
+             className="simba-spot-ring min-h-0 min-w-0 flex-1 rounded-xl bg-surface" />
+        {kind === "card" && (
+          <aside className="flex w-[280px] shrink-0 flex-col gap-4 self-start rounded-xl bg-rail-hover p-6
+                            short:gap-2 short:p-4" data-testid="help-paying">
+            {amount && (
+              <div className="flex flex-col gap-1">
+                <span className="text-caption font-semibold text-rail-mint">{HELP.paying}</span>
+                <span className="text-display font-semibold leading-none tracking-[-0.01em] text-white tabular-nums
+                                 short:text-heading" data-testid="help-amount">{amount}</span>
+                <span className="text-small text-rail-soft">{HELP.payingTo(bar.site)}</span>
+              </div>
+            )}
+            <p className="text-small text-rail-soft">{HELP.cardNever}</p>
+          </aside>
+        )}
+      </div>
       <div className="flex w-full max-w-[1100px] items-center gap-4">
         {bar.idle ? (
           <>

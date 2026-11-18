@@ -157,3 +157,8 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Found (2026-11-18, real window, 150%):** a step's icon and buttons touched the white panel's left edge; the panel had been scrolled 24px sideways.
 - **Cause:** StepShell's level-1 outline (`absolute -inset-x-12`) is invisible inside the frame but was still laid out 48px wider than the middle panel, so the panel could scroll; a press scrolled it. Since the frame of 2026-11-17.
 - **Fix:** the outline is not drawn inside the frame. **Status:** fixed (seen in the real window).
+
+### F2 — Test runs filled the real My bookings
+- **Found (2026-11-19, real window):** My bookings listed "Order the book for me, cash on delivery (practice)", 127.0.0.1, number 4711, many times.
+- **Cause:** tests that complete a scripted order kept it through `bookings.py`, whose file is `data/bookings.json` unless `SIMBA_BOOKINGS` is set, and no test set it.
+- **Fix:** `conftest.py` gives every test its own bookings file. **Proof:** 32 booking and payment tests run; `data/bookings.json` unchanged (same checksum). **Status:** fixed; the 46 old test entries are still in the file, waiting for Raham's word.

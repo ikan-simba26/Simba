@@ -126,6 +126,27 @@ export default function App() {
       </>
     );
   }
+  // The person's own screens off the home screen (2026-11-19, Forest and Bone):
+  // adding a website, My bookings, the tiles, and SIMBA's replies, in the same
+  // shell as the home screen,
+  // the forest rail on the left. They were a column on their own with the lion
+  // above it.
+  if (!opening && (SHELL.has(screen) || screen.startsWith("reply-"))) {
+    return (
+      <>
+        <HomeFrame current={screen === "bookings" ? "bookings" : "home"}>
+          <div className="simba-scroll mx-auto flex min-h-0 w-full max-w-[820px] flex-col overflow-y-auto pb-2"
+               data-testid="shell-screen">
+            <NoticeTimers />
+            <Column />
+          </div>
+        </HomeFrame>
+        <TrustPanel />
+        <ProofPanel />
+        <DebugPanel />
+      </>
+    );
+  }
   if (handover) {
     return (
       <>
@@ -170,6 +191,11 @@ function StatusNow() {
   const mode = usePresenceMode();
   return <StatusLine activity={mode} />;
 }
+
+/** The screens drawn in the home screen's shell (2026-11-19). Not the welcome
+ *  (first-time setup, a screen of its own with no logo: `test_brand`) nor a
+ *  helper's way in, which would show its own button beside itself. */
+const SHELL = new Set(["addsite", "bookings", "tiles"]);
 
 /** The screens a task ends on. */
 const CLOSING = new Set(["completed", "failed", "stopped", "declined", "stuck"]);

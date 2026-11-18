@@ -11,7 +11,7 @@
 
 import type { ReactNode } from "react";
 
-import { HOME } from "../copy";
+import { BOOKINGS, HOME } from "../copy";
 import { usePresenceMode } from "../presenceMode";
 import { useStore } from "../store";
 import { BrandMark } from "./Brand";
@@ -40,10 +40,24 @@ function TeachIcon() {
   );
 }
 
-export function HomeFrame({ children }: { children: ReactNode }) {
+function TicketIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z" />
+      <path d="M14 7v10" strokeDasharray="2 2" />
+    </svg>
+  );
+}
+
+export function HomeFrame({ children, current = "home" }:
+  { children: ReactNode; current?: "home" | "bookings" }) {
   const setTeachOpen = useStore((state) => state.setTeachOpen);
   const openWelcome = useStore((state) => state.openWelcome);
+  const setBookingsOpen = useStore((state) => state.setBookingsOpen);
   const mode = usePresenceMode();
+  const on = `${RAIL_ROW} bg-rail-hover font-semibold text-rail-ink`;
+  const off = `${RAIL_ROW} text-rail-soft hover:bg-rail-hover hover:text-rail-ink`;
 
   return (
     <div className="flex h-full min-h-0 bg-canvas" data-testid="home-frame">
@@ -56,21 +70,40 @@ export function HomeFrame({ children }: { children: ReactNode }) {
             <BrandMark onRail />
           </div>
           <div className="flex flex-col gap-1">
-            <span aria-current="page"
-                  className={`${RAIL_ROW} bg-rail-hover font-semibold text-rail-ink`}>
-              <HomeIcon />
-              {HOME.railHome}
-            </span>
+            {current === "home" ? (
+              <span aria-current="page" className={on}>
+                <HomeIcon />
+                {HOME.railHome}
+              </span>
+            ) : (
+              <button type="button" className={off} onClick={() => setBookingsOpen(false)}
+                      data-testid="rail-home">
+                <HomeIcon />
+                {HOME.railHome}
+              </button>
+            )}
+            {current === "bookings" ? (
+              <span aria-current="page" className={on}>
+                <TicketIcon />
+                {BOOKINGS.title}
+              </span>
+            ) : (
+              <button type="button" className={off} onClick={() => setBookingsOpen(true)}
+                      data-testid="rail-bookings">
+                <TicketIcon />
+                {BOOKINGS.title}
+              </button>
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-1">
           <button type="button" onClick={() => setTeachOpen(true)} data-testid="teach-a-task"
-                  className={`${RAIL_ROW} text-rail-soft hover:bg-rail-hover hover:text-rail-ink`}>
+                  className={off}>
             <TeachIcon />
             <span className="min-w-0">{HOME.forHelpers}</span>
           </button>
           <button type="button" onClick={openWelcome} data-testid="change-settings"
-                  className={`${RAIL_ROW} text-rail-soft hover:bg-rail-hover hover:text-rail-ink`}>
+                  className={off}>
             <GearIcon />
             <span className="min-w-0">{HOME.settings}</span>
           </button>

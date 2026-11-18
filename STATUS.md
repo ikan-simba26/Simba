@@ -8,6 +8,8 @@ named person or external thing acts.** Something nobody has done yet is
 *open*, not blocked. Until 2026-09-17 this file mixed the two, and several
 items sat under "blocked on quota" for eight days after the quota had reset.
 
+**2026-11-19 (later), Forest and Bone, third stage** (`feat/interface-forest-and-bone`): My bookings, Add a website, tiles and replies in the home shell (My bookings in the rail); the card help-me step shows the amount and the promise beside the boxes; test runs no longer write into `data/bookings.json` (BUGS.md F2). Tests on the moved screens: 277 + 93 passed after two fixes. Open: the filled-boxes list needs a `HandOver` field (all three owners); 46 test bookings still in the real file.
+
 **2026-11-19, Forest and Bone, second stage** (`feat/interface-forest-and-bone`, not committed): endings inside the frame, 56px buttons, help-me buttons readable on dark, one halo. **Frontend suite green**: 769 passed then the last 2 fixed (was 84 failing, 42 of them since 17 November). Not done: setup and welcome, the full website list, My bookings, the pay screen's side panel. DECISIONS.md, EVALUATION.md, BUGS.md F1.
 
 **2026-11-18 (late night), Forest and Bone, first stage** (`feat/interface-forest-and-bone`, not committed): palette, serif titles, a 19px body, Home's forest sidebar, the task frame's forest rail. Tests on the changed screens' files: 140 of 158 passed; the 18 failures are one stale brand test at 16 sizes plus the two known B7 failures. Next: the closing screens into the frame, the final, help-me and pay screens, setup. DECISIONS.md and EVALUATION.md, 2026-11-18 (late night).

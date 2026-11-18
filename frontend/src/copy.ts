@@ -259,6 +259,11 @@ export const HELP = {
   stillThere: "Still there?",
   stillThereDetail: "Nothing has changed for two minutes. Try again, or stop here.",
   again: "Try again",
+  /** Beside the card boxes (2026-11-19): what is being paid, as the final
+   *  screen the person agreed to said it, and the one promise. */
+  paying: "You are paying",
+  payingTo: (site: string) => `to ${site}`,
+  cardNever: "SIMBA never types, reads or keeps your card. When the boxes are filled, press Pay on the page, or tell me you've done it.",
 } as const;
 
 /** Under a move the AI planner chose (2026-11-13, the advisor's direction):
