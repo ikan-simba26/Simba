@@ -58,6 +58,13 @@ CLOSED = re.compile(r"Back to start|Start again|Try another", re.I)
 #: SIMBA stopping, in its own words (`voice`): a failure, unless the task expects it.
 STOPPED = re.compile(r"I couldn't|didn't take it|has not confirmed|I didn't do it|"
                      r"Nothing was changed|I ran out of steps|I stopped", re.I)
+#: The overlay's notice for one step that failed and was carried on from
+#: (`copy.ts`, `skipped`): not a stop (2026-11-19).
+CARRIED_ON = re.compile(r"I couldn't do that\. I'm carrying on\.", re.I)
+
+
+def _stopped(screen: str) -> "re.Match[str] | None":
+    return STOPPED.search(CARRIED_ON.sub("", screen))
 
 
 @dataclass
@@ -68,6 +75,8 @@ class Task:
     expect: str
     answers: list[str] = field(default_factory=list)
     kind: str = "look-up"
+    #: When or how a task is meant to be run, for the person reading the file.
+    note: str = ""
 
 
 @dataclass
@@ -92,7 +101,7 @@ def judge(task: Task, screen: str, final: bool, closed: bool) -> tuple[bool, str
     """How a run ended, and whether that is a pass. Pure: tested on its own."""
     if final:
         ended = "final"
-    elif closed and STOPPED.search(screen):
+    elif closed and _stopped(screen):
         ended = "stopped"
     elif closed:
         ended = "answer"
@@ -104,6 +113,7 @@ def judge(task: Task, screen: str, final: bool, closed: bool) -> tuple[bool, str
 
 def stop_sentence(screen: str) -> str:
     """SIMBA's own stopping sentence from the screen, short; nothing else."""
+    screen = CARRIED_ON.sub("", screen)
     match = STOPPED.search(screen)
     if not match:
         return ""

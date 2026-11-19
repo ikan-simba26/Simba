@@ -24,6 +24,16 @@ def test_a_stop_is_never_a_pass_even_when_its_words_match():
     assert judge(LOOKUP, screen, final=False, closed=True) == (False, "stopped")
 
 
+def test_a_step_skipped_on_the_way_is_not_a_stop():
+    # The overlay's notice for one step that failed and was carried on from
+    # (`copy.ts`, `skipped`) stays in the list of steps; the run went on to an
+    # answer (2026-11-19, FCCU live: judged "stopped" though it answered).
+    screen = ("Find the price\nI couldn't do that. I'm carrying on.\n"
+              "The page says: Rs 450. That's what I found.\nBack to start")
+    assert judge(LOOKUP, screen, final=False, closed=True) == (True, "answer")
+    assert stop_sentence(screen) == ""
+
+
 def test_a_run_that_never_ended_is_a_timeout():
     assert judge(LOOKUP, "Thinking", final=False, closed=False) == (False, "timeout")
 
