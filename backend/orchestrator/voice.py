@@ -39,6 +39,10 @@ from shared.schema import StepAction
 #: planner that does not write a label per step — the LLM, and replay.
 GO_AHEAD = "Yes, do that"
 
+#: A page the AI was taken to that has nothing for the goal (2026-11-19):
+#: SIMBA goes back to the page before, as a checklist line.
+GOING_BACK = "Going back to the page before"
+
 #: The way out of any step. The same words on every step of every plan,
 #: because the person should never have to read the second button to find out
 #: whether it is still the one that stops.

@@ -50,7 +50,10 @@ class Operation:
     `CONTRACT.md` and both schema files are untouched.
     """
 
-    kind: Literal["fill", "click", "select", "press"]
+    # "back" (2026-11-19): the browser's own Back, to the page before. No
+    # element; `target` only names it. Only the AI planner makes one
+    # (`llm_loop.OpenGoalPlanner`, a dead end).
+    kind: Literal["fill", "click", "select", "press", "back"]
     target: Target
     value_key: str | None = None  # which step.response input_value to type
     # A planner that already knows the id (the LLM does) sets it here; one

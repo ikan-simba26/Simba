@@ -786,6 +786,9 @@ STALL_LIMIT = 3
 #: The same press, chosen again after it has twice been made: the third is not
 #: made, unless each of the first two led somewhere new (a calendar's "Next").
 REPEAT_LIMIT = 2
+#: How many times one run goes back from a page where the model could name
+#: nothing (2026-11-19, PakWheels' launch countdown).
+MOST_BACKS = 2
 #: The longest one choice may take, every provider and retry included.
 DECIDE_BUDGET_S = 45.0
 #: The longest the read-back's sentence is waited for.
@@ -1078,6 +1081,10 @@ class OpenGoalPlanner(LLMPlanner):
         self._form_checks = 0
         #: Times an ask with nothing to choose between was sent back (2026-11-18).
         self._ask_retries = 0
+        #: Pages gone back from, and whether the last choice found nothing on
+        #: the page to name (2026-11-19).
+        self._backs = 0
+        self._nowhere = False
         self._card_options: dict[str, cardlib.Card] = {}
         self._card_chosen: cardlib.Card | None = None
         self._added = 0
@@ -1112,6 +1119,15 @@ class OpenGoalPlanner(LLMPlanner):
             self._recipe = self._recipes.find(self._task.goal, self._start_url)
             if self._recipe:
                 log.info("recipe: %d moves kept from a run that worked", len(self._recipe))
+
+    def _can_go_back(self) -> bool:
+        """Whether a dead end may be left by going back: the run has left the
+        page it started on, and has gone back fewer than `MOST_BACKS` times."""
+        if self.page is None or self._backs >= MOST_BACKS:
+            return False
+        here = urlsplit(self.page.url)._replace(fragment="").geturl()
+        start = urlsplit(self._start_url or "")._replace(fragment="").geturl()
+        return bool(start) and here != start
 
     # --- recipes: what worked before (2026-11-18) ------------------------------------
 
@@ -1357,6 +1373,17 @@ class OpenGoalPlanner(LLMPlanner):
         else:
             choice = await self._choose(elements, history, setback)
             self.worked_out_by = getattr(self._provider, "label", None)
+        if choice is None and self._nowhere and self._can_go_back():
+            # A dead end (2026-11-19): the model could name nothing on a page it
+            # was taken to. Back to the page before, as a checklist line.
+            self._backs += 1
+            self.stuck_reason = None
+            self._made = None
+            log.info("AI planner: nothing to do on this page, going back (%d)", self._backs)
+            return Move(instruction=voice.GOING_BACK, detail="",
+                        operations=[Operation("back", Target("page", voice.GOING_BACK))],
+                        expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
+                        safe=True, doing=voice.GOING_BACK, kind="read")
         self._chose(choice)
         if choice is None:
             return None
@@ -1813,6 +1840,8 @@ class OpenGoalPlanner(LLMPlanner):
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
                 + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal))
         unanswered = 0
+        named_nothing = 0
+        self._nowhere = False
         for _ in range(2):
             self.calls_made += 1
             try:
@@ -1833,6 +1862,7 @@ class OpenGoalPlanner(LLMPlanner):
                 continue
             if action.element_id not in valid:
                 log.info("AI choice refused: %s element %s is not in the list", action.action, action.element_id)
+                named_nothing += 1
                 feedback = (f"element_id {action.element_id} is not in the list. Choose an "
                             "id from the list of elements, exactly as it is numbered there.")
                 # A page with no form yet (Daewoo's search needs a sign-in): name
@@ -1887,6 +1917,7 @@ class OpenGoalPlanner(LLMPlanner):
                     continue
             return _Choice(action=action, element=chosen)
         self.stuck_reason = voice.AI_TOO_SLOW if unanswered == 2 else voice.AI_COULD_NOT
+        self._nowhere = named_nothing == 2
         return None
 
 

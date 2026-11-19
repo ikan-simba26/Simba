@@ -3209,6 +3209,16 @@ async def attempt_move(
     for operation in move.operations:
         if ready is not None:
             await ready()
+        if operation.kind == "back":
+            # The page before (2026-11-19): nothing on the page is pressed.
+            try:
+                went = await page.go_back(wait_until="domcontentloaded",
+                                          timeout=OPEN_TIMEOUT_MS)
+            except PlaywrightError as error:
+                return f"could not go back: {str(error).splitlines()[0]}"
+            if went is None:
+                return "there is no page before this one"
+            continue
         # Perceive fresh each time: the previous operation may have navigated.
         elements, _, _ = await perceive(page)
 
