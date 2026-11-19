@@ -14,7 +14,7 @@ What it does, and does not:
 
   * attaches to the SIMBA window over CDP (the overlay page only; never the
     desktop, CLAUDE.md), goes home, types the goal and presses Start;
-  * presses only "Yes, go ahead", "Yes, do that", "Carry on", a cookie "Yes",
+  * presses only "Yes, go ahead", "Yes, do that", "Carry on", "No" to cookies,
     the task's own answers in order, and "@first-card" for "Which one?";
   * **never presses a final screen's buttons, Pay, or anything else**: a run
     of an order ends at its final screen, and Don't-do-it is pressed to leave
@@ -49,6 +49,8 @@ CDP = "http://127.0.0.1:9222"
 CARRY_ON = ("Yes, go ahead", "Yes, do that", "Carry on", "Yes")
 #: Never pressed by this script, whatever a task says.
 NEVER = re.compile(r"^(do it|pay now|pay|book it|place order|yes, order|yes, book)$", re.I)
+#: SIMBA's cookie question (`voice.ASK_COOKIES`), answered No.
+COOKIE_QUESTION = "asks about cookies"
 #: SIMBA's own final-screen words (`voice.FINAL_WAITS`).
 FINAL_MARK = "Nothing happens until you choose"
 #: A closing screen: the task has ended, one way or another.
@@ -128,6 +130,14 @@ def _press(page, words: str) -> bool:
     return False
 
 
+def _press_exact(page, words: str) -> bool:
+    button = page.get_by_role("button", name=words, exact=True)
+    if button.count() and button.first.is_visible():
+        button.first.click()
+        return True
+    return False
+
+
 def _home(page) -> bool:
     for _ in range(4):
         for words in ("Don't do it", "Back to start", "Stop this", "Stop"):
@@ -180,6 +190,11 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                 answers.pop(0)
                 changed = time.monotonic()
                 continue
+        # The cookie question is answered No (2026-11-19): the most private
+        # answer, and a check that "No" leaves the task going on.
+        if COOKIE_QUESTION in screen and _press_exact(page, "No"):
+            changed = time.monotonic()
+            continue
         if "Which one" not in screen:
             for words in CARRY_ON:
                 if words in buttons and _press(page, words):
