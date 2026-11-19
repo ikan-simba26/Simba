@@ -69,7 +69,7 @@ def test_a_goal_with_every_detail_is_only_read_back() -> None:
     brief = brief_for("railways", "g", known, today=TODAY)
     question = brief.question()
     assert question is not None
-    assert question.instruction == "Lahore to Rawalpindi, Saturday 3 October. Is that right?"
+    assert question.instruction == "Lahore to Rawalpindi, Saturday 3 October 2026. Is that right?"
     brief.answered(f"{voice.CHOICE_PREFIX}0", {})
     assert brief.question() is None
 
@@ -469,7 +469,7 @@ def test_a_day_that_has_gone_is_asked_about_again_in_different_words() -> None:
 
     assert brief.day is None
     again = brief.question()
-    assert again is not None and again.note == voice.day_gone("29 September")
+    assert again is not None and again.note == voice.day_gone("29 September 2026")
     assert again.instruction == voice.ASK_TRAVEL_DAY
 
 
