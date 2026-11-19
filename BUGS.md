@@ -88,7 +88,7 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 | FBR | how to get a tax number | a menu link named "Register…" counts as a change (final screen), or it stalls | F1 |
 | NUST | admission requirements | the website does not load (Chrome error page) | N1 |
 
-- **W1 (Railways, serious).** In a batch of three runs the first station-typing step was marked "not done" within 2 s and SIMBA stopped ("The site didn't offer me any stations"), for Lahore Jn. and Lahore Cantt alike, after four earlier passes. By hand the live list opens. After a fresh restart of the window and backend it passed again. Cause not found; the failures began after hours of one window. Treat a long-running window as suspect. **Open (see EVALUATION.md for the re-runs).**
+- **W1 (Railways, serious).** In a batch of three runs the first station-typing step was marked "not done" within 2 s and SIMBA stopped ("The site didn't offer me any stations"), for Lahore Jn. and Lahore Cantt alike, after four earlier passes. By hand the live list opens. After a fresh restart of the window and backend it passed again. Cause not found; the failures began after hours of one window. Treat a long-running window as suspect. **Open (see EVALUATION.md for the re-runs).** **Found and fixed 2026-11-19 (night):** not the window. The page shows a two-item language switcher (Urdu, English) about 3 s before its 340 stations arrive; on a slow answer SIMBA read the switcher as the station list. A list of fewer than 8 names is now waited past (`details.MIN_STATIONS`). Live after the fix: pass, 32 s. See W1 below.
 - **W2 (Readings).** The model "asked" which edition on the front page before searching, and the run stopped. **Fixed in code** (sent back to search twice before giving up), re-run numbers in EVALUATION.md.
 - **O1 (OLX).** The search box label "Find Cars, Mobile Phones and more" was read as a request for the person's phone number: it asked instead of searching and never pressed Enter. **Fixed**, test added.
 - **O2 (OLX).** After searching, a drop-down with many options asked "Which one? one". **Open** (it still finishes the look-up).
@@ -131,7 +131,7 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Seen live (18 Nov, night):** goal "Order me Gitanjali Song Offerings on Readings, cash on delivery". The front page now lists the book, so the cards came before any search: "Gitnajali (Song Offerings)" twice (two strips) and "The Song Of Achilles" (the word "song").
 - **Fix:** `llm_loop.cards_about` keeps one card per name and price. When the best card says two or more of the goal's words, it drops cards that say fewer than two (or than half of the best). Tests: `test_which_one.py` (12 pass, 2 new).
 - **Status:** fixed in tests; live once the backend is restarted
-- **W1** (Railways stations) was seen again the same night, 20 minutes after a restart. Still open.
+- **W1** (Railways stations) was seen again the same night, 20 minutes after a restart. Still open. **Fixed 2026-11-19 (night)**, cause above.
 
 
 ### W2 — An answer further down a long page never reaches the model
@@ -146,7 +146,7 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 ### W3 — The passports home page's "Fee" link opens a picture SIMBA cannot close
 - **Steps:** live, passport fee goal, 18 Nov, run 2.
 - **Actual:** the model pressed the home page's Fee link despite the site note, a picture opened in a pop-up, two presses on its close did nothing, and the stall rule stopped the run. Seen once in three runs.
-- **Status:** reproduced once, not fixed
+- **Status:** reproduced once, not fixed. **Seen again 2026-11-19 (night), 2 runs of 2**: the model closes the picture, opens Fee again, and the stall rule stops it. Still not fixed: a lightbox that ignores its close button may close on Escape; untested.
 
 ### W4 — A link labelled "APPLY NOW" that only opens a page gets a final screen
 - **Steps:** live, "Is FCCU taking Computer Science admissions for Spring 2027?".
@@ -162,3 +162,27 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 - **Found (2026-11-19, real window):** My bookings listed "Order the book for me, cash on delivery (practice)", 127.0.0.1, number 4711, many times.
 - **Cause:** tests that complete a scripted order kept it through `bookings.py`, whose file is `data/bookings.json` unless `SIMBA_BOOKINGS` is set, and no test set it.
 - **Fix:** `conftest.py` gives every test its own bookings file. **Proof:** 32 booking and payment tests run; `data/bookings.json` unchanged (same checksum). **Status:** fixed; the 46 old test entries are still in the file, waiting for Raham's word.
+
+
+### F2, again — the subprocess backends of the tests (2026-11-19, night)
+- **Found:** 13 test orders in the real My bookings after one night of test runs, though F2's fix was in; and the real recipes and trace memory emptied at about 05:59.
+- **Cause:** backends that module fixtures start in a subprocess start before any test's own fixture, so they used the real `data/` files; and `test_tiles` and `test_routines` send such a backend "forget me", which clears recipes, routines, added websites, the vault and the trace memory. (The vault file was not changed: last written 17 November.) Evaluation scripts never set a bookings file at all: one replica benchmark put 30 practice orders in it.
+- **Fix:** `conftest.py` sets every store's file for the whole run before anything starts; `tools/evaluation/conditions.py` sends evaluation scripts' orders to `.scratch/evaluation/bookings.json`. **Proof:** 11 store-touching test files, 254 passed, no file in `data/` or `traces.db` changed. The 13 + 30 entries removed from `data/bookings.json` (backups in `.scratch/overnight/`). **Status:** fixed.
+
+### H1 — Two hand-over tests wait for ever
+- `test_card_payment::test_in_handover_mode_nothing_is_typed` and `test_gateway::test_a_bill_paid_by_card_through_the_gateway_end_to_end`. After "Pay now" the test gateway asks for a one-time code; SIMBA hands the page over again (`help-me: other (payment)`), and the scripted person, who did the card and the code in one go, never answers. Same on `main`'s `loop.py`, line for line. The code follows the 17 November design (SIMBA presses Pay); the tests are older. **Status:** open; tests to be updated.
+
+### O3 — OLX's search box "covered by something else"
+- **Live, 2026-11-19, 2 runs of 2:** "Find Cars, Mobile Phones and more… is covered by something else (fixed at z-index 5, covering 100% of the viewport), so a click there cannot land." Likely the invisible backdrop OLX puts behind its open suggestion list. Typing (`fill`) needs no click, but the cover check ran before every way of typing. Not reproducible headless (OLX shows a headless browser an empty page). **Seen in the real window:** once the box has text, a full-screen fixed div (30% black, no text, z-index 5) is there; SIMBA's first way of typing works, the click-first way is refused. **Fixed:** only what clicks is checked for a cover (a press, and the ways of typing that click first). `test_typing_under_a_backdrop.py`, 3. **Status:** fixed, not yet re-run live.
+
+### D1 — Dawn: an answer found, then the checker timed out
+- **Live, 2026-11-19, batch B:** the model gave the top headline (with curly quotes); the checker saw no closing screen within its 80 s of quiet. The run before passed in 35 s. Not explained; a test run was using the machine at the same time. **Status:** open, seen once.
+
+### C2 — FCCU's "Bachelor's Programs" link leads to "Page not found"
+- **Live, 2026-11-19:** the model followed it, met a 404, and went round the site's links until it stopped. The website's own link; the catalogue's FCCU note may need the working address. **Status:** open.
+
+### O4 — OLX: an answer read before searching, then gone
+- **Live, 2026-11-19, 2 runs of 2 after the O3 fix:** the model typed "used laptop", then answered "Rs 11,000" without pressing Search, from what the page showed behind the open suggestion list. The list then closed, the price was no longer on the page, and SIMBA refused an answer the page no longer says ("not confirmed"). The refusal is right; the model should search first. **Status:** open.
+
+### C3 — The live checker called a step carried on from a stop
+- **2026-11-19:** the overlay keeps "I couldn't do that. I'm carrying on." in its list of steps; the checker read any "I couldn't" as SIMBA stopping, so FCCU's correct answer was recorded as stopped. **Fixed** in `live_check.py`, tested; the rerun passed. Earlier results recorded as "stopped" with that sentence may be passes.

@@ -9624,3 +9624,79 @@ Real window (150%), live: the passport fee (Rs.13,500/-) and the urgent passport
 ## 2026-11-19 — the new design is `main`; the installer rebuilt
 
 `main` at `89e41e1`: the redesign merged, palette A and `Illustrations.tsx` removed. Full frontend suite **760 passed, 0 failed, 5 skipped** (33 min). Installer from `main` (`tools/build_installer.py`): first attempt stopped at packaging (`electron-builder` missing from `frontend/node_modules`, though declared in `package.json`; `npm install` added it), second **`SIMBA-Setup-0.0.1.exe`, 199.7 MB, 258 s** (`.scratch/installer-build/dist/`). Not installed or launched from the installer: that installs on the machine, so it waits for Raham.
+
+
+## 2026-11-19 (night) — the safety gate, one engine behind a switch, and the live set run twice
+
+Done while Raham slept, at his go-ahead. Branch `feat/orchestrator-one-engine` (on `feat/orchestrator-safety-gate`), model OpenRouter `anthropic/claude-haiku-5.5`, real window from `run.ps1`, restarted before each batch. The checker (`tools/evaluation/live_check.py`) pressed only carry-on buttons, the first "Which one?" card, and **No** to cookies; it left every final screen with "Don't do it". **Nothing was ordered, booked, signed into or paid.** `fccu-apply` and `railways-book` were not run (they need Raham's details and his Railways sign-in).
+
+### Tests
+
+| What | Result |
+|---|---|
+| New: `test_safety.py` (the gate and the lock, 4 of them in real Chromium) | 17 passed |
+| New: `test_one_engine.py` (the switch) | 8 passed |
+| New: `test_station_list.py` (W1), `test_empty_page.py`, `test_going_back.py` | 3 + 3 + 3 passed; each was seen to fail without its fix |
+| Backend, whole, run in two parts (the first part in one run, the rest file by file with a 15-minute limit each) | all passed but the 4 below |
+| `tools/evaluation` | 170 passed |
+| AI-planner files after the last change (14 files) | 221 passed |
+| Store-touching files after the isolation fix (11 files) | 254 passed, and no file in `data/` or `traces.db` changed |
+
+Failing, the same on an untouched `main` `loop.py` (checked one by one): `test_sign_up.py` 2 (`'Person' object has no attribute '_websocket'`, as recorded on 18 November). Hanging, the same on `main`: `test_card_payment::test_in_handover_mode_nothing_is_typed` and `test_gateway::test_a_bill_paid_by_card_through_the_gateway_end_to_end` (after "Pay now" the page asks for a one-time code, a second hand-over the scripted person never answers; BUGS.md H1). Fixed on the way: 2 `test_details` tests that still expected read-backs without the year (stale since the B1 fix), `test_live_site` (it pointed at the setting's old place), `test_tiles` and `test_routines` (they failed on test orders left in the real bookings file). Frontend suite not run: nothing in `frontend/` changed.
+
+### The practice sites (no model), `replica_flows_benchmark`, 10 runs each
+
+| flow | completed | confirmed | presses | checklist lines | final screens | seconds, mean (range) |
+|---|---|---|---|---|---|---|
+| register for a course | 10/10 | 10/10 | 2 | 1 | 1 | 3.05 (3.0–3.2) |
+| look up a bill | 10/10 | — | 1 | 1 | 0 | 2.07 (1.7–3.9) |
+| pay a bill | 10/10 | 10/10 | 2 | 2 | 1 | 2.66 (2.5–2.9) |
+| find trains | 10/10 | — | 1 | 5 | 0 | 3.18 (3.1–3.3) |
+| book a train | 10/10 | 10/10 | 5 | 7 | 1 | 4.10 (4.0–4.2) |
+
+Every count is the same as on 2026-10-16d; the gate and the lock changed no flow.
+
+### Live, 11 tasks, one run each, twice
+
+Batch A: the safety gate only (06:12). Batch B: with the Railways station fix and the empty-page wait (06:58). The go-back fallback was committed after batch B and is **not live-measured**.
+
+| Task | A | B | What happened when it failed |
+|---|---|---|---|
+| readings-order (to its final screen) | pass, 90 s | pass, 101 s | |
+| readings-price | pass, 91 s | pass, 92 s | |
+| railways-search | fail | **pass, 32 s** | A: "I couldn't find a station called Lahore" — W1, found and fixed (below) |
+| olx-price | fail | fail | both: the search box "covered by something else (fixed at z-index 5, covering 100% of the viewport)"; BUGS.md O3 |
+| pakwheels-car | fail | pass, 56 s | A: "Find More" opened a launch countdown; the model asked about element 0 four times; led to the go-back fallback |
+| zameen-rent | pass, 64 s | pass, 64 s | |
+| dawn-top-story | pass, 35 s | fail (timeout) | B: the model gave the headline; the checker timed out after it. Not explained |
+| fccu-deadline | fail | fail (timeout) | A: the Admissions page read blank, the model named elements that do not exist; led to the empty-page wait |
+| fccu-cs-spring | pass, 57 s | fail | B: FCCU's "Bachelor's Programs" link led to "Page not found" |
+| passports-fee | fail | fail | both: the Fee link's picture pop-up (BUGS.md W3) |
+| passports-urgent | pass, 42 s | pass, 33 s | |
+| **Total** | **6 of 11** | **6 of 11** | 8 of 11 tasks passed at least once |
+
+Last night's first round of seven was 16 of 18. Tonight's first batch did not use the "recipes" from earlier runs (0 moves from a recipe in every task): the test runs' "forget me" had emptied them at about 05:59 (below, and DECISIONS.md). In batch B, a test run overlapped the live batch from 07:00 to 07:05 (Dawn, FCCU), so those timings are on a busier machine. **One run per task per batch: these are hints, not rates.**
+
+**The lock never refused anything in a live run** (0 "lock refused" lines from the live backend; the 4 in the log are the tests').
+
+**Model use tonight, all batches:** 171 calls, 618,496 prompt tokens, 37,944 completion tokens, from the transcripts in `logs/`. `llm.py` has no price for this model; at Haiku 4.5's published rates ($1 / $5 per million) about $0.81.
+
+### W1, found: why Railways said "I couldn't find a station called Lahore"
+
+Measured on the live page, headless, with its data requests slowed by 2 s: at 3.3 s the page holds one list, a language switcher (اردو, English); at 6.3 s, the two station lists of 340 names. `details.read_stations` took the first list that read the same twice, half a second apart. So on a slow answer from the site, the "stations" were the two languages, Lahore was not among them, and SIMBA said there was no such station. That is why it came and went, and why a restart seemed to help. Fixed: a list of fewer than 8 names (the replica has 12, the site 340) is waited past. Batch B: pass in 32 s.
+
+### Batch C: every fix, and the one-engine switch on (07:38), then three reruns (07:49)
+
+Stack restarted with `SIMBA_ENGINE=one`; the switch changes only where the Railways look-up goes (confirmed in `backend.log`: "routed -> flow railways", then "open goal on pakrailways.gov.pk"). It includes the backdrop fix (O3) and the go-back fallback. The checker's judging was fixed between C and its reruns (below).
+
+| Task | C | Rerun | Note |
+|---|---|---|---|
+| railways-search-ai (the AI engine on Railways) | fail (timeout) | fail (timeout) | 0 of 2, against the written plan's pass in 32 s in B. **The switch stays off.** |
+| olx-price | fail (answer) | fail (answer) | O3 fixed live: "move type done" both times, no "covered" refusal. New: the model answered "Rs 11,000" before pressing Search; the suggestion list then closed, the price was gone from the page, and SIMBA refused an answer the page no longer says ("not confirmed"). BUGS.md O4 |
+| pakwheels-car | **pass**, 72 s | | |
+| dawn-top-story | **pass**, 40 s | | |
+| fccu-deadline | fail (final screen) | | FCCU's menu link was "covered", the model pressed a Bachelor's "APPLY NOW" link, and SIMBA put up a final screen (W4); the checker pressed Don't |
+| fccu-cs-spring | judged "stopped" | **pass**, 81 s | in C the model gave the right answer; the checker read the overlay's "I couldn't do that. I'm carrying on." (a step carried on from) as a stop. Checker fixed and tested |
+| passports-fee | fail | | W3 again |
+
+**Across the night, per task (A, B, C, rerun):** readings-order 2/2, readings-price 2/2, railways-search (written plan) 1/2, failing only before the W1 fix, zameen 2/2, passports-urgent 2/2, pakwheels 2/3, dawn 2/3, fccu-cs-spring 2/4 (one of the fails a checker error), olx 0/4, fccu-deadline 0/3, passports-fee 0/3. The Railways look-up on the AI engine: 0/2.
