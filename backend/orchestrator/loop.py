@@ -265,6 +265,33 @@ async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
     return time.monotonic() - started
 
 
+#: How many more times a page that came back with nothing on it is waited for,
+#: for a planner that reads whatever is there (2026-11-19, `read_page`).
+EMPTY_PAGE_RETRIES = 2
+
+
+async def read_page(page: Page, planner: object) -> tuple[list[Element], "Snapshot", PageView]:
+    """The page as the next move is chosen from it.
+
+    For a planner that reads whatever is there (`waits_for_page`): once the
+    page has settled, and again, twice at most, if it came back with nothing
+    on it (2026-11-19, FCCU live: the old page sat loaded and quiet while a
+    slow server prepared the next, the wait ended, the new page was read
+    blank, and the model was shown an empty list). The written plans wait for
+    the one thing each step needs, and are read at once."""
+    waits = getattr(planner, "waits_for_page", False)
+    if waits:
+        await settled(page, SETTLE_LIMIT_S)
+    elements, snapshot, view = await perceive(page)
+    tries = 0
+    while waits and not elements and tries < EMPTY_PAGE_RETRIES:
+        tries += 1
+        log.info("page read with nothing on it: waiting again (%d)", tries)
+        await settled(page, SETTLE_LIMIT_S)
+        elements, snapshot, view = await perceive(page)
+    return elements, snapshot, view
+
+
 async def perceive(page: Page) -> tuple[list[Element], Snapshot, PageView]:
     """Read the page once: the elements, the comparable snapshot, and the view.
 
@@ -2423,10 +2450,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         if steps_taken >= MAX_STEPS:
             break
         await set_state("thinking")
-        if getattr(planner, "waits_for_page", False):
-            await settled(page)
         reading = time.monotonic()
-        elements, before, view = await perceive(page)
+        elements, before, view = await read_page(page, planner)
         read_s = time.monotonic() - reading
         findings = findings_in(before, task, found, rows)
         # A task that changes something has no answer to show on the way: what
