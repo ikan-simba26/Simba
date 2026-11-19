@@ -48,6 +48,13 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VENV = REPO_ROOT / "backend" / "venv"
 
+#: A script here keeps the practice orders it makes in a file of its own, never
+#: in the person's My bookings (2026-11-19: one replica benchmark of 10 runs put
+#: 30 practice orders in `data/bookings.json`). Every script that runs the loop
+#: imports this module first; a file set from outside still wins.
+os.environ.setdefault("SIMBA_BOOKINGS",
+                      str(REPO_ROOT / ".scratch" / "evaluation" / "bookings.json"))
+
 # Everything that changes what a run does. Recorded whether set or not, so
 # "not set" is stated rather than left to inference.
 SWITCHES = (

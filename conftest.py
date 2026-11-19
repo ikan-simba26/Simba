@@ -79,15 +79,42 @@ def _own_ai_setup(tmp_path_factory, monkeypatch) -> None:
                            str(tmp_path_factory.mktemp("ai") / "ai.json"))
 
 
+#: The run's own file of bookings, for whatever starts before a test's own
+#: fixture runs (`_session_bookings`).
+_SESSION_BOOKINGS: list[str] = []
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _session_bookings(tmp_path_factory):
+    """A file of bookings for the whole run, set before anything starts
+    (2026-11-19). A backend a module's fixture starts in a subprocess is
+    started before any test's own fixture runs, so `_own_bookings` came too
+    late for it, and it kept its practice orders in the real
+    `data/bookings.json`: 13 in one night of test runs, all practice orders at
+    127.0.0.1. A file set from outside the run still wins."""
+    import os
+
+    if "SIMBA_BOOKINGS" in os.environ:
+        yield
+        return
+    path = str(tmp_path_factory.mktemp("session-bookings") / "bookings.json")
+    _SESSION_BOOKINGS.append(path)
+    os.environ["SIMBA_BOOKINGS"] = path
+    try:
+        yield
+    finally:
+        os.environ.pop("SIMBA_BOOKINGS", None)
+
+
 @pytest.fixture(autouse=True)
 def _own_bookings(tmp_path_factory, monkeypatch) -> None:
     """Every test gets its own file of bookings (2026-11-19). Without it the
     scripted orders of the test runs ("Order the book for me (practice)",
     number 4711, at 127.0.0.1) were kept in the real `data/bookings.json` and
     filled the person's My bookings. A test that sets `SIMBA_BOOKINGS` itself
-    still wins."""
+    still wins; the run's own file (`_session_bookings`) does not."""
     import os
 
-    if "SIMBA_BOOKINGS" not in os.environ:
+    if os.environ.get("SIMBA_BOOKINGS") in (None, *_SESSION_BOOKINGS):
         monkeypatch.setenv("SIMBA_BOOKINGS",
                            str(tmp_path_factory.mktemp("bookings") / "bookings.json"))
