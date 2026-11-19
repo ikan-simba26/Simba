@@ -640,6 +640,11 @@ class _Asking:
 STATION_LIST_WAIT_S = 10.0
 #: How often it is read while waiting. It is ready when two reads agree.
 STATION_LIST_POLL_S = 0.5
+#: Fewer names than this is not a list of stations (BUGS.md W1, 2026-11-19):
+#: Pakistan Railways shows a two-item language switcher (Urdu, English) about
+#: three seconds before its 340 stations arrive, and on a slow answer the two
+#: languages were read as the stations. Our replica has 12.
+MIN_STATIONS = 8
 
 #: How close a name has to be to a station's to be offered as "did you mean".
 CLOSE_ENOUGH = 0.75
@@ -709,6 +714,8 @@ async def read_stations(page) -> list[str]:
     list if the page has none (`backend/perception/options.py`).
 
     Read until it stops changing: a list still being built is not the list.
+    A list too short to be stations (`MIN_STATIONS`) is waited past, and
+    never returned: with no list, the places are taken as typed.
     """
     from backend.perception.options import longest_list
 
@@ -716,6 +723,8 @@ async def read_stations(page) -> list[str]:
     last: list[str] | None = None
     while True:
         names = await longest_list(page)
+        if len(names) < MIN_STATIONS:
+            names = []
         if names and names == last:
             return names
         if asyncio.get_running_loop().time() >= deadline:
