@@ -60,9 +60,7 @@ def _own_added_websites(tmp_path_factory, monkeypatch) -> None:
     "Forget me and start again" deletes that file, and the reset's tests would
     otherwise delete the real one in `data/` on the machine running them. A
     test that sets `SIMBA_CATALOGUE_LOCAL` itself still wins."""
-    import os
-
-    if "SIMBA_CATALOGUE_LOCAL" not in os.environ:
+    if _not_set_by_a_test("SIMBA_CATALOGUE_LOCAL"):
         monkeypatch.setenv("SIMBA_CATALOGUE_LOCAL",
                            str(tmp_path_factory.mktemp("catalogue") / "catalogue.local.json"))
 
@@ -72,38 +70,59 @@ def _own_ai_setup(tmp_path_factory, monkeypatch) -> None:
     """Every test gets its own (empty) AI setup file (2026-11-13), so a key set
     up in the app on the machine running them is never read by a test, and no
     test can overwrite it."""
-    import os
-
-    if "SIMBA_AI_SETTINGS" not in os.environ:
+    if _not_set_by_a_test("SIMBA_AI_SETTINGS"):
         monkeypatch.setenv("SIMBA_AI_SETTINGS",
                            str(tmp_path_factory.mktemp("ai") / "ai.json"))
 
 
-#: The run's own file of bookings, for whatever starts before a test's own
-#: fixture runs (`_session_bookings`).
-_SESSION_BOOKINGS: list[str] = []
+#: Every store SIMBA keeps on this machine, by the setting that moves it, and
+#: the file name it gets for the run (`_session_stores`).
+STORES = {
+    "SIMBA_BOOKINGS": "bookings.json",
+    "SIMBA_RECIPES": "recipes.json",
+    "SIMBA_VAULT": "vault.json",
+    "SIMBA_ROUTINES": "routines.json",
+    "SIMBA_TILES": "tiles.json",
+    "SIMBA_TRACE_DB": "traces.db",
+    "SIMBA_CATALOGUE_LOCAL": "catalogue.local.json",
+    "SIMBA_AI_SETTINGS": "ai.json",
+    "SIMBA_PROFILE": "profile.json",
+    "SIMBA_STEPS": "steps.jsonl",
+}
+#: The run's own files, for whatever starts before a test's own fixture runs.
+_SESSION: dict[str, str] = {}
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _session_bookings(tmp_path_factory):
-    """A file of bookings for the whole run, set before anything starts
+def _session_stores(tmp_path_factory):
+    """The run's own copy of every store, set before anything starts
     (2026-11-19). A backend a module's fixture starts in a subprocess is
-    started before any test's own fixture runs, so `_own_bookings` came too
-    late for it, and it kept its practice orders in the real
-    `data/bookings.json`: 13 in one night of test runs, all practice orders at
-    127.0.0.1. A file set from outside the run still wins."""
+    started before any test's own fixture runs, so it used the real files in
+    `data/`: in one night it kept 13 practice orders in the real My bookings,
+    and "forget me and start again", which the tile and routine tests send to
+    such a backend, emptied the real recipes and trace memory. A file set
+    from outside the run still wins."""
     import os
 
-    if "SIMBA_BOOKINGS" in os.environ:
-        yield
-        return
-    path = str(tmp_path_factory.mktemp("session-bookings") / "bookings.json")
-    _SESSION_BOOKINGS.append(path)
-    os.environ["SIMBA_BOOKINGS"] = path
+    folder = tmp_path_factory.mktemp("session-stores")
+    for name, file in STORES.items():
+        if name not in os.environ:
+            _SESSION[name] = str(folder / file)
+            os.environ[name] = _SESSION[name]
     try:
         yield
     finally:
-        os.environ.pop("SIMBA_BOOKINGS", None)
+        for name in list(_SESSION):
+            os.environ.pop(name, None)
+            del _SESSION[name]
+
+
+def _not_set_by_a_test(name: str) -> bool:
+    """Whether a store's setting is unset or only the run's own (`_SESSION`):
+    then a test's own fixture gives it a file of its own."""
+    import os
+
+    return os.environ.get(name) in (None, _SESSION.get(name))
 
 
 @pytest.fixture(autouse=True)
@@ -112,9 +131,7 @@ def _own_bookings(tmp_path_factory, monkeypatch) -> None:
     scripted orders of the test runs ("Order the book for me (practice)",
     number 4711, at 127.0.0.1) were kept in the real `data/bookings.json` and
     filled the person's My bookings. A test that sets `SIMBA_BOOKINGS` itself
-    still wins; the run's own file (`_session_bookings`) does not."""
-    import os
-
-    if os.environ.get("SIMBA_BOOKINGS") in (None, *_SESSION_BOOKINGS):
+    still wins; the run's own file (`_session_stores`) does not."""
+    if _not_set_by_a_test("SIMBA_BOOKINGS"):
         monkeypatch.setenv("SIMBA_BOOKINGS",
                            str(tmp_path_factory.mktemp("bookings") / "bookings.json"))
