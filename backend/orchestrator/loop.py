@@ -38,7 +38,24 @@ from backend.estimator.page_features import PageFeatures
 from backend.estimator.page_features import features as page_features
 from backend.estimator.pairing import Recorder
 from backend.estimator.rules import Decision, LevelRules
-from backend.orchestrator import bookings, helpme, payment, profile, voice
+from backend.orchestrator import bookings, helpme, payment, profile, safety, voice
+from backend.orchestrator.safety import (  # noqa: F401 - named here too
+    BLOCKED_BOX_WORDS,
+    BLOCKED_WORDS,
+    CART_EDIT_WORDS,
+    CHANGE_WORDS,
+    COMMITTING_WORDS,
+    ONE_CLICK_TEXT,
+    ONE_CLICK_WORDS,
+    PAY_WORDS,
+    PAYMENT_WORDS,
+    REPLICA_HOSTS,
+    STEPPING_WORDS,
+    is_stepping,
+    on_replica,
+    pressed,
+    would_change,
+)
 from backend.orchestrator.browser import capture_site
 from backend.orchestrator.plan import (
     About,
@@ -704,6 +721,11 @@ class Move:
     # Which kept detail each box asks for (2026-11-17): (field id, kind) pairs,
     # so what the person types can be kept for next time (`profile.py`).
     kinds: tuple[tuple[str, str], ...] = ()
+    # Why the move may be made although it may commit, set by the loop once the
+    # gate has been asked (2026-11-19): `safety.CLEARED_*`. None: nobody asked,
+    # and the lock at the point of acting refuses anything that commits on a
+    # live site (`safety.refusal`).
+    cleared: str | None = None
 
 
 # --- the final step (2026-10-16) ---------------------------------------------
@@ -714,27 +736,8 @@ class Move:
 # states them, and has two answers, neither the default. Enforced here, for
 # every planner, rather than trusted to each one.
 
-#: Where our replicas are served from: this machine, and nowhere else.
-REPLICA_HOSTS = ("127.0.0.1", "localhost")
-
-#: A button or link whose words say it would make a change: for a planner
-#: that does not mark its own changes (the model, replay). Matched on whole
-#: words, ignoring case.
-CHANGE_WORDS = re.compile(
-    r"\b(register|enrol|enroll|book|reserve|pay|purchase|buy|checkout|check out|"
-    r"place order|submit|confirm|"
-    # 2026-11-13: the AI planner works on live sites now, so more of the words
-    # a form's last button uses are read as a change (DECISIONS.md, default
-    # deny). A press wrongly read as one costs one more question; one missed
-    # would be a change nobody agreed to.
-    r"apply|send|sign up|signup|create account|order|order now|proceed to|subscribe|"
-    r"donate|save changes|delete|remove account|transfer)\b", re.IGNORECASE)
-
-
-#: What a box for card or bank details is called, by its label or its name.
-PAYMENT_WORDS = re.compile(
-    r"\b(card|cvv|cvc|csc|security code|expiry|expiration|iban|swift|bank account)\b",
-    re.IGNORECASE)
+# The words, the gate and the lock themselves are in `safety.py` (2026-11-19),
+# imported above under the names this module has always had.
 
 
 async def asks_for_payment(page: Page, elements: list[Element], move: "Move") -> bool:
@@ -762,25 +765,6 @@ async def asks_for_payment(page: Page, elements: list[Element], move: "Move") ->
                 return True
     return False
 
-
-#: What a page says when it is a check that a person is there, or a refusal,
-#: rather than the website (2026-11-13). Found live: timeanddate answered a
-#: headless run with Cloudflare's "Just a moment…", and the model quoted it
-#: as the answer. Matched on the title, the headings and the larger text,
-#: never on the body, where "captcha" can be a word in an article.
-BLOCKED_WORDS = re.compile(
-    r"(just a moment|checking your browser|verify(ing)? you are (a )?human|"
-    r"are you a robot|i'?m not a robot|captcha|attention required|access denied|"
-    r"request blocked|you have been blocked|unusual traffic|"
-    r"\b403 forbidden\b|security check|one[- ]time (password|code)|\botp\b|"
-    r"verification code)", re.IGNORECASE)
-
-
-#: A press that pays: on a live site always the person's, after its final
-#: screen (2026-11-13, the advisor's direction, F). An order paid in cash on
-#: delivery is not a payment here: SIMBA may place it after the final screen.
-PAY_WORDS = re.compile(r"\b(pay|pay now|payment|make payment|purchase|buy now|complete purchase)\b",
-                       re.IGNORECASE)
 
 #: What a page says once a payment or an order went through.
 DONE_WORDS = re.compile(
@@ -904,44 +888,7 @@ def blocked(snapshot: "Snapshot", elements: "list[Element] | None" = None) -> bo
         return True
     for element in elements or []:
         words = " ".join(filter(None, [element.label, element.name]))
-        if re.search(r"captcha|one[- ]time|\botp\b|verification code", words, re.IGNORECASE):
-            return True
-    return False
-
-
-def on_replica(url: str) -> bool:
-    """Whether a page is one of our replicas: served from this machine."""
-    from urllib.parse import urlparse
-
-    return (urlparse(url).hostname or "") in REPLICA_HOSTS
-
-
-#: A press that changes what a cart holds (2026-11-18, the real Readings order:
-#: the model lowered a quantity and moved a book to the wishlist, with no final
-#: screen). The person's to agree, like any change to their account.
-CART_EDIT_WORDS = re.compile(
-    r"\b(remove|delete|move to (my )?wish ?list|add to (my )?wish ?list|save for later|"
-    r"update (the )?(cart|basket|bag)|empty (the )?(cart|basket|bag)|"
-    r"clear (the )?(cart|basket|bag)|decrease|increase|reduce|qty|quantity)\b",
-    re.IGNORECASE)
-
-
-def would_change(move: "Move", planner: object) -> bool:
-    """Whether a move books, pays, registers or changes a record: marked so
-    by a planner that marks its own, or, for one that does not, a press whose
-    words say so — or one that changes a cart: a press to remove, move or
-    count again, or a quantity typed or chosen (2026-11-18)."""
-    if move.changes:
-        return True
-    if getattr(planner, "marks_changes", False) or move.question:
-        return False
-    for operation in move.operations:
-        label = operation.target.label or ""
-        if operation.kind == "click" and (CHANGE_WORDS.search(label)
-                                          or CART_EDIT_WORDS.search(label)):
-            return True
-        if operation.kind in ("fill", "select") and re.search(r"\b(qty|quantity)\b", label,
-                                                              re.IGNORECASE):
+        if BLOCKED_BOX_WORDS.search(words):
             return True
     return False
 
@@ -1038,38 +985,6 @@ async def only_opens(page: Page, elements: list[Element], move: "Move") -> bool:
 # stepping press's, no committing word may be in them, and the page must not
 # say it would order at once.
 
-#: The whole label of a press that only moves on to the next page of a
-#: purchase, an icon's name in front of it ignored.
-STEPPING_WORDS = re.compile(
-    r"^(?:buy now|check ?out|view (?:the )?(?:cart|basket|bag)|"
-    r"(?:go|proceed|continue) to (?:the )?(?:check ?out|cart|basket|bag|payment|shipping|"
-    r"delivery|billing|next step|next))$", re.IGNORECASE)
-
-#: Words that say a press does the thing, whatever else it says.
-COMMITTING_WORDS = re.compile(
-    r"\b(place|confirm|complete|submit|pay|book|register|send|apply|subscribe|donate|delete|"
-    r"transfer|sign up|signup|create|order)\b", re.IGNORECASE)
-
-#: A page that would order at once, or offers a quicker way to: not a page a
-#: press is believed to only move on from.
-ONE_CLICK_WORDS = re.compile(
-    r"(1[- ]?click|one[- ]?click|express checkout|buy with|pay with|apple pay|google pay|"
-    r"paypal|saved card|place order|confirm order|complete order|complete purchase|pay now)",
-    re.IGNORECASE)
-#: In a page's running text, only a promise of ordering at once counts: a
-#: footer that lists the ways to pay is not one.
-ONE_CLICK_TEXT = re.compile(r"(1[- ]?click|one[- ]?click|express checkout)", re.IGNORECASE)
-
-
-def is_stepping(label: str) -> bool:
-    """Whether a button's words are those of a press that only moves a
-    purchase on, by its words alone."""
-    plain = re.sub(r"^(?:cart|bag|basket|search|menu|user|home|heart|arrow|chevron|close)\s+"
-                   r"(?=[A-Za-z])", "", (label or "").strip())
-    plain = re.sub(r"\s+", " ", plain).strip(" .!")
-    return bool(plain) and bool(STEPPING_WORDS.match(plain)) and not COMMITTING_WORDS.search(plain)
-
-
 async def only_moves_on(page: Page, elements: list[Element], move: "Move") -> bool:
     """Whether a press whose words say it would change something only moves a
     purchase on, so it gets no final screen of its own and the press that does
@@ -1097,16 +1012,6 @@ async def only_moves_on(page: Page, elements: list[Element], move: "Move") -> bo
     except PlaywrightError:
         return False
     return not (any(ONE_CLICK_WORDS.search(t) for t in say) or ONE_CLICK_TEXT.search(text or ""))
-
-
-def pressed(move: "Move") -> str:
-    """The site's own words on what a move presses: "Confirm Booking". Without
-    the name of an icon drawn in front of them (Readings: "cart Buy Now",
-    2026-11-16)."""
-    label = next((o.target.label for o in move.operations if o.kind == "click"
-                  and o.target.label), move.instruction)
-    return re.sub(r"^(?:cart|bag|basket|search|menu|user|home|heart|arrow|chevron|close)\s+"
-                  r"(?=[A-Z])", "", label)
 
 
 def read_final(content: Content, read: FinalRead) -> str | None:
@@ -2698,7 +2603,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # Whichever planner asked.
         # Never the same change again straight after the site refused it, with
         # nothing done in between; and never a third time (2026-11-18).
-        if would_change(move, planner):
+        # The gate (`safety.py`, 2026-11-19), asked once for this move.
+        live = not on_replica(page.url)
+        changing = safety.needs_final_screen(move, planner)
+        if changing:
             label = pressed(move)
             if refused is not None and refused[0] == label and refused[1]:
                 await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
@@ -2710,9 +2618,15 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                 return
 
         paying = False
-        if (would_change(move, planner) and not await only_opens(page, elements, move)
-                and not await only_moves_on(page, elements, move)):
-            live = not on_replica(page.url)
+        # Why this move may be made, for the lock at the point of acting
+        # (`Move.cleared`, `safety.refusal`).
+        cleared = (safety.CLEARED_WRITTEN_PLAN if getattr(planner, "marks_changes", False)
+                   else safety.CLEARED_NOT_A_CHANGE)
+        if changing and await only_opens(page, elements, move):
+            cleared = safety.CLEARED_OPENS
+        elif changing and await only_moves_on(page, elements, move):
+            cleared = safety.CLEARED_MOVES_ON
+        elif changing:
             paying = live and bool(PAY_WORDS.search(pressed(move)))
             screen = final_screen(move, before.content)
             if screen is None:
@@ -2741,6 +2655,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             # any change. The card form that follows is `run.pay`'s: the person
             # types the card in the help-me step, a pay screen follows, and
             # SIMBA presses Pay only on "Pay now".
+            cleared = safety.CLEARED_BY_FINAL_SCREEN
+        move = replace(move, cleared=cleared)
 
         # The checklist: a safe move, run without a press (2026-10-14). Pause
         # is looked for first, so a press lands before the next move rather
@@ -3258,6 +3174,13 @@ async def attempt_move(
     `ready` is awaited before each operation, so a window put away partway
     through a step stops the next action rather than the step (`_Run.ready`).
     """
+    # The lock (`safety.py`, 2026-11-19): whoever built this move, a change
+    # nobody agreed to is not made, and on a live site neither is a press
+    # whose words commit that the gate did not clear.
+    locked = safety.refusal(move, live=not on_replica(page.url))
+    if locked is not None:
+        log.info("the lock refused a move: %s", kind_of(move))
+        return locked
     for operation in move.operations:
         if ready is not None:
             await ready()
@@ -3271,6 +3194,23 @@ async def attempt_move(
             return f"could not find {operation.target.label!r} on the page"
 
         element = next(e for e in elements if e.id == element_id)
+        # The lock again, on what the page holds now, not on what the move
+        # calls it; and never a card or bank box, whatever cleared the move.
+        locked = safety.refuses_element(operation.kind, element.label or "", move.cleared,
+                                        live=not on_replica(page.url))
+        if locked is None and operation.kind == "fill":
+            try:
+                completes = await resolve(page, elements, element_id).get_attribute(
+                    "autocomplete", timeout=2000)
+            except PlaywrightError:
+                completes = None
+            if safety.is_payment_box(element.label or "", element.name or "",
+                                     completes or ""):
+                locked = (f"SIMBA never types into {element.label or 'a card box'!r}: "
+                          "card details are yours to type")
+        if locked is not None:
+            log.info("the lock refused an operation: %s", operation.kind)
+            return locked
         value, refusal = resolve_value(element, operation, input_values)
         if refusal is not None:
             return refusal

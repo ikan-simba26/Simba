@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 import pytest
 
-from backend.orchestrator import loop, voice
+from backend.orchestrator import safety, voice
 from backend.orchestrator.details import BillBrief, TripBrief, Understood
 from backend.orchestrator.plan import Expectation, Operation, PlanStep, Target
 from backend.orchestrator.test_checklist import go
@@ -29,7 +29,7 @@ def journey() -> TripBrief:
 def test_on_a_real_site_it_reads_says_so_and_offers_nothing(
     railways: str, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
-    monkeypatch.setattr(loop, "REPLICA_HOSTS", ())
+    monkeypatch.setattr(safety, "REPLICA_HOSTS", ())  # where `on_replica` reads it (2026-11-19)
 
     done = go(railways, journey(), [("choice:0", {})])  # yes to the read-back
 
