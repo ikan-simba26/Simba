@@ -86,6 +86,7 @@ from backend.orchestrator.railways_plan import RAILWAYS_PLAN, RAILWAYS_TASK, RAI
 from backend.orchestrator.replay import TracePlanner
 from backend.orchestrator.vault import Vault
 from backend.orchestrator import voice
+from backend.orchestrator.safety import on_replica
 from backend.orchestrator.router import (
     ROUTABLE,
     Route,
@@ -433,6 +434,38 @@ def is_flows_site(flow: str, site: str, catalogue: CatalogueStore) -> bool:
     return listed is not None and any(task.flow == flow for task in listed.tasks)
 
 
+def one_engine() -> bool:
+    """`SIMBA_ENGINE=one` (2026-11-19, the revised plan's step 3): every typed
+    goal for a live website runs on the AI engine (`OpenGoalPlanner` over the
+    loop, held by `safety.py`), the written train plan's website included. The
+    written plans stay for the practice copies on this machine, a person's own
+    tiles and a helper's routines. Off by default until the benchmark says
+    otherwise (EVALUATION.md, 2026-11-19)."""
+    return os.environ.get("SIMBA_ENGINE", "").strip().lower() == "one"
+
+
+def live_site_for(flow: str | None, site: str | None) -> str | None:
+    """Under `SIMBA_ENGINE=one`, the live website a written flow runs on, for a
+    goal that named none; otherwise the site as it was. A flow that runs on a
+    practice copy (127.0.0.1) keeps no site, and so keeps its written plan."""
+    if not one_engine() or site is not None or flow is None or flow not in FLOWS:
+        return site
+    url = flow_setup(flow)[3]
+    return None if on_replica(url) else url
+
+
+def runs_written_flow(decided: Route, site: str | None, books_a_train: bool,
+                      catalogue: CatalogueStore) -> bool:
+    """Whether a routed goal runs its written plan: a flow, not a booking (the
+    AI engine books), on the flow's own website or none named. Under
+    `SIMBA_ENGINE=one`, never on a live website."""
+    if decided.kind != "flow" or decided.flow is None or books_a_train:
+        return False
+    if one_engine() and site is not None and not on_replica(site):
+        return False
+    return site is None or is_flows_site(decided.flow, site, catalogue)
+
+
 def change_tile(tiles: TileStore, message: dict, routines: RoutineStore | None = None) -> bool:
     """A `tile.change` from the home screen (2026-10-18). Whether it was one.
 
@@ -672,8 +705,12 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                          and (site is None or "pakrailways" in site))
         if books_a_train:
             site = RAILWAYS_BOOKING_URL
-        if decided.kind == "flow" and decided.flow is not None and not books_a_train and (
-                site is None or is_flows_site(decided.flow, site, catalogue)):
+        # One engine for the live web (`SIMBA_ENGINE=one`, 2026-11-19): a written
+        # plan's live website goes to the AI engine instead, when one is set up.
+        if (one_engine() and decided.kind == "flow" and not books_a_train
+                and open_goal_provider() is not None):
+            site = live_site_for(decided.flow, site)
+        if runs_written_flow(decided, site, books_a_train, catalogue):
             break
         if site is not None and decided.kind != "greeting":
             # A goal on a website with no written plan for it (2026-11-13):
