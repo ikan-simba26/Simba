@@ -3255,9 +3255,17 @@ async def attempt_move(
             log.info("choice already made: nothing to press")
             return None
 
-        covered = await covering(page, element)
-        if covered is not None:
-            return covered
+        # Only what clicks can be stopped by something on top (BUGS.md O3,
+        # 2026-11-19: OLX dims the page behind its suggestions once its search box
+        # has text in it). Typing the first way (`fill`) into a box that takes
+        # typing, choosing from a list the page draws itself, and a key press do
+        # not click, so a cover does not stop them.
+        clicks = operation.kind == "click" or (operation.kind == "fill" and (
+            strategy != 0 or await _read_only(page, elements, element_id)))
+        if clicks:
+            covered = await covering(page, element)
+            if covered is not None:
+                return covered
 
         try:
             await act(page, elements, element_id, operation, value, strategy)
@@ -3286,6 +3294,16 @@ async def attempt_move(
         return None
 
     return await verify(page, before, move.expect, patient=move.changes)
+
+
+async def _read_only(page: Page, elements: list[Element], element_id: int) -> bool:
+    """Whether a box is read-only, so the first way of typing clicks it
+    (`act`). Unknown counts as read-only: then it is checked for a cover."""
+    try:
+        return bool(await resolve(page, elements, element_id).evaluate(
+            "e => !!e.readOnly", timeout=3000))
+    except PlaywrightError:
+        return True
 
 
 async def covering(page: Page, element: Element) -> str | None:
