@@ -263,7 +263,10 @@ def test_the_home_screen_is_offered_the_tiles_by_name_only(app: dict) -> None:
     tiles = offered["payload"]["tiles"]
     assert [(t["label"], t["flow"]) for t in tiles] == [("My bill", "billing"),
                                                          ("Trains to Karachi", "railways")]
-    assert REFERENCE not in json.dumps(offered) and "Lahore Cantt" not in json.dumps(offered)
+    # The tiles' own part of the message (2026-11-20: the whole message also
+    # carries My bookings, which other tests in the same run fill with practice
+    # payments named by the goal the person typed, reference included).
+    assert REFERENCE not in json.dumps(tiles) and "Lahore Cantt" not in json.dumps(tiles)
 
 
 def test_a_bill_tile_runs_without_asking_for_the_number(app: dict) -> None:

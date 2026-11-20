@@ -187,7 +187,10 @@ def test_the_home_screen_is_offered_routines_by_name_and_host_only(app: dict) ->
     [offered] = talk([], 0)
     assert offered["payload"]["routines"] == [
         {"id": kept.id, "label": "My bill", "site": "127.0.0.1:5100"}]
-    assert REFERENCE not in json.dumps(offered)
+    # The routine's own part of the message (2026-11-20: the whole message also
+    # carries My bookings, which other tests in the same run fill with practice
+    # payments named by the goal the person typed, reference included).
+    assert REFERENCE not in json.dumps(offered["payload"]["routines"])
 
 
 def test_a_routine_is_saved_to_a_file_renamed_and_removed_from_the_home_screen(

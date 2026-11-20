@@ -40,6 +40,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from playwright.sync_api import Error as PlaywrightError
+
 REPO = Path(__file__).resolve().parents[2]
 TASKS = Path(__file__).with_name("live_tasks.json")
 OUT = REPO / "logs" / "live_checks"
@@ -189,7 +191,12 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                 # overlay's press guard (STATUS.md, Aly): wait, press, and count
                 # it only once the screen has moved on (2026-11-18, live).
                 page.wait_for_timeout(1500)
-                card.first.click()
+                try:
+                    card.first.click(timeout=5000)
+                except PlaywrightError:
+                    # Still arriving (disabled, moving) or gone: look again
+                    # (2026-11-20: an uncaught timeout here ended the batch).
+                    continue
                 page.wait_for_timeout(2500)
                 if not page.locator("[data-testid=card]").count():
                     answers.pop(0)
@@ -260,7 +267,14 @@ def main(argv: list[str] | None = None) -> int:
                     if p.url.startswith("file:") or ":5173" in p.url)
         for number in range(1, args.runs + 1):
             for task in tasks:
-                result = run_once(page, task, number, args.model, args.restarted)
+                try:
+                    result = run_once(page, task, number, args.model, args.restarted)
+                except PlaywrightError as error:
+                    # One run's trouble with the window is that run's error, not
+                    # the batch's end (2026-11-20).
+                    result = Result(task.name, number, False, "error", 0.0, args.model,
+                                    args.restarted, str(error).splitlines()[0][:200],
+                                    dt.datetime.now().isoformat(timespec="seconds"))
                 results.append(result)
                 with log.open("a", encoding="utf-8") as out:
                     out.write(json.dumps(asdict(result)) + "\n")
