@@ -231,3 +231,25 @@ def test_a_card_sharing_one_word_is_not_offered_beside_one_that_says_the_goal() 
 def test_one_word_goals_still_find_every_match() -> None:
     tiles = [card(0, "The Alchemist"), card(1, "Alchemist graphic novel")]
     assert len(cards_about(tiles, "Order The Alchemist", set())) == 2
+
+
+def test_among_equal_matches_the_plainest_title_comes_first() -> None:
+    # 2026-11-20, live Readings: "The Alchemist" was third, under two editions.
+    tiles = [card(0, "The Alchemist (The 25th Anniversary Eddition)"),
+             card(1, "The Alchemist: 25th Anniversary Edition"), card(2, "The Alchemist")]
+    found = cards_about(tiles, "Find the price of the book The Alchemist on Readings", {"readings"})
+    assert found[0].name == "The Alchemist"
+
+
+def test_the_answer_is_named_by_the_card_the_person_chose() -> None:
+    # 2026-11-20, live Readings: "Rs.2065" was shown over "What I found".
+    from backend.orchestrator import voice
+    from backend.orchestrator.llm_loop import OpenGoalPlanner
+    from backend.orchestrator.loop import Task
+    from backend.orchestrator.plan import About
+    planner = OpenGoalPlanner(None, Task(goal="Find the price of The Alchemist on Readings",
+                                         estimated_steps=3, success=None, about=About()))
+    assert planner._answer_label() == voice.WHAT_I_FOUND
+    planner._card_options = {"card:2": card(2, "The Alchemist")}
+    planner.answered("card:2", {})
+    assert planner._answer_label() == "The Alchemist"

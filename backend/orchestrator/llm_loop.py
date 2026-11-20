@@ -937,7 +937,12 @@ def cards_about(cards: "list[cardlib.Card]", goal: str, site_words: set[str]
     floor = 1 if best <= 1 else max(2, (best + 1) // 2)
     seen: set[tuple[str, str]] = set()
     kept: list[cardlib.Card] = []
-    for card in sorted(about, key=lambda c: -score(c)):
+    # Among equals, the one with least else in its name first: "The Alchemist"
+    # before "The Alchemist (The 25th Anniversary Eddition)" (2026-11-20, live).
+    def extra(card: "cardlib.Card") -> int:
+        return sum(1 for w in _plain(card.name).split() if w not in words)
+
+    for card in sorted(about, key=lambda c: (-score(c), extra(c))):
         key = (_plain(card.name), _plain(card.price or ""))
         if score(card) >= floor and key not in seen:
             seen.add(key)
@@ -1087,6 +1092,10 @@ class OpenGoalPlanner(LLMPlanner):
         self._nowhere = False
         self._card_options: dict[str, cardlib.Card] = {}
         self._card_chosen: cardlib.Card | None = None
+        #: The name of the card the person chose ("Which one?"), kept to the
+        #: end: the answer is about it (2026-11-20: a price was shown under
+        #: "What I found", with nothing to say what it was the price of).
+        self._chose_name: str | None = None
         self._added = 0
         self._pending_add = False
         self._cart_asked = False
@@ -1192,6 +1201,14 @@ class OpenGoalPlanner(LLMPlanner):
         if self._recipes.save(self._task.goal, self._start_url, self._recording):
             log.info("recipe: kept, %d moves", len(self._recording))
 
+    def _answer_label(self) -> str:
+        """What the answer is about: the thing the person chose, in a few
+        words, or "What I found" when nothing was chosen."""
+        name = " ".join((self._chose_name or "").split())
+        if not name:
+            return voice.WHAT_I_FOUND
+        return name if len(name) <= 60 else name[:57].rstrip() + "..."
+
     def take_facts(self) -> list[Detail]:
         """What the person chose since last asked, for the final screen."""
         facts, self._new_facts = self._new_facts, []
@@ -1214,6 +1231,7 @@ class OpenGoalPlanner(LLMPlanner):
             return
         if action_id in self._card_options:
             self._card_chosen = self._card_options[action_id]
+            self._chose_name = self._card_chosen.name or None
             self._card_options = {}
             self._new_facts.append(Detail(label=voice.FACT_CHOSEN, value=" - ".join(
                 part for part in (self._card_chosen.name, self._card_chosen.price) if part)))
@@ -1240,7 +1258,7 @@ class OpenGoalPlanner(LLMPlanner):
         if self._proposed is None:
             return
         if action_id == voice.CONFIRM_ID:
-            self.answer = Finding(label=voice.WHAT_I_FOUND, value=self._proposed)
+            self.answer = Finding(label=self._answer_label(), value=self._proposed)
             self.answer_sentence = self._proposed_sentence
         else:
             self._declined = self._proposed
@@ -1462,7 +1480,7 @@ class OpenGoalPlanner(LLMPlanner):
             if not self._ask_answer:
                 # The page says it, word for word (`_choose`): the run ends
                 # with it, as a built-in task ends with what it read.
-                self.answer = Finding(label=voice.WHAT_I_FOUND, value=said)
+                self.answer = Finding(label=self._answer_label(), value=said)
                 self.answer_sentence = sentence
                 return None
             self._proposed, self._proposed_sentence = said, sentence
