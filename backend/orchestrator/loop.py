@@ -3262,6 +3262,15 @@ async def attempt_move(
         # not click, so a cover does not stop them.
         clicks = operation.kind == "click" or (operation.kind == "fill" and (
             strategy != 0 or await _read_only(page, elements, element_id)))
+        # The second try at a plain link (it only opens another page: an
+        # address, no script) is not stopped by a cover (2026-11-20, FCCU live:
+        # "Bachelor's Programs" sits in a menu that opens only on hover, and the
+        # page's banner lies over it). Following a link is what the person does
+        # by opening the menu; it changes nothing, and the lock above has
+        # already refused any link whose words commit.
+        if clicks and strategy != 0 and operation.kind == "click" \
+                and await _plain_link(page, elements, element_id):
+            clicks = False
         if clicks:
             covered = await covering(page, element)
             if covered is not None:
@@ -3294,6 +3303,19 @@ async def attempt_move(
         return None
 
     return await verify(page, before, move.expect, patient=move.changes)
+
+
+async def _plain_link(page: Page, elements: list[Element], element_id: int) -> bool:
+    """Whether an element is a link that only opens another web page: an
+    `<a>` with an http(s) address of its own, not `#` or a script. Unknown
+    counts as not."""
+    try:
+        return bool(await resolve(page, elements, element_id).evaluate(
+            "e => e.tagName === 'A' && /^https?:/i.test(e.href || '')"
+            " && !(e.getAttribute('href') || '').startsWith('#')"
+            " && (e.getAttribute('target') || '') !== '_blank'", timeout=3000))
+    except PlaywrightError:
+        return False
 
 
 async def _read_only(page: Page, elements: list[Element], element_id: int) -> bool:
