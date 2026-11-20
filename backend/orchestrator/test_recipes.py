@@ -186,3 +186,17 @@ def test_nothing_the_person_typed_is_kept_and_an_order_still_waits_for_do_it(sit
 
 def test_the_same_goal_however_written():
     assert goal_key("Find the price of The Alchemist!") == goal_key("find the price of the alchemist")
+
+
+def test_a_recipe_can_be_forgotten_and_only_that_one(tmp_path):
+    # 2026-11-20, live Readings: a recipe whose first move no longer worked was
+    # replayed at the start of every run; now a failing recipe is forgotten.
+    from backend.orchestrator.recipes import RecipeStep, RecipeStore
+    store = RecipeStore(tmp_path / "recipes.json")
+    step = RecipeStep(kind="click", role="link", label="Books", value=None)
+    assert store.save("Find the price of X", "https://shop.test/", [step])
+    assert store.save("Find the price of Y", "https://shop.test/", [step])
+    assert store.forget("find the price of x!", "https://shop.test/a")
+    assert store.find("Find the price of X", "https://shop.test/") == []
+    assert store.find("Find the price of Y", "https://shop.test/") == [step]
+    assert not store.forget("Find the price of X", "https://shop.test/")

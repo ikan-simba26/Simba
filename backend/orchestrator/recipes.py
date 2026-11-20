@@ -109,6 +109,23 @@ class RecipeStore:
             "recipes": sealed}, indent=2), encoding="utf-8")
         return True
 
+    def forget(self, goal: str, url: str) -> bool:
+        """Drop this goal's recipe on this website (2026-11-20: a recipe whose
+        moves no longer work was replayed by every run, and every run began by
+        failing). Whether there was one."""
+        recipes = self._load()
+        if recipes.pop(f"{site_of(url)}|{goal_key(goal)}", None) is None:
+            return False
+        try:
+            sealed = encrypt(json.dumps(recipes).encode()).hex()
+        except VaultUnavailable:
+            return False
+        self.path.write_text(json.dumps({
+            "about": "Recipes: what worked before, by role and label. Encrypted with this "
+                     "Windows account's own key (DPAPI). Never commit.",
+            "recipes": sealed}, indent=2), encoding="utf-8")
+        return True
+
     def count(self) -> int:
         return len(self._load())
 

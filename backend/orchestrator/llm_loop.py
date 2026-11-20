@@ -1150,6 +1150,11 @@ class OpenGoalPlanner(LLMPlanner):
         if setback:
             log.info("recipe: left after %d moves (a move did not work)", self._recipe_at)
             self._recipe_at = len(self._recipe)
+            # A recipe that fails is not kept for the next run: it would fail
+            # the same way at the start of every run (2026-11-20, Readings). A
+            # run that then ends with its answer keeps a new one.
+            if self._recipes is not None and self._recipes.forget(self._task.goal, self._start_url):
+                log.info("recipe: forgotten")
             return None
         step = self._recipe[self._recipe_at]
         found = next((e for e in usable(elements, self._failed)
@@ -1448,6 +1453,10 @@ class OpenGoalPlanner(LLMPlanner):
             if self._ask_retries < 2:
                 self._ask_retries += 1
                 self._last = None   # the box it asked about is not "failed": it may be typed in next
+                # Nor is it kept for a recipe: a refused ask was the first move
+                # of Readings' recipe, and every replay began with it (2026-11-20).
+                if self._recording and self._recording[-1].kind == "ask":
+                    self._recording.pop()
                 log.info("AI choice refused: an ask with nothing to choose between")
                 return await self.next_move(
                     elements, history,
