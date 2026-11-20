@@ -70,7 +70,8 @@ export interface CardModel {
  */
 export function shapeOf(goal: string, genre?: string | null): Shape {
   const text = goal.toLowerCase();
-  if (/\b(bus|train|ticket|flight|seat|journey|coach|railway|travel)\b/.test(text)) return "ticket";
+  // Plurals too: "trains to Rawalpindi tomorrow" is a ticket (2026-11-20).
+  if (/\b(bus|buses|trains?|tickets?|flights?|seats?|journey|coach|railways?|travel)\b/.test(text)) return "ticket";
   if (/\b(bill|electricity|gas|water|utility|utilities|invoice|dues?)\b/.test(text)) return "bill";
   if (/\b(register|sign ?up|sign up|create (an |my )?account|enrol|enroll|apply|admission)\b/
       .test(text)) return "form";
@@ -194,6 +195,9 @@ export function factsFromAnswer(step: StepPresented, actionId: string,
     facts.push({ label: field.label, value, from: "typed" });
   }
   const action = step.actions.find((candidate) => candidate.id === actionId);
+  // "Yes, that's right" to a read-back agrees; it is not a place, a date or an
+  // item (2026-11-20: it filled the ticket's To).
+  if (action && agrees(action.label)) return facts;
   if (action && (action.sub || action.picture || actionId.startsWith("choice:"))) {
     const sort = whatIsAsked(step);
     const priced = MONEY.exec(`${action.sub ?? ""} ${action.label}`);
@@ -202,6 +206,11 @@ export function factsFromAnswer(step: StepPresented, actionId: string,
     if (priced) facts.push({ label: "Price", value: priced[0], from: "chosen" });
   }
   return facts;
+}
+
+/** A button that agrees or carries on, rather than choosing something. */
+export function agrees(label: string): boolean {
+  return /^(yes|no|ok|okay|carry on|go ahead)|that's right|change something/i.test(label.trim());
 }
 
 /**
@@ -230,6 +239,8 @@ export function chipForAnswer(step: StepPresented, actionId: string,
                               values: Record<string, string>): string | null {
   if (actionId === "cancel" || actionId === "decline") return null;
   const action = step.actions.find((candidate) => candidate.id === actionId);
+  // Agreeing to a read-back: the chip is what was agreed, not "Yes".
+  if (action && agrees(action.label)) return brief(firstLine(step.instruction), 50);
   if (action && (action.sub || action.picture || actionId.startsWith("choice:"))) {
     const price = MONEY.exec(`${action.sub ?? ""}`);
     return brief(price ? `${action.label} · ${price[0]}` : action.label, 40);
@@ -271,7 +282,8 @@ const RECEIPT: Matcher[] = [
 
 const BILL: Matcher[] = [
   { key: "reference", label: "Reference", test: /\b(reference|consumer|account|number|customer)\b/i },
-  { key: "amount", label: "Amount", test: /\b(amount|bill|payable|total|your bill)\b/i },
+  // "Bill: AUG 2026" is the month the bill is for, not how much (2026-11-20).
+  { key: "amount", label: "Amount", test: /\b(amount|payable|total|your bill)\b/i },
   { key: "due", label: "Due", test: /\b(due|before|pay by|last date)\b/i },
 ];
 
@@ -316,6 +328,19 @@ function place(shape: Shape, facts: Fact[]): Map<string, Fact> {
         placed.set("to", { ...fact, label: "To", value: split[2] });
       }
       continue;
+    }
+    // A station chosen for a place already named, "Lahore Jn." for "Lahore",
+    // is that place, not the ride (2026-11-20: it filled the ticket's Bus).
+    if (shape === "ticket" && fact.from === "chosen") {
+      const head = (text: string) => text.trim().split(/[\s.,]+/)[0].toLowerCase();
+      const same = (["from", "to"] as const).find((slot) => {
+        const before = placed.get(slot);
+        return before !== undefined && head(fact.value).length >= 3 && head(before.value) === head(fact.value);
+      });
+      if (same) {
+        placed.set(same, { ...fact, label: same === "from" ? "From" : "To" });
+        continue;
+      }
     }
     const key = slotFor(shape, fact);
     // An amount is an amount: "Paying: Cash" is how, not how much.
@@ -399,8 +424,10 @@ function askedKey(shape: Shape, step: StepPresented): string | null {
 
 /** "Bus", "Train" or "Flight": the word the goal used for the thing booked. */
 export function rideWord(goal: string, genre?: string | null): string {
-  const word = /\b(bus|train|flight|coach)\b/i.exec(goal)?.[1]?.toLowerCase();
-  if (word === "train") return "Train";
+  // Plurals too: "trains to Rawalpindi" (2026-11-20, it said "Bus").
+  const said = /\b(bus|buses|trains?|flights?|coach|coaches|railways?)\b/i.exec(goal)?.[1]?.toLowerCase();
+  const word = said === "buses" ? "bus" : said === "coaches" ? "coach" : said?.replace(/s$/, "");
+  if (word === "train" || word === "railway") return "Train";
   if (word === "flight") return "Flight";
   if (word === "coach") return "Coach";
   return genre === "Travel" || word ? "Bus" : "Bus";

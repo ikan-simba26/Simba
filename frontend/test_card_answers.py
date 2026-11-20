@@ -1,0 +1,91 @@
+"""What an answer puts on the card that builds, found in the real window on 2026-11-20.
+
+  * "Yes, that's right" to a journey read back is agreement, not a place: it
+    had filled the ticket's To;
+  * an answer the backend refuses (the same question back, with a note) comes
+    off the card and out of "So far": a bill's "abc12" had stayed as its
+    reference;
+  * "Bill: AUG 2026" on a final screen is the month, not the amount; and a
+    second final screen (the pay screen) keeps what the first one said.
+
+Requires `npm run build` in frontend/ first; skipped otherwise.
+"""
+
+from test_build_card import (  # noqa: F401  (fixtures)
+    STOP, backend, page, rows, start, started, static_site, step)
+
+READ_BACK = step(4, "Lahore Jn. to Karachi Cantt, tomorrow, 21 November 2026.", actions=[
+    {"id": "choice:0", "label": "Yes, that's right", "kind": "primary"},
+    {"id": "choice:1", "label": "No, change something", "kind": "secondary"}, STOP])
+AFTER = step(5, "Which train would you like?", actions=[
+    {"id": "choice:0", "label": "6DN", "kind": "primary", "sub": "20:40"}, STOP])
+
+REFERENCE = step(1, "What is the reference number on your bill?", fields=[
+    {"id": "ref", "label": "Reference number", "type": "text", "value": ""}],
+    actions=[{"id": "confirm", "label": "Use this number", "kind": "primary"}, STOP])
+AGAIN = {**REFERENCE, "step_index": 2, "note": "That doesn't look like a 14-digit reference number."}
+
+BILL_FINAL = step(5, "I'll open the card payment page for this bill.", final=[
+    {"label": "Amount", "value": "Rs 14,382"}, {"label": "Bill", "value": "AUG 2026"},
+    {"label": "Due", "value": "15 September 2026"},
+    {"label": "Reference number", "value": "04141234567890"}],
+    actions=[{"id": "confirm", "label": "Go to card payment", "kind": "primary"},
+             {"id": "decline", "label": "Don't pay", "kind": "primary"}])
+PAY_FINAL = step(6, "You've entered your card. I'll press Pay now.", final=[
+    {"label": "Amount", "value": "Rs 14,382"}, {"label": "Website", "value": "127.0.0.1:5100"}],
+    actions=[{"id": "confirm", "label": "Pay now", "kind": "primary"},
+             {"id": "decline", "label": "Don't pay", "kind": "primary"}])
+
+
+def test_agreeing_to_a_read_back_is_not_a_place(page, static_site, backend) -> None:
+    goal = "Find trains to Karachi tomorrow"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", READ_BACK), ("step.presented", AFTER)], goal=goal)
+    page.get_by_role("button", name="Yes, that's right").click()
+    page.wait_for_selector("text=Which train would you like?")
+    assert rows(page)["to"] == "Karachi"
+    assert "Yes, that's right" not in page.locator("[data-testid=the-card]").inner_text()
+
+
+def test_a_refused_answer_comes_off_the_card(page, static_site, backend) -> None:
+    goal = "Check my electricity bill"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", REFERENCE), ("step.presented", AGAIN)], goal=goal)
+    page.fill("input[aria-label='Reference number']", "abc12")
+    page.get_by_role("button", name="Use this number").click()
+    page.wait_for_selector("text=That doesn't look like a 14-digit reference number.")
+    assert rows(page)["reference"] in ("", "waiting")
+    assert "abc12" not in page.locator("body").inner_text()
+
+
+def test_the_bill_month_is_not_its_amount_and_the_pay_screen_keeps_the_due_date(
+        page, static_site, backend) -> None:
+    goal = "Check my electricity bill"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", BILL_FINAL), ("step.presented", PAY_FINAL)],
+          goal=goal)
+    page.wait_for_selector("text=Go to card payment")
+    assert rows(page)["amount"] == "Rs 14,382"
+    page.get_by_role("button", name="Go to card payment").click()
+    page.wait_for_selector("text=Pay now")
+    found = rows(page)
+    assert found["amount"] == "Rs 14,382" and found["due"] == "15 September 2026"
+
+
+STATION = step(2, "Which Lahore station do you mean?", actions=[
+    {"id": "choice:0", "label": "Lahore Jn.", "kind": "primary"},
+    {"id": "choice:1", "label": "Lahore Cantt", "kind": "primary"}, STOP])
+
+
+def test_a_station_chosen_for_a_named_city_is_that_place_and_a_train_is_a_train(
+        page, static_site, backend) -> None:
+    # 2026-11-20, live: "Lahore Jn." filled the line called "Bus" on a train goal.
+    goal = "trains from Lahore to Rawalpindi tomorrow"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", STATION), ("step.presented", AFTER)], goal=goal)
+    page.get_by_role("button", name="Lahore Jn.").click()
+    page.wait_for_selector("text=Which train would you like?")
+    found = rows(page)
+    assert found["from"] == "Lahore Jn." and found["to"] == "Rawalpindi"
+    assert found["ride"] in ("", "waiting")
+    assert page.locator("[data-testid=card-row][data-key=ride] dt").inner_text() == "Train"

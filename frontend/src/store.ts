@@ -110,6 +110,12 @@ interface Store {
   done: string[];
   /** Every question answered, for "Change" (2026-11-18, B3). */
   answerLog: AnswerRecord[];
+  /**
+   * What the last answer added, so it can be taken back if the same question
+   * comes back with a note saying it was not right (2026-11-20: "abc12" for a
+   * bill reference stayed on the card and in So far after it was refused).
+   */
+  lastAnswer: { question: string; chip: string | null; facts: number; logged: boolean } | null;
   /** Something was done on the website (Do it, Pay now): no more "Change". */
   committed: boolean;
   /** The question being asked again after "Change", and where its chip goes. */
@@ -448,6 +454,7 @@ const EMPTY = {
   facts: [],
   done: [],
   answerLog: [],
+  lastAnswer: null,
   committed: false,
   redo: null,
   finalDetails: null,
@@ -468,6 +475,7 @@ const EMPTY = {
 function siteOfTask(
   state: { sites: CatalogueSite[]; routines: TaughtTile[] },
   flow: FlowName | undefined, routine: string | undefined, site: string | undefined,
+  goal = "",
 ): { name: string; address: string; genre: string } | null {
   const host = (address: string) => {
     try {
@@ -495,7 +503,14 @@ function siteOfTask(
     return found ? { name: found.name, address: found.address, genre: found.genre }
       : taught ? { name: taught.site, address: `https://${taught.site}`, genre: "Other" } : null;
   }
-  return null;
+  // A website named in the goal, "... on Readings" (2026-11-20): the answer
+  // then says where it came from, as it does when the site's card was pressed.
+  const named = state.sites.find((entry) => {
+    const word = entry.name.split(/[\s(]+/)[0];
+    return word.length >= 3
+      && new RegExp(`\\b(?:on|at|from|in)\\s+(?:the\\s+)?${word.replace(/[^\w-]/g, "")}\\b`, "i").test(goal);
+  });
+  return named ? { name: named.name, address: named.address, genre: named.genre } : null;
 }
 
 declare global {
@@ -867,7 +882,7 @@ export const useStore = create<Store>((set, get) => {
     startTask: (goal, flow, tile, routine, site, kept) => {
       window.__simbaStarted = true;
       lastStart = { goal, flow, tile, routine, site };
-      set({ ...EMPTY, asking: goal, taskSite: siteOfTask(get(), flow, routine, site) });
+      set({ ...EMPTY, asking: goal, taskSite: siteOfTask(get(), flow, routine, site, goal) });
       // Started again after "Change": the other answers are shown at once, and
       // the backend answers the same questions by them (`task.start.keep_answers`).
       if (kept) set({ answerLog: kept.log, done: kept.log.map((record) => record.chip),
@@ -972,6 +987,7 @@ export const useStore = create<Store>((set, get) => {
           done,
           answerLog,
           redo,
+          lastAnswer: { question: step.instruction, chip, facts: learned.length, logged: !!record },
           // Something is about to be done on the website: nothing can be
           // changed after that (Do it, Pay now).
           committed: current.committed || (!!step.final && actionId !== DECLINE_ID && actionId !== STOP_ID),
@@ -1037,6 +1053,31 @@ function endTeaching(set: SetStore): void {
 }
 
 /** What ends a handover from the backend's side (2026-11-13). */
+function mergeDetails(before: Detail[] | null, next: Detail[] | undefined): Detail[] | null {
+  if (!next) return before;
+  if (!before) return next;
+  const named = new Set(next.map((detail) => detail.label.trim().toLowerCase()));
+  return [...before.filter((detail) => !named.has(detail.label.trim().toLowerCase())), ...next];
+}
+
+/** What a refused answer added, taken back (2026-11-20). Nothing when the
+ *  step is not the same question asked again with a note. */
+function refused(current: Store, next: StepPresented): Partial<Store> {
+  const last = current.lastAnswer;
+  if (!next.note || !last || last.question !== next.instruction) return { lastAnswer: null };
+  const done = [...current.done];
+  if (last.chip) {
+    const at = done.lastIndexOf(last.chip);
+    if (at >= 0) done.splice(at, 1);
+  }
+  return {
+    done,
+    facts: last.facts > 0 ? current.facts.slice(0, -last.facts) : current.facts,
+    answerLog: last.logged ? current.answerLog.slice(0, -1) : current.answerLog,
+    lastAnswer: null,
+  };
+}
+
 const HANDED_BACK = new Set(["step.presented", "help.requested", "task.completed", "task.failed"]);
 
 function apply(message: AnyEnvelope, set: SetStore): void {
@@ -1092,12 +1133,19 @@ function apply(message: AnyEnvelope, set: SetStore): void {
       // level is for the screen that did not fit. The backend's rules do the
       // same at the same moment, so nothing is sent.
       set((current) => ({
+        // The same question back with a note: the answer was refused, so what
+        // it added to the card, the left panel and the answer log comes off.
+        ...refused(current, message.payload as StepPresented),
         step: message.payload as StepPresented,
         stageNow: (message.payload as StepPresented).stage ?? current.stageNow,
         // What SIMBA did by itself before this question is finished now: the
         // left panel lists it, and the card keeps the page's own words.
-        done: [...current.done, ...current.checklist.map((row) => brief(row.label, 48))],
-        finalDetails: (message.payload as StepPresented).final ?? current.finalDetails,
+        done: [...(refused(current, message.payload as StepPresented).done ?? current.done),
+               ...current.checklist.map((row) => brief(row.label, 48))],
+        // A second final screen in one task (the pay screen after the bill's)
+        // adds to what the first said rather than wiping it (2026-11-20: the
+        // bill's due date went blank on the pay screen).
+        finalDetails: mergeDetails(current.finalDetails, (message.payload as StepPresented).final),
         findingsSoFar: (message.payload as StepPresented).findings ?? current.findingsSoFar,
         // A step that asks ends the checklist before it.
         checklist: [],
