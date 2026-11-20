@@ -91,7 +91,7 @@ export const HOME = {
     return name ? `${word}, ${name}` : word;
   },
   question: "What would you like to do?",
-  examplePlaceholder: "For example: book a bus from Lahore to Karachi on Friday",
+  examplePlaceholder: "For example: trains from Lahore to Karachi tomorrow",
   pickSite: "Or pick a website",
   /** Under the heading (2026-11-18, B2): any address works; the listed ones are tried. */
   worksAnywhere: "Works on any website. These are tested.",

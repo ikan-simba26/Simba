@@ -288,7 +288,7 @@ def test_the_example_is_something_simba_does(
 
     example = page.get_by_role("textbox", name=BOX).get_attribute("placeholder")
 
-    assert example == "For example: book a bus from Lahore to Karachi on Friday"
+    assert example == "For example: trains from Lahore to Karachi tomorrow"
     assert "pay" not in example.lower()
 
 
