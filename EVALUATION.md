@@ -9749,3 +9749,20 @@ One pass each is a smoke test, not a rate: the 3-runs-per-task table is still to
 - Run on the changes: overlay card, Change, home and closing tests 88 passed, then card tests 26 passed after the last fix; `test_which_one` + `test_open_goal` 30 passed; cover, backdrop and safety 23 passed; `test_live_check` 8 passed.
 
 **Model use today:** 99 calls, 315,299 prompt tokens, 25,093 completion tokens (transcripts in `logs/`); about $0.44 at Haiku 4.5's rates, which `llm.py` uses for lack of a price for this model.
+
+### Final smoke test (stack restarted with every fix, 18:3x–18:5x)
+
+| Flow | Result |
+|---|---|
+| readings-price (live checker) | 2 of 2 pass, 67 s and 63 s, after the R4 recipe fix (it had failed 2 of 2 just before, with the bad recipe) |
+| readings-order to its final screen (live checker) | 1 of 2: one final screen in 79 s; one stopped safely when the results page read half-loaded |
+| Trains typed ("trains from Lahore to Rawalpindi tomorrow"), live | pass: the read-back, then "Which Lahore station?", 8 trains, fastest 107UP; the card's ride line says Train |
+| Practice bill: "abc12", then the real number | the refusal in plain words with the card at "0 of 3 filled in"; then Rs 14,382, due 15 September 2026 |
+| Pay this bill → card → pay screen → Don't pay | pass: Amount Rs 14,382 and Due 15 September 2026 on the card at the final and pay screens; "I didn't do it. Nothing was changed." |
+| hello → Register for a course → CS-401 | pass to the final screen; Don't register → "Nothing was changed." |
+| book a flight to Dubai | "I can't do that yet." |
+| Readings price, by the window once more | the model chose Advanced Search; the gate put a final screen before its "Submit" (BUGS.md S2); Don't do it → "Nothing was changed." |
+
+**Tests at the end:** backend `backend/orchestrator` + `backend/perception` 1,294 passed, 9 skipped, 2 deselected (H1, which hang); 3 failed, of which 1 was a test reading another test's bookings (fixed, 40 passed on rerun) and 2 are `test_sign_up` failures that fail the same way on `ca666cf`. Overlay: **764 passed, 0 failed** (30 min; `test_window_fit` and `test_new_tab_links` not run, as before). After the R4 fix: recipes, AI planner, Which one and any-site tests 53 passed.
+
+**Installer:** rebuilt from `feat/orchestrator-finish-demo` (`tools/build_installer.py`): `SIMBA-Setup-0.0.1.exe`, 199.7 MB, build 467 s, its bundled backend answered in 2.4 s. Not installed.

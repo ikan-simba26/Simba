@@ -210,3 +210,14 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 ### Seen, not a bug
 - The SIMBA window was minimised while a task ran; SIMBA waited ("I waited while the window was closed." with Carry on), as designed. Cause of the minimising not known (nobody was at the machine).
 - A script's press right after scrolling is ignored by the press guard; a person's press is not (measured: 21 s since the button last moved). Scripts must wait, as `live_check.py` does.
+
+### R4 — A recipe that no longer worked was replayed at the start of every run
+- **Found (final smoke test):** "Find the price of the book The Alchemist on Readings" passed three times earlier in the day, then ended "I'm stuck" twice in a row. The saved recipe for that goal began with an "ask" on the front page, which SIMBA refuses there ("an ask with nothing to choose between"), so every replay began with a failed move and the model started from a confused history. **Cause:** a refused ask was still recorded as a recipe move; and a recipe that failed was kept. **Fix:** a refused ask is taken off the recording; a recipe left because a move did not work is forgotten (`RecipeStore.forget`); the bad recipe removed from `data/recipes.json` (backup in `.scratch/today/backup/`). **Proof:** readings-price 2 of 2 right after (63 s and 67 s). `test_recipes.py` +1. **Status:** fixed.
+
+### S2 — A search form's "Submit" gets a final screen on a look-up
+- **Found (final smoke test):** the model used Readings' Advanced Search; the safety gate showed "I'll press “Submit” on the site. This makes a change there." with Do it / Don't, and the card turned into "Your order" with Item "Submit". Safe (nothing happens until the person chooses), but wrong for a search. Same family as W4 ("APPLY NOW"). **Status:** open, flagged for Raham (the gate's words are his decision).
+
+### Seen, live-site variance (20 Nov evening)
+- Readings' results page sometimes read with 44 to 49 elements instead of about 133 (still loading): once the model said the book's page "doesn't show a price"; once an order stopped after the results did not take a choice. Readings order to its final screen 2 of 3 today; price 4 of 5 (the fifth was R4).
+- The home screen's site list, just expanded with "See all 28": the first press on a card can be ignored by the press guard (the list is still moving); a second press works. Known since 16 November (STATUS.md, Aly).
+- Two `test_sign_up.py` tests fail with `'Person' object has no attribute '_websocket'` — the same on last night's commit `ca666cf`, so not from today's changes; their scripted person predates the checklist's Pause poll. **Status:** open (tests to update, like H1).
