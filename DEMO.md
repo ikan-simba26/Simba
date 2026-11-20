@@ -1,5 +1,46 @@
 # Showing SIMBA in eight minutes
 
+## The walkthrough as of 20 November 2026 (start here)
+
+Everything in this box was run in the real window on 20 November 2026 with the
+real backend and model (OpenRouter, Claude Haiku). The longer script further
+down predates the redesign: its words on screen are older, but its order and
+its advice for when something fails still hold.
+
+**Start:** in PowerShell, `cd D:\simba` then `.\run.ps1`. Wait for the home
+screen ("What would you like to do?", "Connected · Ready" bottom left). Keep
+the SIMBA window open and not minimised: SIMBA waits while it is minimised and
+asks "Carry on" when it comes back.
+
+| # | What to do | What you should see | Time |
+|---|---|---|---|
+| 1 | Type `trains from Lahore to Rawalpindi tomorrow`, press **Start** | "Which Lahore station do you mean?" → press **Lahore Jn.** → the journey read back with the date and year → **Yes, that's right** | |
+| 2 | Wait (live Pakistan Railways, a written plan) | A checklist runs by itself; then the trains as rows, the fastest marked, "I only looked up times…". Press **See it on the real page** to show the page with what was read ringed | 1–2 min |
+| 3 | **Back to start**. Type `Find the price of the book The Alchemist on Readings`, **Start**, **Yes, go ahead** | The AI planner searches the live Readings site; **Which one?** cards with prices → press **The Alchemist** | |
+| 4 | Wait | "From Readings bookshop", the price as the biggest thing, the book's name under it | about 2 min |
+| 5 | **Back to start**, press the chip **Admission deadlines** (FCCU, live, AI) | **Yes, go ahead**, then **Yes, do that** / **Carry on** if asked. Answer: the next Bachelor's deadline (on 20 Nov: "Nov 24, 2026", from the page's TIMELINE) | 2–4 min |
+| 6 | **Back to start** → **See all 28** → under Practice sites **Electricity bill** → **Check my electricity bill** | "What is the reference number on your bill?" | |
+| 7 | Type `abc12` → **Use this number** (the invalid input) | "That doesn't look like a 14-digit reference number." The card stays empty | |
+| 8 | Type `04141234567890` → **Use this number** → cookies: **No** | "Your bill is Rs 14,382, due 15 September 2026." → **Not now** | |
+| 9 | **Pay this bill** | The final screen: amount, month, due date, reference; **Go to card payment** / **Don't pay** | |
+| 10 | **Go to card payment** | The help-me step: only the card boxes of the real page. Type the test card `4242 4242 4242 4242`, `12/30`, `123`, any name | |
+| 11 | — | The pay screen: "I'll press Pay on 127.0.0.1:5100 now", Rs 14,382. Press **Don't pay** → "I didn't do it. Nothing was changed." (Pay now goes on to the test gateway's code, `123456`, and a practice receipt; no real money) | |
+| 12 | **Back to start**, type `hello` → **Start** | "Hello. Here's what I can help with." and the three built-in tasks. Press **Register for a course** | |
+| 13 | Sign in with any test name and password (practice portal) → type `CS` → **CS-401** → **Use this course** | The final screen with the course's details; **Register** / **Don't register**. Press **Don't register** → "Nothing was changed." | |
+| 14 | **Back to start** → **For helpers: teach a task** → `127.0.0.1:5100` → **Start watching** | Teach the bill as in "4:40 — Teach a task" below; then the new tile runs it with no AI (31 s on 20 Nov) | 3 min |
+| 15 | Type `book a flight to Dubai` | "I can't do that yet." and a way to name a website | |
+
+**If a live site is slow or stuck:** SIMBA stops by itself with "I'm stuck, so
+I've stopped. … Nothing was changed." and offers **Ask a helper to show me
+once**. Say so: this is the designed ending, not a crash. Then carry on with
+the practice sites (steps 6–14), which need no internet.
+
+**Not for the demo:** the chip **Look up my bill** goes to the live IESCO site,
+which needs a real reference number and a CAPTCHA (the help-me step hands the
+CAPTCHA to the person). Use it only with a real bill.
+
+---
+
 A script for showing the system to someone: what to run, what to type, what to
 point at, and what to do when a part of it fails in front of them.
 

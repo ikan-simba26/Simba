@@ -7500,3 +7500,21 @@ The words (`CHANGE_WORDS`, `CART_EDIT_WORDS`, `PAYMENT_WORDS`, `PAY_WORDS`, `BLO
 **The checker answers the cookie question No.** `live_check.py` used to press Yes. No is the private answer, and checks that the task goes on without it.
 
 **Flagged for review: the rest of step 3.** The revised plan's step 3 replaced the execution core with one engine. What was done is the switch (`SIMBA_ENGINE=one`). Options: (a) leave the written plans where they are and keep improving the AI engine on the benchmark (recommended: twelve of thirteen live tasks already run on it, and the written plans are the practice copies' deterministic path); (b) retire the written Railways look-up once the switch measures as well as it on several runs; (c) rewrite `carry_out` and the dispatch into one engine (cost: days, and every working flow at risk).
+
+---
+
+## Finishing the build for the demo (2026-11-20, Raham away, at his direction)
+
+**Date:** 2026-11-20
+
+**The brief.** Raham, with the advisor's agreement: a working model that delivers the proposals' user-facing features, demoable start to finish; participant studies out of today's scope. Acceptance criteria were read from `docs/proposal-original.md`, `docs/proposal-revised.md` and the 12 November direction (CLAUDE.md). Every promised flow was tried through the real window first, and the blockers fixed in the order they hit the demo.
+
+**Decisions made that were not asked for:**
+
+- **A plain link under a cover is followed on the second try** (`loop.attempt_move`, `_plain_link`). FCCU's "Bachelor's Programs" sits in a hover menu under the page's banner; both tries were refused as covered and the home screen's "Admission deadlines" ended stuck. A link that only opens another page (an `<a>` with an http(s) address, not `#`, not a new tab) changes nothing; the lock still refuses any link whose words commit, and buttons under a cover are still refused on both tries. Considered: hovering the menu open first (more site-shaped, more moves, slower); a start address per catalogue task (site-specific, needs a contract field). Cost: a link that a real cover was meant to block (a modal asking first) can now be followed on the second try; it can only open a page.
+- **The answer is named by what the person chose.** An AI look-up that went through "Which one?" ends with the chosen item's name under the value ("Rs.2065 / The Alchemist") instead of "What I found" (`llm_loop._answer_label`). Without a choice it is still "What I found".
+- **Among equal matches, the plainest title first** in "Which one?" (`cards_about`): "The Alchemist" before two anniversary editions.
+- **The answer names its website when the goal named it** ("… on Readings"): the overlay finds a catalogue site named after "on/at/from/in" in the goal (`store.siteOfTask`). Only the first word of the site's name is matched, and only after one of those words.
+- **The home box's example** is now "trains from Lahore to Karachi tomorrow" (it was a bus, and buses were dropped on 18 November).
+- **The card that builds:** agreeing to a read-back is not a fact; a refused answer comes off the card and out of "So far"; "Bill: AUG 2026" is not an amount; a second final screen adds to the first; a station chosen for a named city fills From or To; plurals ("trains") make a ticket called Train. Each was seen wrong in the real window today (BUGS.md, 2026-11-20).
+- **Not changed, kept as found:** "Look up my bill" on the home screen goes to the live IESCO site, which asks for a real reference number and a CAPTCHA (the help-me step). It works as designed, but a sample number shows nothing there, so the walkthrough uses the practice bill for the bill and payment part.

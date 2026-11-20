@@ -186,3 +186,27 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 
 ### C3 — The live checker called a step carried on from a stop
 - **2026-11-19:** the overlay keeps "I couldn't do that. I'm carrying on." in its list of steps; the checker read any "I couldn't" as SIMBA stopping, so FCCU's correct answer was recorded as stopped. **Fixed** in `live_check.py`, tested; the rerun passed. Earlier results recorded as "stopped" with that sentence may be passes.
+
+## Found in the real window, 2026-11-20 (finishing the build)
+
+### T1 — The ticket's To said "Yes, that's right"
+- **Found:** "Find train times", after the journey was read back and agreed: the card's To line showed the button's words. **Cause:** a choice button's label was kept as a fact named by the question's words ("… to Karachi …" reads as To). **Fix:** a button that agrees or carries on is not a fact; its "So far" line is what was agreed (`journey.agrees`). `frontend/test_card_answers.py`. **Status:** fixed.
+
+### T2 — A refused answer stayed on the card and in "So far"
+- **Found:** the practice bill, reference "abc12": SIMBA said "That doesn't look like a 14-digit reference number." and asked again, but the card showed Reference abc12, "1 of 3 filled in", and "So far" kept it with a Change button. **Fix:** when the same question comes back with a note, what the last answer added is taken back (`store.refused`). **Status:** fixed, tested.
+
+### T3 — The bill's Amount said "AUG 2026"; the pay screen lost the due date
+- **Cause:** the final screen's "Bill: AUG 2026" matched the Amount line; the pay screen's details replaced the bill's. **Fix:** "Bill" alone is not an amount; a second final screen adds to the first (`store.mergeDetails`). **Status:** fixed, tested.
+
+### T4 — A station chosen filled the line called "Bus" on a train goal
+- **Found:** "trains from Lahore to Rawalpindi tomorrow", "Which Lahore station do you mean?" → "Lahore Jn." showed as Bus; and a goal saying "trains" (plural) was not a ticket at all. **Fix:** a chosen station that starts like From or To replaces it; plurals count (`journey.shapeOf`, `rideWord`). **Status:** fixed, tested.
+
+### W4/C2, again — FCCU's deadline ended stuck
+- **Found:** the home chip "Admission deadlines", live: "Bachelor's Programs" (a hover menu under the banner) refused twice as covered; the task stopped ("I'm stuck, so I've stopped." with "Ask a helper to show me once", as designed). **Fix:** the second try follows a plain link even under a cover (DECISIONS.md, 2026-11-20). `backend/orchestrator/test_link_under_a_cover.py`, 3. **Proof, live:** the chip then answered "Nov 24, 2026", which is the page's own "Deadline for Nov applications". **Status:** fixed.
+
+### P1 — An AI answer did not say what it was about
+- "Rs.2065" over "What I found", with no book and no website named. **Fix:** the chosen item names the answer; the website named in the goal is shown above it. **Status:** fixed.
+
+### Seen, not a bug
+- The SIMBA window was minimised while a task ran; SIMBA waited ("I waited while the window was closed." with Carry on), as designed. Cause of the minimising not known (nobody was at the machine).
+- A script's press right after scrolling is ignored by the press guard; a person's press is not (measured: 21 s since the button last moved). Scripts must wait, as `live_check.py` does.

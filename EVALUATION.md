@@ -9700,3 +9700,52 @@ Stack restarted with `SIMBA_ENGINE=one`; the switch changes only where the Railw
 | passports-fee | fail | | W3 again |
 
 **Across the night, per task (A, B, C, rerun):** readings-order 2/2, readings-price 2/2, railways-search (written plan) 1/2, failing only before the W1 fix, zameen 2/2, passports-urgent 2/2, pakwheels 2/3, dawn 2/3, fccu-cs-spring 2/4 (one of the fails a checker error), olx 0/4, fccu-deadline 0/3, passports-fee 0/3. The Railways look-up on the AI engine: 0/2.
+
+---
+
+## 2026-11-20 — finishing the build: every promised flow tried in the real window
+
+**Conditions.** `main` at `ca666cf` plus today's working-tree changes (DECISIONS.md and BUGS.md, 2026-11-20); the stack started with `.\run.ps1` (written plans on, `SIMBA_ENGINE` unset, card gateway on), restarted twice to load fixes; OpenRouter `anthropic/claude-haiku-5.5`; Windows 11, the SIMBA window at 1280x672 (150% scaling). The window was driven over its debugging port by a scratch script that presses like a person (it waits for a button to settle) and **never presses a final button**: every final and pay screen was left with Don't.
+
+### The proposals' flows, one run each, through the normal interface
+
+| Flow (proposal) | Site | Result | Time |
+|---|---|---|---|
+| Train times, original flow 1 | Pakistan Railways, live, written plan | **pass**: 8 trains, fastest marked, "I only looked up times" | 4.7 min* |
+| Train times typed in words ("trains from Lahore to Rawalpindi tomorrow") | same | **pass**: station asked, read back with the year, 8 trains | about 2 min |
+| Bill look-up, original flow 2 | practice copy | **pass**: Rs 14,382, due 15 September 2026; invalid "abc12" refused in plain words | under 1 min |
+| Pay the bill (help-me step, pay screen) | practice copy + test gateway | **pass to the pay screen**: card boxes noticed filled without being read; amount and website shown; Don't pay → "Nothing was changed." | |
+| Course registration, original flow 3 | practice copy | **pass to the final screen**: course, title, days, time, teacher, room, credits; Don't register → "Nothing was changed." | |
+| Any website, AI planner: a price | Readings, live | **pass**: "Which one?" 12 cards with prices; Rs.2065 | 119 s, 3 model calls |
+| Any website, AI planner: an order | Readings, live | **pass to the final screen** (live checker) | 77 s |
+| Admission deadlines (home chip) | FCCU, live, AI | first try **stopped safely** ("I'm stuck…", "Ask a helper to show me once"); after the covered-link fix **pass**: "Nov 24, 2026", the page's own deadline for November applications | |
+| Teach a task ("Show me once") | practice bill | **pass**: 4 steps learned (cookies asked, reference asked each time, Check Bill, the amount); the new tile ran it with **0 model calls in 31 s**, answer 14,382 | |
+| Greeting / unsupported | — | **pass**: "Hello. Here's what I can help with."; "book a flight to Dubai" → "I can't do that yet." with a way to name a website | |
+| Live bill with CAPTCHA | IESCO, live | **as designed**: the help-me step "Please tick the box." — needs a real reference and the person; Stop → "I've stopped, as you asked." | |
+| Adaptation | every task | the estimator's fold on busy pages: "This website is busy, so I'm showing you less." with Show more | |
+
+\* 104 s of it SIMBA waiting because the window had been minimised (designed behaviour; "Carry on" when it came back).
+
+### Live AI look-ups after the fixes, one run each (`live_check`, stack restarted)
+
+| Task | Result | Seconds |
+|---|---|---|
+| readings-price | pass | 113 |
+| olx-price | **pass** (0 of 4 on 19 Nov, O4) | 28 |
+| pakwheels-car | pass | 48 |
+| zameen-rent | pass | 56 |
+| dawn-top-story | pass | 31 |
+| fccu-deadline (December) | fail: stopped safely after 10 moves | 161 |
+| fccu-cs-spring | fail: a final screen on "APPLY NOW" (W4, flagged) | 71 |
+| passports-fee | **pass** (0 of 3 on 19 Nov, W3) | 97 |
+| passports-urgent | pass | 37 |
+| **Total** | **7 of 9**, plus readings-order (final screen) and readings-price earlier: 1 of 1 each | |
+
+One pass each is a smoke test, not a rate: the 3-runs-per-task table is still to do. The first attempt at this batch ended on its first task with the checker's own error (a "Which one?" card pressed while still disabled); the checker now treats that as one run's error and looks again.
+
+### Tests
+
+- New: `frontend/test_card_answers.py` (4, all failing on the old build, passing on the new), `backend/orchestrator/test_link_under_a_cover.py` (3), two in `test_which_one.py`.
+- Run on the changes: overlay card, Change, home and closing tests 88 passed, then card tests 26 passed after the last fix; `test_which_one` + `test_open_goal` 30 passed; cover, backdrop and safety 23 passed; `test_live_check` 8 passed.
+
+**Model use today:** 99 calls, 315,299 prompt tokens, 25,093 completion tokens (transcripts in `logs/`); about $0.44 at Haiku 4.5's rates, which `llm.py` uses for lack of a price for this model.
