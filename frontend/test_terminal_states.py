@@ -588,6 +588,13 @@ def test_everything_on_an_ending_leads_somewhere(
             page.get_by_test_id("keep").wait_for(state="detached", timeout=5000)
             assert page.get_by_role("button", name="Back to start").is_visible()
             continue
+        if label.startswith("Show all "):
+            # Every result, in place (2026-11-21): more tickets, a way to fold
+            # them again, and the way on still there.
+            page.get_by_role("button", name="Show fewer").wait_for(timeout=5000)
+            assert page.get_by_test_id("ticket").count() == int(label.split()[-1])
+            assert page.get_by_role("button", name="Back to start").is_visible()
+            continue
         if label == "See it on the real page":
             page.get_by_test_id("proof-panel").wait_for(timeout=5000)
             page.get_by_role("button", name="Back to the answer").click()

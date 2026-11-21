@@ -642,3 +642,24 @@ def test_a_booking_says_where_it_was_booked_and_what_was_not(
     confirmation = page.get_by_test_id("confirmation").bounding_box()
     assert page.get_by_test_id("receipt").bounding_box()["y"] > confirmation["y"]
     assert page.get_by_role("button", name="See it on the real page").is_visible()
+
+
+@pytest.mark.parametrize("size, scale", SIZES)
+def test_every_train_can_be_seen_and_the_way_on_stays(
+    size, scale, browser, overlay: str, backend: Backend  # noqa: F811
+) -> None:
+    """Raham, 2026-11-21: eight trains showed one and "and 7 more"; someone who
+    wants another time has to see the others."""
+    page = end(browser, overlay, backend, completed(SENTENCE, [
+        {**TRAINS[0], "rows": NINE_ROWS},
+        {"label": "Journey", "value": "4 h 30 min, 4 h 45 min, 5 h 20 min, 5 h 45 min and 4 more",
+         "values": JOURNEYS[:8]},
+    ]), size, scale)
+
+    page.get_by_test_id("show-all").click()
+    assert len(tickets(page)) == 9
+    assert sum("Fastest" in t for t in tickets(page)) == 1
+    assert page.get_by_test_id("show-all").inner_text() == "Show fewer"
+    assert onward_on_screen(page, size[1]) == []
+    page.get_by_test_id("show-all").click()
+    assert len(tickets(page)) < 9

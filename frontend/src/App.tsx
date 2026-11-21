@@ -1416,7 +1416,9 @@ function Tickets({ findings, rows, onLine, apart, less }: {
   const count = rows.length;
   const columns = findings.flatMap((_, index) => (onLine(index) ? [index] : []));
   const room = short ? TICKETS.short : TICKETS.full;
-  const shown = Math.min(count, Math.max(1, room - apart.length - less));
+  const [all, setAll] = useState(false);
+  const fits = Math.min(count, Math.max(1, room - apart.length - less));
+  const shown = all ? count : fits;
   const fastest = fastestRows(rows);
   // The rows shown, in the page's order — and when the fastest is not among
   // them, it takes the last place, so the one marked is never in "and N more".
@@ -1428,7 +1430,10 @@ function Tickets({ findings, rows, onLine, apart, less }: {
 
   return (
     <div className="flex flex-col gap-2" data-testid="findings" data-shape="tickets">
-      <ul className="flex flex-col gap-2">
+      {/* Every one, when asked for, scrolled inside the answer so the way on
+          stays in the window (2026-11-21). */}
+      <ul className={`flex flex-col gap-2 ${all ? "max-h-[45vh] overflow-y-auto pr-1" : ""}`}
+          data-testid="ticket-list">
         {picked.map((index) => {
           const row = rows[index];
           const [first, ...rest] = columns.map((column) => row[column] ?? "");
@@ -1475,8 +1480,14 @@ function Tickets({ findings, rows, onLine, apart, less }: {
           );
         })}
       </ul>
-      {count > shown && (
-        <p className="text-body font-medium text-soft">{ENDING.more(count - shown)}</p>
+      {count > fits && (
+        <div className="flex flex-wrap items-center gap-4">
+          {!all && <p className="text-body font-medium text-soft">{ENDING.more(count - shown)}</p>}
+          <Button variant="quiet" size="md" wide={false} onClick={() => setAll(!all)}
+                  data-testid="show-all">
+            {all ? ENDING.showFewer : ENDING.showAll(count)}
+          </Button>
+        </div>
       )}
       {/* Not on any one ticket, so under them, in the label's type. */}
       {apart.map((finding) => (

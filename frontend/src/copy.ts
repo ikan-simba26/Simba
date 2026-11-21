@@ -605,6 +605,10 @@ export const ENDING = {
    * the step screen for the same thing, so one cut-short list reads one way.
    */
   more: (count: number) => `and ${count} more`,
+  /** Opens the whole list where it is (2026-11-21: "if someone wants another
+   *  time, he should see the others" — Raham, after eight trains showed one). */
+  showAll: (count: number) => `Show all ${count}`,
+  showFewer: "Show fewer",
   /**
    * On the result that takes least time, when every result's time can be
    * read (2026-10-07). The sentence above says which one it is; this marks it
