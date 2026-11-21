@@ -9766,3 +9766,28 @@ One pass each is a smoke test, not a rate: the 3-runs-per-task table is still to
 **Tests at the end:** backend `backend/orchestrator` + `backend/perception` 1,294 passed, 9 skipped, 2 deselected (H1, which hang); 3 failed, of which 1 was a test reading another test's bookings (fixed, 40 passed on rerun) and 2 are `test_sign_up` failures that fail the same way on `ca666cf`. Overlay: **764 passed, 0 failed** (30 min; `test_window_fit` and `test_new_tab_links` not run, as before). After the R4 fix: recipes, AI planner, Which one and any-site tests 53 passed.
 
 **Installer:** rebuilt from `feat/orchestrator-finish-demo` (`tools/build_installer.py`): `SIMBA-Setup-0.0.1.exe`, 199.7 MB, build 467 s, its bundled backend answered in 2.4 s. Not installed.
+
+## 2026-11-21 — live fixes after Raham's testing
+
+Real SIMBA window, `run.ps1`, OpenRouter `anthropic/claude-haiku-5.5`, `tools/evaluation/live_check.py`, one or two runs per task (not the 3-run table). Results in `logs/live_checks/2026-11-21.jsonl`. The checker presses the first "Which one?" card and never Do it or Pay.
+
+| When (local) | Code | Task | Result | Seconds | What it said |
+|---|---|---|---|---|---|
+| 19:16 | cards + proof + several values | readings-price | fail (timeout) | 127 | window minimised; SIMBA waited, as designed |
+| 19:16 | same | fccu-deadlines | error | 0 | home screen not reached (still waiting) |
+| 19:19 | same | readings-price | pass | 68 | The Alchemist (exact match card) |
+| 19:20 | same | fccu-deadlines | stopped | 92 | menu covered, "Page not found" (C2) |
+| 19:24 | + open by address | readings-price | **final screen** | 77 | Advanced Search "Submit" (S2); Don't pressed |
+| 19:26 | same | fccu-deadlines | pass | 91 | "Nov 24, 2026 \| Dec 10, 2026 \| Jan 5, 2027" |
+| 19:57 | + look-up gate (S2/W4) | readings-price | pass by the checker, **wrong book** | 125 | Rs.1660, The Alchemist (Translation) (R7) |
+| 19:58 | same | fccu-deadlines | pass | 87 | the three deadlines, "the last is Jan 5, 2027" |
+| 20:01 | + exact-match rule | readings-price | pass by the checker, **wrong book** | 72 | recipe from the 19:57 run replayed (0 model calls for the moves) |
+| 20:03 | same | readings-price | pass | 91 | "Which one?" → The Alchemist, Rs.2065 (list price Rs.2295) |
+
+**Read with its limits.** One or two runs each; "pass" is the checker's regex (a price), which counted two wrong-book answers as passes: the answers were read by hand from the model log. FCCU right 2 of 2 after the fixes. Readings right 1 of the 2 runs after the exact-match rule.
+
+**Offline, on the live pages (headless, read-only):** Readings' search cards now give the price paid; checked by hand against the page for three (the 25th anniversary Rs.4495 struck → Rs.4045, The Alchemist Rs.2295 → Rs.2065, the Translation Rs.1845 → Rs.1660); the exact-match rule on the live results passes only "The Alchemist" of the 6 Alchemist links tried.
+
+**Tests added:** `test_which_one.py` +2, `test_proof.py` +1, `test_calm_planner.py` +2, `test_open_address.py` 3, `test_only_looks.py` 5, `frontend/test_build_card.py` +2, `frontend/test_closing.py` +3. A timing test (`test_a_page_is_read_once_it_has_stopped_arriving`) caught a name clash of mine (`SETTLE_JS` defined twice): 6.26 s against its 6.0 limit, three times; fixed by renaming.
+
+**Whole suites after the fixes (2026-11-21):** backend 1544 passed, 3 failed, 9 skipped, 2 deselected (H1's two hanging hand-over tests), 32 min 47 s. The 3: the two known `test_sign_up` tests (`'Person' object has no attribute '_websocket'`, failing since `ca666cf`), and `test_ai_settings::test_a_key_set_up_in_the_app_wins_over_env`, which passes alone (order-dependent in the full run; not touched today). Frontend 765 passed, 4 failed, 5 skipped, 29 min 45 s: the 4 were `test_everything_on_an_ending_leads_somewhere` on the train endings, meeting the new "Show all" button; the test now says what it does (more tickets, "Show fewer", the way on kept), and those endings' 76 tests pass.

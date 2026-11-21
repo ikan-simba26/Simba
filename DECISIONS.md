@@ -7520,3 +7520,22 @@ The words (`CHANGE_WORDS`, `CART_EDIT_WORDS`, `PAYMENT_WORDS`, `PAY_WORDS`, `BLO
 - **Not changed, kept as found:** "Look up my bill" on the home screen goes to the live IESCO site, which asks for a real reference number and a CAPTCHA (the help-me step). It works as designed, but a sample number shows nothing there, so the walkthrough uses the practice bill for the bill and payment part.
 - **A recipe that fails is forgotten, and a refused ask is never kept in one** (`llm_loop._from_recipe`, `RecipeStore.forget`). Found in the final smoke test: one bad recipe made every Readings price run start by failing (BUGS.md R4). Considered: keeping it and only skipping it for one run (it would fail again next time); trusting recipes only after two successes (slower to learn). Cost: a recipe that failed once for a passing reason (a slow page) is lost and is learned again by the next run that works.
 - **Not changed, flagged:** the gate's words ("submit", "apply") put a final screen in front of a search form's Submit and an "APPLY NOW" link on a look-up (BUGS.md S2, W4). Safe, and the person ends it with Don't; changing which words commit is Raham's decision.
+
+## Live correctness first (2026-11-21, after Raham's own testing)
+
+**Date:** 2026-11-21
+
+**The brief.** Raham tried the flows himself and found wrong or confusing results on live sites (BUGS.md R5, R6, F1, trains). His direction: the project is judged on live sites working correctly and sensibly, not on our copies; fix what he found before the 3-runs table.
+
+**Decided by Raham:**
+
+- **The gate's words on a look-up (S2, W4): fix both.** On a goal that only looks something up, a plain link to another page of the same website, and a Submit/Search/Find on a form that holds only what to look for, are not changes (`loop.only_looks`, `safety.CLEARED_LOOKS`). Options were: both, the search Submit only, or leave it. Every goal that does something (order, book, register, apply, buy, sign up: `safety.DOING_GOAL`) keeps every final screen, and so does any form with a person, card, file or message box in it.
+
+**Decisions made that were not asked for (flagged for review):**
+
+- **The AI planner may open a page by its address, from the site's notes only** (action "open"). Question: may the model navigate by address? Options: (a) no, links only (FCCU stayed stuck, C2); (b) any address on the same website (the model could guess addresses); (c) only an address the catalogue's notes write, exactly, once a run, same website. Chosen: (c). Cost: a site whose notes name no address gains nothing; a note with a wrong address costs one wasted move. Nothing is pressed or sent by opening a page. The action is added to `ACTION_SCHEMA`, which the registration benchmark's planner also receives; it refuses "open" (element 0 is not in its list).
+- **An AI answer may hold several values** (`answer_parts`, " | " between them), each checked on the page word for word, when the page lists several that all answer the goal (rounds, deadlines, dates). Several editions or products are not several answers. Its sentence must hold each value and no figure the page did not give.
+- **On a look-up, the model's pick among several matching results stands only if it is the one exact match** for the goal's words; otherwise "Which one?" (`_not_the_one`). Considered: always asking on a look-up (more questions for a plain lookup with one exact match), or trusting the model (it priced another edition, R7).
+- **A card shows the price paid, not a crossed-out one**, and puts the price under the name so neither is cut.
+- **"Show all N"** under a list of results (trains), opening them in place, scrolled inside the answer so the way on stays on screen.
+- **The proof picture leaves 160 px above the first ring** and measures the rings again after scrolling; a ring whose target is covered is dropped rather than drawn over the cover.
