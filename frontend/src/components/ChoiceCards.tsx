@@ -58,16 +58,17 @@ export function ChoiceCards({ step, answered, onAction }: {
               <img src={card.picture} alt="" className="h-20 w-20 shrink-0 rounded-md bg-tint
                                                         object-contain" />
             ) : null}
-            <span className={`flex min-w-0 flex-1 gap-1 ${simplest ? "flex-col items-center"
-                              : framed ? "items-center justify-between gap-4" : "flex-col"}`}>
-              <span className={`line-clamp-2 font-semibold text-ink ${simplest
-                ? "text-display short:text-title" : framed ? "max-w-[50%] shrink-0 text-lead short:text-body"
-                : "text-body short:text-small"}`}>
+            {/* The name above, the price under it, never cut (2026-11-21: side by
+                side, "Rs.2295" showed as "Rs.229" and "The Alchemist" as "The Alchemi"). */}
+            <span className={`flex min-w-0 flex-1 flex-col gap-1 ${simplest ? "items-center" : ""}`}>
+              <span className={`line-clamp-2 break-words font-semibold text-ink ${simplest
+                ? "text-display short:text-title" : framed ? "text-lead short:text-body"
+                : "text-body short:text-small"}`} title={card.label}>
                 {card.label}
               </span>
               {card.sub && (
                 <span className={`font-semibold tabular-nums text-accent ${simplest
-                  ? "line-clamp-2 text-lead" : framed ? "line-clamp-2 text-right text-small"
+                  ? "line-clamp-2 text-lead" : framed ? "whitespace-nowrap text-lead short:text-body"
                   : "text-body short:text-small"}`}>
                   {card.sub}
                 </span>

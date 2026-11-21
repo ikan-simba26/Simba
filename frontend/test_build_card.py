@@ -492,3 +492,27 @@ def test_the_real_page_opens_in_the_middle_and_what_was_typed_is_kept(page, stat
     page.get_by_role("button", name="Hide the real page").click()
     page.wait_for_selector("[data-testid=step-shell]")
     assert page.get_by_label("Full name").input_value() == "Muhammad Raham"
+
+
+BOOKS = step(3, "Which one?", actions=[
+    *[card(name, price, i) for i, (name, price) in enumerate([
+        ("The Alchemist (The 25th Anniversary Eddition)", "Rs.4045"),
+        ("The Alchemist: 25th Anniversary Edition", "Rs.3550"), ("The Alchemist", "Rs.2065"),
+        ("The Alchemist's Daughter", "Rs.1057"), ("The Alchemist (Translation)", "Rs.1660"),
+        ("The Alchemist's Thread", "Rs.6295"), ("The Alchemist Deluxe Edition", "Rs.7495"),
+        ("The Silver Bayonet: Venice: The Alchemist's Legacy", "Rs.4845")])], STOP])
+
+
+@pytest.mark.parametrize("scale", ["100", "150"])
+def test_a_cards_price_and_name_are_never_cut(page, static_site, backend, scale) -> None:
+    """Readings, 2026-11-21: eight books side by side cut "Rs.2295" to "Rs.229"
+    and "The Alchemist" to "The Alchemi"."""
+    page.set_viewport_size(SIZES[scale])
+    start(page, static_site, backend, [*started("Find the price of The Alchemist on Readings"),
+                                       ("step.presented", BOOKS)],
+          goal="Find the price of The Alchemist on Readings")
+    page.wait_for_selector("[data-testid=card]")
+    cut = page.evaluate("""() => [...document.querySelectorAll('[data-testid=card] span span')]
+        .filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.innerText)""")
+    assert cut == []
+    assert "Rs.2065" in page.locator("[data-testid=card]").nth(2).inner_text()

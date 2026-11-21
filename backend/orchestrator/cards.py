@@ -115,8 +115,25 @@ _FIND_JS = r"""(most) => {
       if (pick) { control = pick.b; controlText = pick.t; }
     }
     if (!name) { const img = card.querySelector('img[alt]'); name = img ? img.alt.trim() : ''; }
-    const rs = text.match(/(?:\brs\.?|\bpkr|₨)\s?\d[\d,]*(?:\.\d+)?/i);
+    const RS = /(?:\brs\.?|\bpkr|₨)\s?\d[\d,]*(?:\.\d+)?/i;
+    const rs = text.match(RS);
     const match = rs || text.match(PRICE);
+    // The price the person pays: a crossed-out old price ("<del>Rs.2295</del>
+    // Rs.2065") is not it (Readings, 2026-11-21: the card said the old price).
+    const struck = (e) => {
+      for (let x = e; x && x !== card.parentElement; x = x.parentElement) {
+        if (/^(DEL|S|STRIKE)$/.test(x.tagName) || getComputedStyle(x).textDecorationLine.includes('line-through')) return true;
+      }
+      return false;
+    };
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    let paid = '';
+    for (let n; (n = walker.nextNode());) {
+      const up = n.parentElement;
+      if (up && up.getClientRects().length && !struck(up)) paid += n.textContent + ' ';
+    }
+    paid = paid.replace(/\s+/g, ' ');
+    const pays = paid.match(RS) || paid.match(PRICE) || match;
     // A row of a table has no heading: its own words, without the price.
     // A row of a table, or a heading with no spaces (cells run together): its own
     // words up to the first price are the name.
@@ -133,7 +150,7 @@ _FIND_JS = r"""(most) => {
                     - a.getBoundingClientRect().width * a.getBoundingClientRect().height);
     const lr = control ? control.getBoundingClientRect() : null;
     return {
-      index: i, name: name.slice(0, 120), price: match ? match[0].trim() : '',
+      index: i, name: name.slice(0, 120), price: pays ? pays[0].trim() : '',
       link_text: controlText.slice(0, 120), has_picture: imgs.length > 0,
       link_rect: lr ? [lr.x, lr.y, lr.width, lr.height] : null,
     };
