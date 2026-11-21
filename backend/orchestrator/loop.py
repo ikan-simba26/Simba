@@ -28,7 +28,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
@@ -1002,6 +1002,80 @@ async def only_opens(page: Page, elements: list[Element], move: "Move") -> bool:
     return True
 
 
+# --- on a look-up, a search or a link (2026-11-21) -----------------------------------
+#
+# BUGS.md S2 and W4: the gate reads "Submit" and "Apply" as changes, so a search
+# form's Submit (Readings' Advanced Search) and an "APPLY NOW" link that only
+# opens a programme's page (FCCU) got final screens on a look-up. Raham chose to
+# fix both (2026-11-21). Deny by default: only on a goal that does nothing, and
+# only for a plain link on this website, or a Submit on a form that holds no
+# person, card or file and whose filled boxes are all what to look for.
+
+#: What the press is in: a plain link, a form, or neither.
+_LOOKS_JS = """e => {
+  const form = e.form || e.closest('form');
+  const a = e.closest('a');
+  if (a && !form) {
+    const raw = (a.getAttribute('href') || '').trim();
+    return {kind: 'link', href: a.href || '', script: !raw || /^(javascript:|#)/i.test(raw)
+            || a.hasAttribute('onclick') || e.hasAttribute('onclick')};
+  }
+  if (!form) return {kind: 'none'};
+  const boxes = [...form.querySelectorAll('input, select, textarea')]
+    .filter(b => !['hidden', 'submit', 'button', 'reset', 'image'].includes((b.type || '').toLowerCase()));
+  const said = b => [b.name, b.id, b.placeholder, b.getAttribute('aria-label'),
+                     b.labels ? [...b.labels].map(l => l.innerText).join(' ') : ''].join(' ');
+  return {kind: 'form', method: (form.getAttribute('method') || 'get').toLowerCase(),
+          boxes: boxes.map(b => ({type: (b.type || '').toLowerCase(), said: said(b),
+            filled: (b.type === 'checkbox' || b.type === 'radio') ? b.checked : Boolean(b.value)}))};
+}"""
+
+#: Box types a search never has.
+_NOT_SEARCH_TYPES = {"password", "file", "email", "tel"}
+
+
+async def only_looks(page: Page, elements: list[Element], move: "Move", goal: str) -> bool:
+    """Whether a press whose words say it would change something only looks,
+    on a goal that only looks (2026-11-21): a Submit that asks a search form for
+    results, or a plain link to another page of this website."""
+    if move.changes or not move.operations or safety.DOING_GOAL.search(goal or ""):
+        return False
+    here = urlsplit(page.url)
+    for operation in move.operations:
+        if operation.kind != "click":
+            return False
+        element_id = fresh_id(elements, operation)
+        if element_id is None:
+            return False
+        try:
+            what = await resolve(page, elements, element_id).evaluate(_LOOKS_JS, timeout=2000)
+        except PlaywrightError:
+            return False
+        if what.get("kind") == "link":
+            goes = urlsplit(what.get("href") or "")
+            if (what.get("script") or goes.scheme not in ("http", "https")
+                    or goes.netloc != here.netloc
+                    or (goes.path, goes.query) == (here.path, here.query)):
+                return False
+            continue
+        if what.get("kind") != "form":
+            return False
+        label = re.sub(rf"^{safety.ICON_NAMES}\s+", "", (operation.target.label or "").strip())
+        if not safety.LOOK_BUTTON.match(" ".join(label.split()).strip(" .!")):
+            return False
+        boxes = what.get("boxes") or []
+        if any(b.get("type") in _NOT_SEARCH_TYPES or safety.NOT_A_SEARCH_BOX.search(b.get("said") or "")
+               for b in boxes):
+            return False
+        filled = [b for b in boxes if b.get("filled")]
+        if not filled:
+            return False
+        if what.get("method") != "get" and not all(
+                safety.SEARCH_BOX.search(b.get("said") or "") for b in filled):
+            return False
+    return True
+
+
 # --- a press that only moves a purchase on (2026-11-17) ---------------------------
 #
 # A shop has three presses on the way to one order: "Buy Now" (the product's
@@ -1227,9 +1301,26 @@ RINGS_JS = """(targets) => {
     if (!el) return null;
     const box = (row && el.closest('tr')) || el;
     const r = box.getBoundingClientRect();
-    return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height};
+    // Hidden behind something else where it is now — a header that stays at
+    // the top while the page scrolls (Readings signed in, 2026-11-21).
+    const cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 10);
+    const top = (cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight)
+      ? document.elementFromPoint(cx, cy) : null;
+    const covered = Boolean(top && !box.contains(top) && !top.contains(box));
+    return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, covered};
   });
 }"""
+
+#: Room above the first ring when the page is scrolled for the closing picture:
+#: enough for a header that stays at the top (Readings' is about 90px).
+PROOF_ROOM = 160
+
+#: Two frames, so the picture is of the page scrolled; never longer than 400 ms
+#: (a window put away draws no frames).
+TWO_FRAMES_JS = """() => new Promise(done => {
+  const stop = setTimeout(done, 400);
+  requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(stop); done(); }));
+})"""
 
 
 #: Every sentence of the page's visible text, as the page writes it.
@@ -2651,6 +2742,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             cleared = safety.CLEARED_OPENS
         elif changing and await only_moves_on(page, elements, move):
             cleared = safety.CLEARED_MOVES_ON
+        elif changing and await only_looks(page, elements, move, task.goal):
+            cleared = safety.CLEARED_LOOKS
         elif changing:
             paying = live and bool(PAY_WORDS.search(pressed(move)))
             screen = final_screen(move, before.content)
@@ -2934,7 +3027,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             await give_up(last_failure or getattr(planner, "stuck_reason", None)
                           or voice.AI_COULD_NOT)
             return
-        if not final.content.shows(answer.value):
+        if not all(final.content.shows(v) for v in (answer.values or [answer.value])):
             await give_up(voice.ANSWER_CHANGED, unconfirmed=True)
             return
         findings = [answer]
@@ -3007,7 +3100,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         proof, proof_note = await asyncio.wait_for(
             take_proof(page, proof_targets(task, findings, rows, confirmed, caveat_said,
                                            found) if answer is None
-                       else [(answer.value, True)]),
+                       else [(v, True) for v in (answer.values or [answer.value])]),
             PROOF_DEADLINE_S)
     except asyncio.TimeoutError:
         proof, proof_note = None, voice.NO_PROOF_PICTURE
@@ -3125,8 +3218,14 @@ async def take_proof(page: Page, targets: list[tuple[str, bool] | tuple[str, boo
         return None, voice.NOT_ON_THIS_PAGE
     before = await page.evaluate("[scrollX, scrollY]")
     top = min(b["y"] for b in boxes)
-    await page.evaluate(f"window.scrollTo(0, {max(0, int(top) - 40)})")
+    await page.evaluate("window.scrollTo({top: %d, left: 0, behavior: 'instant'})"
+                        % max(0, int(top) - PROOF_ROOM))
     try:
+        await page.evaluate(TWO_FRAMES_JS)
+        # Measured again where the page now is: what moved or is hidden after
+        # the scroll is not ringed where it was (2026-11-21).
+        boxes = [b for b in await page.evaluate(RINGS_JS, [list(t) for t in targets])
+                 if b and not b.get("covered")]
         at = await page.evaluate("[scrollX, scrollY]")
         shot = await capture_site(page, mask=PASSWORD_BOXES, mask_colour=MASK_COLOUR)
     except PlaywrightError:
@@ -3209,6 +3308,18 @@ async def attempt_move(
     for operation in move.operations:
         if ready is not None:
             await ready()
+        if operation.kind == "open":
+            # A page of this website only, by an address the planner checked
+            # against the site's notes (2026-11-21). Nothing is pressed.
+            here, there = urlsplit(page.url), urlsplit(urljoin(page.url, operation.value or ""))
+            if there.scheme not in ("http", "https") or there.netloc != here.netloc:
+                return "that page is not on this website"
+            try:
+                await page.goto(there.geturl(), wait_until="domcontentloaded",
+                                timeout=OPEN_TIMEOUT_MS)
+            except PlaywrightError as error:
+                return f"could not open that page: {str(error).splitlines()[0]}"
+            continue
         if operation.kind == "back":
             # The page before (2026-11-19): nothing on the page is pressed.
             try:

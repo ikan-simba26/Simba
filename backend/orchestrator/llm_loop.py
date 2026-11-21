@@ -18,7 +18,7 @@ import asyncio
 import logging
 import re
 from collections import Counter
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from dataclasses import dataclass, replace
 
 from backend.orchestrator import cards as cardlib
@@ -26,7 +26,7 @@ from backend.orchestrator import profile as profilelib
 from backend.orchestrator import recipes as recipelib
 from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import CHANGE_WORDS, Move, Task, is_stepping, resolve
-from backend.orchestrator import voice
+from backend.orchestrator import safety, voice
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
 from backend.perception.serializer import VIEWPORT, Element
@@ -518,7 +518,13 @@ you copied it, like: The kettle costs Rs. 4,500. Never take the example's \
 figures or format: the value is whatever the page shows, as it shows it. The \
 answer must be about what the goal asked for: never a cart, basket or order total, \
 and never a zero or empty value such as "Rs 0"; if the page shows only those, keep \
-looking and open the item itself. If the goal \
+looking and open the item itself. When the page lists several values that \
+all answer the goal (application rounds, several deadlines, several dates or \
+times), give every one of them in the page's order, separated by " | ", \
+each copied word for word, and in reasoning say which comes next and which is \
+the last, like: There are three rounds: 1 March, 1 April, and the last is 1 May. \
+Several editions or products are not several answers: open the one that fits. \
+If the goal \
 needs a search first, search first: choose "type" on the website's search box \
 (a text box) with the words to look for. A menu that only sets what to search by \
 (Keyword, Title, Author, a category) is not the search box; leave it as it is.
@@ -554,15 +560,15 @@ a cart) is not on the page, it may need the person to be signed in first: look \
 for a "Sign In", "Login" or "Book" link or button and use it, before anything \
 else. Never type into a box that is not for the goal (a refund status, a \
 newsletter, a complaints form).
+When what is known about this website names the page that has the answer by its \
+address (like /bs-programs/) and the way there is missing, covered, or leads to \
+"Page not found", choose action "open", element_id 0, value that address exactly \
+as it is written there. Never any other address.
 """
 
 #: A goal that does something (2026-11-17): the person is asked "Which one?"
 #: before one of several matches is opened, never left to the model's pick.
-DOING_GOAL = re.compile(
-    r"\b(order|buy|purchase|reserve|get me|add .{0,30} to (my )?(cart|basket|bag)|"
-    r"register|apply|sign up)\b|^\s*(please\s+)?book\b|"
-    r"\bbook (me|us|a|an|my|the) (bus|train|flight|room|ticket|seat|table|hotel|doctor|"
-    r"appointment|trip|car|taxi|slot)\b", re.IGNORECASE)
+DOING_GOAL = safety.DOING_GOAL
 #: A page that is the cart, a checkout or a payment is not a list of choices.
 NOT_A_LIST = re.compile(r"(cart|basket|bag|checkout|payment|order|pay|thank|confirm)", re.IGNORECASE)
 #: A link or button that is the way into a booking or search the page hides.
@@ -819,6 +825,21 @@ def _said_in(value: str, text: str) -> bool:
     return bool(plain(value)) and plain(value) in plain(text)
 
 
+#: Between the values of an answer that has several (2026-11-21).
+ANSWER_SEPARATOR = " | "
+
+
+def answer_parts(said: str) -> list[str]:
+    """The values of an answer: one, or several the page lists that all answer
+    the goal (FCCU's three application rounds, 2026-11-21), each word for word."""
+    return [part.strip() for part in (said or "").split(ANSWER_SEPARATOR.strip()) if part.strip()]
+
+
+def answer_finding(label: str, said: str) -> Finding:
+    parts = answer_parts(said)
+    return Finding(label=label, value=voice.found(parts), values=parts)
+
+
 def answer_sentence(value: str, sentence: str | None, goal: str) -> str | None:
     """The model's one sentence giving the answer, if it can be trusted with
     it: it holds the value exactly as the page says it, is one short sentence,
@@ -826,10 +847,15 @@ def answer_sentence(value: str, sentence: str | None, goal: str) -> str | None:
     a figure the page does not show cannot ride in on it. None otherwise, and
     the answer is then shown by itself."""
     words = " ".join((sentence or "").split())
-    if not words or value not in words or len(words) > 160 or "http" in words.lower():
+    parts = answer_parts(value) or [value]
+    longest = 160 + 40 * (len(parts) - 1)
+    if (not words or any(part not in words for part in parts) or len(words) > longest
+            or "http" in words.lower()):
         return None
-    allowed = value + " " + goal
-    rest = words.replace(value, " ")
+    allowed = " ".join(parts) + " " + goal
+    rest = words
+    for part in sorted(parts, key=len, reverse=True):
+        rest = rest.replace(part, " ")
     # One sentence: no full stop but the last, the value's own aside.
     if any(mark in rest.rstrip(".!? ") for mark in (". ", "! ", "? ")):
         return None
@@ -1089,6 +1115,8 @@ class OpenGoalPlanner(LLMPlanner):
         #: Pages gone back from, and whether the last choice found nothing on
         #: the page to name (2026-11-19).
         self._backs = 0
+        #: Addresses from the site notes opened this run (2026-11-21).
+        self._opened_addresses: set[str] = set()
         self._nowhere = False
         self._card_options: dict[str, cardlib.Card] = {}
         self._card_chosen: cardlib.Card | None = None
@@ -1128,6 +1156,42 @@ class OpenGoalPlanner(LLMPlanner):
             self._recipe = self._recipes.find(self._task.goal, self._start_url)
             if self._recipe:
                 log.info("recipe: %d moves kept from a run that worked", len(self._recipe))
+
+    async def _not_the_one(self, choice: "_Choice", elements: list[Element]) -> bool:
+        """Whether a look-up's press opens one of several matching results that
+        is not the only one named exactly as the goal names it (2026-11-21)."""
+        if (self.page is None or self._asked_which or choice.element is None
+                or choice.action.action != "click" or DOING_GOAL.search(self._task.goal)):
+            return False
+        try:
+            found = await cardlib.find_cards(self.page)
+        except Exception:  # noqa: BLE001 - no list to read: the model's press stands
+            return False
+        about = cards_about(found, self._task.goal, await self._site_words())
+        if len(about) < 2:
+            return False
+        now = usable(elements, self._failed)
+        picked = next((c for c in about
+                       if (control := _control_for(c, now)) is not None
+                       and control.id == choice.element.id), None)
+        if picked is None:
+            return False  # not one of the results: a link, a menu, a search
+        goal = f" {_plain(self._task.goal)} "
+        exact = [c for c in about if _plain(c.name) and f" {_plain(c.name)} " in goal]
+        return not (len(exact) == 1 and exact[0] is picked)
+
+    def _may_open(self, address: str) -> bool:
+        """An address the planner may open (2026-11-21): written in this site's
+        notes, exactly; a path or this website's own; once a run."""
+        if not address or address in self._opened_addresses or self.page is None:
+            return False
+        # Whole, as written: "/bs-programs" is not "/bs-programs/".
+        if not re.search(r"(?<![\w/.~-])" + re.escape(address) + r"(?![\w/.~-])",
+                         self.notes or ""):
+            return False
+        here = urlsplit(self.page.url).netloc
+        there = urlsplit(urljoin(self.page.url, address)).netloc
+        return bool(here) and there == here
 
     def _can_go_back(self) -> bool:
         """Whether a dead end may be left by going back: the run has left the
@@ -1263,7 +1327,7 @@ class OpenGoalPlanner(LLMPlanner):
         if self._proposed is None:
             return
         if action_id == voice.CONFIRM_ID:
-            self.answer = Finding(label=self._answer_label(), value=self._proposed)
+            self.answer = answer_finding(self._answer_label(), self._proposed)
             self.answer_sentence = self._proposed_sentence
         else:
             self._declined = self._proposed
@@ -1410,6 +1474,27 @@ class OpenGoalPlanner(LLMPlanner):
         self._chose(choice)
         if choice is None:
             return None
+        if choice.action.action == "open":
+            address = (choice.action.value or "").strip()
+            self._opened_addresses.add(address)
+            self._made = None
+            log.info("AI planner: opening %s from the site's notes", address)
+            return Move(instruction=voice.OPENING_PAGE, detail="",
+                        operations=[Operation("open", Target("page", voice.OPENING_PAGE),
+                                              value=address)],
+                        expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
+                        safe=True, doing=voice.OPENING_PAGE, kind="read")
+        # A look-up opening one of several matches (Readings, 2026-11-21: "The
+        # Alchemist (Translation)" was opened and priced when "The Alchemist"
+        # itself was listed): only the one result that is exactly what was
+        # asked for; otherwise the person chooses.
+        if await self._not_the_one(choice, elements):
+            listed = await self._which_one(elements, on_top, force=True)
+            if listed is not None:
+                log.info("AI planner: a look-up's pick among several matches, asked instead")
+                return listed
+            log.info("AI planner: a look-up's pick among several matches, but no cards to "
+                     "show on %s; the press stands", urlsplit(self.page.url).path if self.page else "")
         self._record(choice)
         dated = self._date_box(choice, elements)
         if dated is not None:
@@ -1489,11 +1574,11 @@ class OpenGoalPlanner(LLMPlanner):
             if not self._ask_answer:
                 # The page says it, word for word (`_choose`): the run ends
                 # with it, as a built-in task ends with what it read.
-                self.answer = Finding(label=self._answer_label(), value=said)
+                self.answer = answer_finding(self._answer_label(), said)
                 self.answer_sentence = sentence
                 return None
             self._proposed, self._proposed_sentence = said, sentence
-            return Move(instruction=voice.found_this(said), detail="", operations=[],
+            return Move(instruction=voice.found_this(voice.found(answer_parts(said))), detail="", operations=[],
                         expect=Expectation(), fields=[], actions=voice.is_this_it(),
                         question=True, kind="read")
         key = (choice.action.action, choice.element.role, choice.element.label)
@@ -1881,12 +1966,23 @@ class OpenGoalPlanner(LLMPlanner):
                 continue
             if action.action == "answer":
                 said = (action.value or "").strip()
-                if said and self._content is not None and self._content.shows(said):
+                parts = answer_parts(said)
+                if parts and self._content is not None and all(
+                        self._content.shows(part) for part in parts):
                     return _Choice(action=action, element=None)  # type: ignore[arg-type]
                 log.info("AI choice refused: its answer is not on the page word for word")
                 feedback = (f'"{said}" is not on the page word for word. Copy the answer '
                             'exactly from "What the page says", or act to find it.')
                 continue
+            if action.action == "open":
+                address = (action.value or "").strip()
+                if not self._may_open(address):
+                    log.info("AI choice refused: an address the notes do not give")
+                    feedback = ("Open only an address written in what is known about this "
+                                "website, exactly as written, and only once. Otherwise use "
+                                "the page's own links.")
+                    continue
+                return _Choice(action=action, element=None)  # type: ignore[arg-type]
             if action.element_id not in valid:
                 log.info("AI choice refused: %s element %s is not in the list", action.action, action.element_id)
                 named_nothing += 1

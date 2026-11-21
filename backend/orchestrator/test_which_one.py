@@ -253,3 +253,81 @@ def test_the_answer_is_named_by_the_card_the_person_chose() -> None:
     planner._card_options = {"card:2": card(2, "The Alchemist")}
     planner.answered("card:2", {})
     assert planner._answer_label() == "The Alchemist"
+
+
+SALE = """<html><body><div id=list>
+  <div class=col><div class=blk><a href="/book/1"><div class=product-title>The Alchemist</div></a>
+    <div class=list_price>List Price: &pound;20</div>
+    <div class=product-price>Our Price: <del class=real-price>Rs.2295</del> <span class=sale-price> Rs.2065</span></div>
+    <div>You Save: Rs.230</div></div></div>
+  <div class=col><div class=blk><a href="/book/2"><div class=product-title>The Alchemist (Translation)</div></a>
+    <div class=product-price>Our Price: <span style="text-decoration: line-through">Rs.1845</span> <span> Rs.1660</span></div></div></div>
+  <div class=col><div class=blk><a href="/book/3"><div class=product-title>The Alchemist's Daughter</div></a>
+    <div class=product-price>Our Price: <span>Rs.1175</span></div></div></div>
+</div></body></html>"""
+
+
+def test_a_crossed_out_old_price_is_not_the_price_the_live_readings_case() -> None:
+    """Readings, 2026-11-21: the card said Rs.2295, the crossed-out price; the
+    book costs Rs.2065, which is what the answer then said."""
+    async def run() -> list[str]:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page(viewport={"width": 1000, "height": 700})
+            await page.set_content(SALE)
+            found = await cardlib.find_cards(page)
+            await browser.close()
+            return [c.price for c in found]
+
+    assert asyncio.run(run()) == ["Rs.2065", "Rs.1660", "Rs.1175"]
+
+
+RESULTS = """<html><body><div id=list>
+  <div class=col><div class=blk><a href="/book/1"><div class=product-title>The Alchemist (Translation)</div></a>
+    <div>Our Price: <span>Rs.1660</span></div></div></div>
+  <div class=col><div class=blk><a href="/book/2"><div class=product-title>The Alchemist</div></a>
+    <div>Our Price: <span>Rs.2065</span></div></div></div>
+  <div class=col><div class=blk><a href="/book/3"><div class=product-title>The Alchemist's Daughter</div></a>
+    <div>Our Price: <span>Rs.1057</span></div></div></div>
+</div></body></html>"""
+
+
+def test_a_look_up_opens_only_the_exact_match_else_the_person_chooses() -> None:
+    """Readings, 2026-11-21: "Find the price of the book The Alchemist" opened
+    and priced "The Alchemist (Translation)" by itself."""
+    from backend.orchestrator.llm import Action
+    from backend.orchestrator.llm_loop import OpenGoalPlanner, _Choice
+    from backend.orchestrator.loop import Task, perceive
+    from backend.orchestrator.plan import About
+
+    async def run() -> tuple[bool, bool, bool]:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page()
+            await page.route("https://www.readings.com.pk/**", lambda r: r.fulfill(
+                body=RESULTS, content_type="text/html"))
+            await page.goto("https://www.readings.com.pk/search?keyword=alchemist")
+            elements, _, _ = await perceive(page)
+
+            def press(name: str, goal: str) -> tuple:
+                task = Task(goal=goal, estimated_steps=6, success=None, about=About())
+                planner = OpenGoalPlanner(None, task)  # type: ignore[arg-type]
+                planner.page = page
+                link = next(e for e in elements if e.role == "link" and e.label == name)
+                return planner, _Choice(action=Action(action="click", element_id=link.id,
+                                                      reasoning="open"), element=link)
+
+            look = "Find the price of the book The Alchemist on Readings"
+            wrong = await press("The Alchemist (Translation)", look)[0]._not_the_one(
+                *press("The Alchemist (Translation)", look)[1:], elements)
+            planner, choice = press("The Alchemist", look)
+            right = await planner._not_the_one(choice, elements)
+            planner, choice = press("The Alchemist (Translation)", "Order The Alchemist on Readings")
+            doing = await planner._not_the_one(choice, elements)
+            await browser.close()
+            return wrong, right, doing
+
+    wrong, right, doing = asyncio.run(run())
+    assert wrong        # another edition: the person chooses
+    assert not right    # the one exact match: opened
+    assert not doing    # an order already asks "Which one?" before anything is opened

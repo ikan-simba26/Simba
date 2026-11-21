@@ -42,6 +42,8 @@ GO_AHEAD = "Yes, do that"
 #: A page the AI was taken to that has nothing for the goal (2026-11-19):
 #: SIMBA goes back to the page before, as a checklist line.
 GOING_BACK = "Going back to the page before"
+#: A checklist line (2026-11-21): the page with the answer, opened by its address.
+OPENING_PAGE = "Opening the page that has it"
 
 #: The way out of any step. The same words on every step of every plan,
 #: because the person should never have to read the second button to find out

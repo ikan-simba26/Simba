@@ -147,7 +147,10 @@ class Action(BaseModel):
     # "answer" (2026-11-13): the page shows what the goal asked for. `value` is
     # the answer copied exactly from the page; `element_id` is 0. The planner
     # checks the page says it before anyone sees it (`llm_loop.OpenGoalPlanner`).
-    action: Literal["click", "type", "select", "answer", "ask"]
+    # "open" (2026-11-21): a page of the same website, at an address the
+    # site's notes write; `value` is the address, `element_id` 0. Checked
+    # against the notes before anything happens (`llm_loop.OpenGoalPlanner`).
+    action: Literal["click", "type", "select", "answer", "ask", "open"]
     element_id: int
     value: str | None = None
     reasoning: str
@@ -160,7 +163,8 @@ class LLMError(RuntimeError):
 ACTION_SCHEMA = {
     "type": "object",
     "properties": {
-        "action": {"type": "string", "enum": ["click", "type", "select", "answer", "ask"]},
+        "action": {"type": "string",
+                   "enum": ["click", "type", "select", "answer", "ask", "open"]},
         "element_id": {"type": "integer"},
         "value": {"type": ["string", "null"]},
         "reasoning": {"type": "string"},

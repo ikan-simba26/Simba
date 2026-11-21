@@ -53,7 +53,9 @@ class Operation:
     # "back" (2026-11-19): the browser's own Back, to the page before. No
     # element; `target` only names it. Only the AI planner makes one
     # (`llm_loop.OpenGoalPlanner`, a dead end).
-    kind: Literal["fill", "click", "select", "press", "back"]
+    # "open" (2026-11-21): a page of the same website at `value`, an address
+    # from the site's notes. Reads only; another website is never opened.
+    kind: Literal["fill", "click", "select", "press", "back", "open"]
     target: Target
     value_key: str | None = None  # which step.response input_value to type
     # A planner that already knows the id (the LLM does) sets it here; one

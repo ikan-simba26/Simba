@@ -113,3 +113,41 @@ def test_a_picture_that_cannot_be_taken_is_said_and_not_sent() -> None:
     proof, note = asyncio.run(take_proof(Broken(), [("14,382", False)]))
 
     assert proof is None and note == voice.NO_PROOF_PICTURE
+
+
+HEADER_PAGE = """<html><body style="margin:0">
+  <div style="position:fixed;top:0;left:0;right:0;height:90px;background:#36c;z-index:5">
+    <input placeholder="Keyword | Title | Author | ISBN" style="margin:30px 400px"></div>
+  <div style="height:900px"></div>
+  <h1 class=product-title>The Alchemist</h1>
+  <div>Our Price: <del>Rs.2295</del> <span class=sale-price>Rs.2065</span></div>
+  <div style="height:900px"></div>
+  <h3>More Buying Options</h3><div>Paperback Rs.3145</div>
+  <div style="height:1500px"></div>
+</body></html>"""
+
+
+def test_a_header_that_stays_at_the_top_never_hides_whats_ringed() -> None:
+    """Readings signed in, 2026-11-21: the price's ring was drawn over the
+    header's search box, on a picture scrolled past the price."""
+    from playwright.async_api import async_playwright
+
+    async def run():
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page(viewport={"width": 1280, "height": 800})
+            await page.set_content(HEADER_PAGE)
+            await page.evaluate("window.scrollTo(0, 2200)")  # left far down, as after reading
+            proof, note = await take_proof(page, [("The Alchemist", False), ("Rs.2065", False)])
+            where = await page.evaluate("scrollY")
+            await browser.close()
+            return proof, note, where
+
+    proof, note, where = asyncio.run(run())
+
+    assert note is None and len(proof.rings) == 2
+    # Both below the 90px header, the price under the title.
+    assert all(r.y >= 90 and r.y + r.h <= 800 for r in proof.rings)
+    title, price = proof.rings
+    assert price.y > title.y and price.w < 200
+    assert where == 2200  # scrolled back where it was

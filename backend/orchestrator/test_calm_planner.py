@@ -482,3 +482,30 @@ def test_an_ask_with_nothing_to_choose_between_sends_the_model_back_to_search(sh
     person = go(shop, model)
     assert "nothing on this page to choose between" in (model.feedback[1] or "")
     assert [m for m in person.sent if m[0] == "help.requested"] == []
+
+
+def test_an_answer_with_several_values_keeps_them_all_in_order() -> None:
+    """FCCU, 2026-11-21: three application rounds; "Nov 24, 2026" alone read as
+    the only deadline when the last is Jan 5, 2027."""
+    from backend.orchestrator.llm_loop import answer_finding, answer_parts
+
+    said = "Nov 24, 2026 | Dec 10, 2026 | Jan 5, 2027"
+    assert answer_parts(said) == ["Nov 24, 2026", "Dec 10, 2026", "Jan 5, 2027"]
+    finding = answer_finding("Bachelor's deadlines", said)
+    assert finding.values == ["Nov 24, 2026", "Dec 10, 2026", "Jan 5, 2027"]
+    assert finding.value == "Nov 24, 2026, Dec 10, 2026, Jan 5, 2027"
+    # One value is as before.
+    assert answer_finding("Price", "Rs.2065").values == ["Rs.2065"]
+
+
+def test_a_sentence_for_several_values_must_hold_each_and_add_no_figure() -> None:
+    from backend.orchestrator.llm_loop import answer_sentence
+
+    said = "Nov 24, 2026 | Dec 10, 2026 | Jan 5, 2027"
+    goal = "When is the deadline for Bachelor's admissions at FCCU?"
+    good = ("There are three rounds: the next closes Nov 24, 2026, then Dec 10, 2026, "
+            "and the last is Jan 5, 2027.")
+    assert answer_sentence(said, good, goal) == good
+    # A value missing, or a figure the page did not give.
+    assert answer_sentence(said, "The next closes Nov 24, 2026.", goal) is None
+    assert answer_sentence(said, good.replace("three rounds", "3 rounds"), goal) is None

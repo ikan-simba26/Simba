@@ -191,6 +191,30 @@ def needs_final_screen(move: "Move", planner: object) -> bool:
 #: The gate under the name the loop has always used.
 would_change = needs_final_screen
 
+#: A goal that does something (2026-11-17, moved here 2026-11-21): order, book,
+#: register, apply. Any other goal only looks something up, and on a look-up a
+#: search form's Submit and a plain link are not changes (`loop.only_looks`).
+DOING_GOAL = re.compile(
+    r"\b(order|buy|purchase|reserve|get me|add .{0,30} to (my )?(cart|basket|bag)|"
+    r"register|apply|sign up)\b|^\s*(please\s+)?book\b|"
+    r"\bbook (me|us|a|an|my|the) (bus|train|flight|room|ticket|seat|table|hotel|doctor|"
+    r"appointment|trip|car|taxi|slot)\b", re.IGNORECASE)
+
+#: The whole label of a button that only asks a search form for results.
+LOOK_BUTTON = re.compile(
+    r"^(submit|search|find|go|look ?up|show results|view results|search now|find now)$",
+    re.IGNORECASE)
+#: A box a search form may have filled: what to look for, never who.
+SEARCH_BOX = re.compile(
+    r"search|keyword|title|author|isbn|publisher|query|\bq\b|find|subject|category|"
+    r"program|course|department|sort|order ?by|price|year|edition|language|type",
+    re.IGNORECASE)
+#: A box that makes a form more than a search: the person, a card, a file.
+NOT_A_SEARCH_BOX = re.compile(
+    r"name|phone|mobile|e-?mail|cnic|national id|passport no|address|city|postal|zip|"
+    r"card|cvv|cvc|expiry|iban|account|password|birth|dob|gender|father|guardian|"
+    r"message|comment|feedback|captcha|otp|code", re.IGNORECASE)
+
 
 # --- the lock ----------------------------------------------------------------------
 
@@ -206,10 +230,13 @@ CLEARED_MOVES_ON = "moves_on"
 CLEARED_WRITTEN_PLAN = "written_plan"
 #: The gate found nothing in the move's words to ask about.
 CLEARED_NOT_A_CHANGE = "not_a_change"
+#: On a look-up, a search form's Submit or a plain link (`loop.only_looks`,
+#: 2026-11-21, BUGS.md S2 and W4).
+CLEARED_LOOKS = "looks"
 
 #: The answers that let a press through whose words commit.
 LETS_A_CHANGE_THROUGH = (CLEARED_BY_FINAL_SCREEN, CLEARED_OPENS, CLEARED_MOVES_ON,
-                         CLEARED_WRITTEN_PLAN)
+                         CLEARED_WRITTEN_PLAN, CLEARED_LOOKS)
 
 
 def _not_without_yes(what: str) -> str:
