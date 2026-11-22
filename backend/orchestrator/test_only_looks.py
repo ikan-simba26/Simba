@@ -57,8 +57,11 @@ def test_a_search_forms_submit_on_a_look_up_is_a_search() -> None:
     assert looks(SEARCH_POST, "Submit")     # every filled box says what to look for
 
 
-def test_the_same_submit_on_a_goal_that_does_something_keeps_its_final_screen() -> None:
-    assert not looks(SEARCH_GET, "Submit", goal=DO)
+def test_a_search_on_a_goal_that_does_something_is_still_a_look() -> None:
+    # Changed 2026-11-22: Readings' Advanced Search "Submit" got a final screen
+    # on an order, and the run stopped there. A search form never commits; the
+    # order's own press keeps its final screen. A link on such a goal still does.
+    assert looks(SEARCH_GET, "Submit", goal=DO)
     assert not looks(LINKS, "APPLY NOW", goal="Apply to FCCU for BS Psychology")
 
 
@@ -75,4 +78,5 @@ def test_a_button_that_says_more_or_a_form_with_nothing_filled_is_not_a_search()
 def test_a_plain_link_on_this_website_only_opens_a_page() -> None:
     assert looks(LINKS, "APPLY NOW")
     assert not looks(LINKS, "Apply here")       # runs a script
-    assert not looks(LINKS, "Apply online")     # another website
+    # Changed 2026-11-22 (W4): another website's page opens too, on a look-up.
+    assert looks(LINKS, "Apply online")

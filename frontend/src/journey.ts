@@ -73,6 +73,13 @@ export function shapeOf(goal: string, genre?: string | null): Shape {
   // Plurals too: "trains to Rawalpindi tomorrow" is a ticket (2026-11-20).
   if (/\b(bus|buses|trains?|tickets?|flights?|seats?|journey|coach|railways?|travel)\b/.test(text)) return "ticket";
   if (/\b(bill|electricity|gas|water|utility|utilities|invoice|dues?)\b/.test(text)) return "bill";
+  // A question is answered, not ordered or filled in (2026-11-22): "Find the
+  // price of The Alchemist" on a shop showed an empty "Your order", and a
+  // deadline for admissions an empty "Your form".
+  if (/^\s*(please\s+)?(find|what|what's|how (much|many|long)|when|which|where|is|are|does|do|can|tell me|show me|look up|search|check)\b/
+        .test(text) && !/\b(order|buy|purchase|book me|register me|sign me up|apply for me)\b/.test(text)) {
+    return "answer";
+  }
   if (/\b(register|sign ?up|sign up|create (an |my )?account|enrol|enroll|apply|admission)\b/
       .test(text)) return "form";
   if (/\b(order|buy|purchase|shop|cart|deliver)\b/.test(text)) return "receipt";
@@ -203,7 +210,9 @@ export function factsFromAnswer(step: StepPresented, actionId: string,
     const priced = MONEY.exec(`${action.sub ?? ""} ${action.label}`);
     facts.push({ label: sort ?? "You chose", value: action.label, from: "chosen",
                  picture: action.picture });
-    if (priced) facts.push({ label: "Price", value: priced[0], from: "chosen" });
+    // "from Rs.5600" stays "from": a train's fare is its class's (R10, 2026-11-22).
+    const from = /^\s*from\b/i.test(action.sub ?? "") ? "from " : "";
+    if (priced) facts.push({ label: "Price", value: `${from}${priced[0]}`, from: "chosen" });
   }
   return facts;
 }
@@ -265,8 +274,10 @@ const TICKET: Matcher[] = [
   { key: "from", label: "From", test: /^(from|origin|leaving|starting|departure (city|station))\b/i },
   { key: "to", label: "To", test: /^(to|destination|going|arriv\w*|travelling to)\b/i },
   { key: "date", label: "Date", test: /\b(date|day|when)\b/i },
-  { key: "ride", label: "Bus", test: /\b(ride|bus|train|coach|service|flight|time|you chose|departure|class)\b/i },
-  { key: "seat", label: "Seat", test: /\bseat/i },
+  { key: "ride", label: "Bus", test: /\b(ride|bus|train|coach|service|flight|time|you chose|departure)\b/i },
+  // A class is the kind of seat, not the train (Pakistan Railways, 2026-11-22:
+  // "Economy" took the Train row).
+  { key: "seat", label: "Seat", test: /\b(seat|class)/i },
   { key: "passenger", label: "Passenger", test: /\b(passenger|name|traveller)\b/i },
   { key: "price", label: "Price", test: /\b(amount|total|fare|price|cost|paying)\b/i },
 ];

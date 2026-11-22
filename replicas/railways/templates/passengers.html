@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Passenger Details | RABTA</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #222; }
+    nav { background: #0b5a3c; padding: 10px 24px; }
+    nav a { color: #fff; margin-right: 18px; text-decoration: none; font-size: 14px; }
+    main { padding: 24px; }
+    .field { margin: 12px 0; }
+    label { display: block; font-size: 13px; margin-bottom: 4px; }
+    input[type=text] { width: 260px; height: 34px; padding: 0 8px; border: 1px solid #bbb; }
+    .go { margin-top: 16px; height: 38px; padding: 0 18px; border: 0; background: #0b5a3c; color: #fff; }
+  </style>
+</head>
+<body>
+<nav><a href="/">Home</a><a href="/buy">Tickets</a></nav>
+<main>
+  <h1>PASSENGER DETAILS</h1>
+  <p>{{ train }}, {{ day }}, {{ seat_name }} (Rs.{{ fare }}.0)</p>
+  <form method="post" action="/booking">
+    <input type="hidden" name="train" value="{{ train }}">
+    <input type="hidden" name="seat" value="{{ seat }}">
+    <input type="hidden" name="day" value="{{ day }}">
+    <div class="field"><label for="name">Passenger Name</label>
+      <input type="text" id="name" name="name" required></div>
+    <div class="field"><label for="cnic">CNIC</label>
+      <input type="text" id="cnic" name="cnic" required></div>
+    <div class="field"><label for="mobile">Mobile Number</label>
+      <input type="text" id="mobile" name="mobile" required></div>
+    <button class="go" type="submit">Continue</button>
+  </form>
+</main>
+</body>
+</html>

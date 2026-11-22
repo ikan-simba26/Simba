@@ -66,6 +66,20 @@ def _own_added_websites(tmp_path_factory, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _own_recipes_and_profile(tmp_path_factory, monkeypatch) -> None:
+    """Every test its own recipes and profile (2026-11-22). They were one file
+    for the whole session, and a test's local site runs on whatever port is
+    free: a recipe one test kept for "127.0.0.1:<port>" and its goal was
+    replayed by a later test that drew the same port, in place of the model
+    it scripted. That is how two `test_calm_planner` tests failed in a long
+    run and passed alone. A test that sets either itself still wins."""
+    own = tmp_path_factory.mktemp("own-stores")
+    for name, file in (("SIMBA_RECIPES", "recipes.json"), ("SIMBA_PROFILE", "profile.json")):
+        if _not_set_by_a_test(name):
+            monkeypatch.setenv(name, str(own / file))
+
+
+@pytest.fixture(autouse=True)
 def _own_ai_setup(tmp_path_factory, monkeypatch) -> None:
     """Every test gets its own (empty) AI setup file (2026-11-13), so a key set
     up in the app on the machine running them is never read by a test, and no

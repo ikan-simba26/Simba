@@ -1114,7 +1114,10 @@ export const FRAME = {
 /** The card that builds (2026-11-17): the finished thing, empty, filling in. */
 export const CARD = {
   filling: "Filling in…",
-  complete: "Complete",
+  /** On a final screen: all is in, and nothing is done yet (2026-11-22). */
+  complete: "To check",
+  /** Only once the website has issued its own confirmation, a number. */
+  confirmed: "Confirmed",
   /** A look-up that has ended with its answer (2026-11-18). */
   found: "Found",
   foundNote: "Read from the website, word for word",
@@ -1144,4 +1147,11 @@ export const CARD = {
   bill: { title: "Your bill", reference: "Reference", amount: "Amount", due: "Due" },
   form: { title: "Your form", more: "More to fill in" },
   answer: { title: "Your answer", answer: "Answer", site: "From" },
+} as const;
+
+/** The review's own check on a final screen (2026-11-22): the labels the
+ *  backend gives these two details (`voice.CHECKED_ON_PAGE`, `voice.NOT_ON_PAGE`). */
+export const FINAL_CHECK = {
+  checked: "Checked on the website's page",
+  notOnPage: "Not shown on the website's page - check before you go on",
 } as const;

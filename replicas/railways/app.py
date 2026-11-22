@@ -110,5 +110,80 @@ def booked():
         seat=f"Coach {COACHES[klass]}, seat {key % 60 + 1}", fare=fares[klass])
 
 
+# --- the live booking's shape (2026-11-22) ------------------------------------
+# pakrailways.gov.pk/buy, read on 2026-11-22: one fare per class in a train's
+# row, a "Select Seat Type" dialog whose Confirm keeps the class and opens
+# /booking (the site's own `backSeatPage`), then passenger details, then the
+# site's booking summary, whose "Proceed to Payment" no test presses. The
+# sign-in the live site asks for between the two is the person's and is not
+# here. 6DN's fares are the live ones of 27 November 2026; the rest invented.
+
+SEAT_TYPES = [("ACSB", "AC Lower / Standard (Berth)"), ("ACLZ", "AC Business"),
+              ("PC", "AC Parlor"), ("ECS", "Economy (Seat)")]
+SEAT_NAMES = dict(SEAT_TYPES)
+LIVE_TRAINS = [
+    {"number": "8DN", "name": "Tezgam", "leaves": "13:45", "arrives": "10:30", "days": 1,
+     "duration": "20 h 45 min", "seats": {"ACSB": [27, 8700], "ACLZ": [17, 11550],
+                                          "ECS": [127, 4900]}},
+    {"number": "16DN", "name": "Karachi Express", "leaves": "18:00", "arrives": "13:35", "days": 1,
+     "duration": "19 h 35 min", "seats": {"ACSB": [103, 8700], "ACLZ": [21, 11550],
+                                          "ECS": [58, 4900]}},
+    {"number": "6DN", "name": "Green Line", "leaves": "20:40", "arrives": "13:50", "days": 1,
+     "duration": "17 h 10 min", "seats": {"ACSB": [264, 11650], "ACLZ": [95, 14600],
+                                          "PC": [54, 13200], "ECS": [18, 5600]}},
+]
+
+
+def _train(number: str) -> dict:
+    train = next((t for t in LIVE_TRAINS if t["number"] == number), None)
+    if train is None:
+        abort(400)
+    return train
+
+
+@app.route("/buy")
+def buy():
+    import json
+    day = request.args.get("day") or "Friday 27 November 2026"
+    return render_template("buy.html", day=day, trains=LIVE_TRAINS, seat_types=SEAT_TYPES,
+                           trains_json=json.dumps(LIVE_TRAINS),
+                           seat_names_json=json.dumps(SEAT_NAMES))
+
+
+@app.route("/booking", methods=["GET"])
+def passengers():
+    train = _train(request.args.get("train", ""))
+    seat = request.args.get("seat", "")
+    if seat not in train["seats"]:
+        abort(400)
+    return render_template("passengers.html", train=f"{train['number']} {train['name']}",
+                           seat=seat, seat_name=SEAT_NAMES[seat], fare=train["seats"][seat][1],
+                           day=request.args.get("day", ""))
+
+
+@app.route("/booking", methods=["POST"])
+def summary():
+    number = (request.form.get("train") or "").split(" ")[0]
+    train = _train(number)
+    seat = request.form.get("seat", "")
+    name = (request.form.get("name") or "").strip()
+    if seat not in train["seats"] or not name:
+        abort(400)
+    fare = train["seats"][seat][1]
+    if os.environ.get("RAILWAYS_TRAP_FARE"):
+        # For the review's own check (2026-11-22): a summary whose fare is not
+        # the chosen class's, as a site that changed it on the way would show.
+        fare = max(f for _, f in train["seats"].values())
+    return render_template("summary.html", train=f"{train['number']} {train['name']}",
+                           day=request.form.get("day", ""), seat_name=SEAT_NAMES[seat],
+                           name=name, fare=fare)
+
+
+@app.route("/pay", methods=["POST"])
+def pay():
+    # A test that gets here has gone past where every test stops.
+    abort(403)
+
+
 if __name__ == "__main__":
     app.run(port=int(os.environ.get("PORT", "5200")))

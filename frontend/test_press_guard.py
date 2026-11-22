@@ -81,6 +81,9 @@ def test_a_press_on_a_button_just_arrived_is_ignored_and_logged(
     page.get_by_role("button", name="Tomorrow").click()  # as soon as it is there
     page.wait_for_timeout(300)
     assert answers(backend) == []
+    # Not silent (2026-11-22): the person is told to press again.
+    note = page.locator("[data-testid=press-again]")
+    assert note.is_visible() and "Press it again" in note.inner_text()
 
     page.wait_for_timeout(WIDE_MS + 1000)  # long settled
     page.get_by_role("button", name="Tomorrow").click()

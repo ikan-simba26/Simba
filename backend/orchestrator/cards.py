@@ -133,24 +133,46 @@ _FIND_JS = r"""(most) => {
       if (up && up.getClientRects().length && !struck(up)) paid += n.textContent + ' ';
     }
     paid = paid.replace(/\s+/g, ' ');
-    const pays = paid.match(RS) || paid.match(PRICE) || match;
+    let pays = paid.match(RS) || paid.match(PRICE) || match;
+    // A row of a timetable holds one fare per class (Pakistan Railways,
+    // 2026-11-22: 6DN's row is AC Rs.11650, AC Business Rs.14600, Parlor
+    // Rs.13200, Economy Rs.5600); its first fare is not the train's price.
+    // Such a row is "from" its lowest fare until a class is chosen (R10).
+    const every = [...paid.matchAll(new RegExp(RS.source, 'gi'))].map(m => m[0].trim());
+    const amount = (t) => parseFloat(t.replace(/[^\d.]/g, '').replace(/^\./, '')) || 0;
+    const fares = [...new Set(every.map(amount))].filter(n => n > 0);
+    let from = '';
+    if (card.tagName === 'TR' && fares.length >= 2) {
+      const low = Math.min(...fares);
+      from = 'from ' + every.find(t => amount(t) === low);
+    }
     // A row of a table has no heading: its own words, without the price.
     // A row of a table, or a heading with no spaces (cells run together): its own
     // words up to the first price are the name.
     if (!name || !/\s/.test(name) || /\d[A-Za-z]{3,}[A-Z]|[a-z][A-Z]{2,}/.test(name)) {
       const upTo = match ? text.slice(0, text.indexOf(match[0])) : text;
       // The cells read one by one, so they are not run together ("38DNLAHORE").
-      const cells = [...card.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetWidth > 0)
-        .map(e => (e.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+      // A cell's own words count as well as its children's: the live Time
+      // cell is "20:40 13:50 <small>+1</small>", and only "+1" was kept
+      // (2026-11-22: "6DN ... 20:40 +1", the arrival lost).
+      const own = (e) => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ');
+      const cells = [...card.querySelectorAll('*')].filter(e => e.offsetWidth > 0
+          && (e.children.length === 0 || own(e).trim()))
+        .map(e => (e.children.length === 0 ? (e.innerText || '') : own(e)).replace(/\s+/g, ' ').trim())
+        .filter(Boolean).join(' ')
+        .replace(/(\d{1,2}:\d{2})\s+\+1\b/, '$1 (next day)')
+        .replace(/(\d{1,2}:\d{2})\s+\+(\d)\b/, '$1 ($2 days later)');
       const cut = match ? cells.indexOf(match[0]) : -1;
-      name = ((cut > 0 ? cells.slice(0, cut) : cells) || upTo || text).slice(0, 90);
+      // A count standing before the first fare ("264 Rs.11650": seats left) is not the name.
+      name = ((cut > 0 ? cells.slice(0, cut) : cells) || upTo || text).trim()
+        .replace(card.tagName === 'TR' ? /(\s\d+)+$/ : /(?!)/, '').slice(0, 90);
     }
     const imgs = [...card.querySelectorAll('img')].filter(seen)
       .sort((a, b) => b.getBoundingClientRect().width * b.getBoundingClientRect().height
                     - a.getBoundingClientRect().width * a.getBoundingClientRect().height);
     const lr = control ? control.getBoundingClientRect() : null;
     return {
-      index: i, name: name.slice(0, 120), price: pays ? pays[0].trim() : '',
+      index: i, name: name.slice(0, 120), price: from || (pays ? pays[0].trim() : ''),
       link_text: controlText.slice(0, 120), has_picture: imgs.length > 0,
       link_rect: lr ? [lr.x, lr.y, lr.width, lr.height] : null,
     };

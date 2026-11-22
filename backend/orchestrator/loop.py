@@ -843,7 +843,101 @@ PART_WORDS = re.compile(r"\b(shipping|delivery (charges?|fee)|postage|subtotal|t
                         re.IGNORECASE)
 
 
-async def amounts_on_page(page: Page, most: int = 3) -> list[Detail]:
+#: Words of a goal that do not name its item.
+_NOT_THE_ITEM = frozenset({"order", "buy", "book", "books", "cash", "delivery", "on", "the",
+                           "for", "with", "me", "please", "price", "find", "get", "from"})
+
+
+def _names_the_goal(label: str, goal: str) -> bool:
+    """Whether a page's line names the goal's item: two of the goal's own
+    words of four letters or more, or its only one."""
+    words = {w for w in re.findall(r"[a-z]{4,}", (goal or "").lower()) if w not in _NOT_THE_ITEM}
+    said = set(re.findall(r"[a-z]{4,}", (label or "").lower()))
+    shared = words & said
+    return bool(words) and (len(shared) >= 2 or (len(words) == 1 and bool(shared)))
+
+
+def _amount_key(value: str) -> str:
+    """An amount as a number, so "Rs.5600.0" and "Rs 5,600" are one."""
+    digits = "".join(ch for ch in value if ch.isdigit() or ch == ".").strip(".")
+    try:
+        return f"{float(digits):.2f}"
+    except ValueError:
+        return value.strip().lower()
+
+
+#: The text a review reads its amounts from (R12, 2026-11-22): the open
+#: dialog's own when one is on top, without the choices in it that are not
+#: ticked; else the page. Pakistan Railways' class dialog sits over the results
+#: table, and the review listed "125: Rs.7600", "0: Rs.3750": seat counts and
+#: fares of other trains.
+_REVIEW_TEXT_JS = r"""() => {
+  const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const dialogs = [...document.querySelectorAll(
+    '[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open], .el-dialog, .modal.show')]
+    .filter(shown).filter(d => (d.innerText || '').trim().length > 0);
+  if (!dialogs.length) return document.body ? document.body.innerText : '';
+  const top = dialogs[dialogs.length - 1];
+  let text = top.innerText || '';
+  const ticked = (e) => e.getAttribute('aria-checked') === 'true'
+    || (e.matches('input') && e.checked) || !!e.querySelector('input:checked');
+  for (const choice of top.querySelectorAll('[role=radio], [role=option], label')) {
+    const own = choice.matches('[role=radio], [role=option]') || choice.querySelector('input[type=radio]');
+    const words = (choice.innerText || '').trim();
+    if (own && words && !ticked(choice)) text = text.split(words).join('');
+  }
+  return text;
+}"""
+
+
+#: Choices a review checks on the page: what was chosen and what it costs.
+#: Never what the person typed (their name, CNIC, phone): those are theirs.
+CHECKED_LABELS = re.compile(r"^(you chose|class|seat|seat type|seat class|price|fare|"
+                            r"ride|train|bus|date|item)$", re.IGNORECASE)
+
+
+def _plain_words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w.]+", " ", (text or "").lower()).split())
+
+
+def _on_page(value: str, text: str) -> bool:
+    """Whether a chosen value is on the page: an amount as a number ("Rs.5600.0"
+    is "Rs 5,600"), anything else by its first words (a train's name, not the
+    times and duration the results row added to it)."""
+    if MONEY.search(value):
+        want = _amount_key(MONEY.search(value).group(0))
+        return any(_amount_key(m.group(0)) == want for m in MONEY.finditer(text))
+    words = _plain_words(value).split()[:3]
+    return bool(words) and " ".join(words) in _plain_words(text)
+
+
+async def checked_on_page(page: Page, facts: list[Detail]) -> list[Detail]:
+    """The review's own check: which of the person's choices the site's page
+    states (2026-11-22), as one line, and any it does not, as another. Read
+    from the page's text (the open dialog's, when one is on top), never from
+    a box anyone typed in. Nothing when there is nothing to check."""
+    chosen = [f for f in facts if CHECKED_LABELS.match(f.label.strip())
+              and not f.value.lower().startswith("from ")]
+    if not chosen:
+        return []
+    try:
+        text = await page.evaluate(_REVIEW_TEXT_JS)
+    except PlaywrightError:
+        return []
+    found = [f for f in chosen if _on_page(f.value, text or "")]
+    missing = [f for f in chosen if f not in found]
+    out: list[Detail] = []
+    if found:
+        out.append(Detail(label=voice.CHECKED_ON_PAGE,
+                          value=", ".join(dict.fromkeys(f.label for f in found))))
+    if missing:
+        out.append(Detail(label=voice.NOT_ON_PAGE, value="; ".join(
+            f"{f.label}: {f.value}" for f in missing)))
+    return out
+
+
+async def amounts_on_page(page: Page, most: int = 3, goal: str = "") -> list[Detail]:
     """The page's own amounts, as it states them, for a final screen no plan
     wrote: "Total: Rs 450" is Total, Rs 450. Read from the page's text, never
     from a box anyone typed in. A total, then what makes it up (shipping, tax),
@@ -851,7 +945,7 @@ async def amounts_on_page(page: Page, most: int = 3) -> list[Detail]:
     (Readings' checkout, 2026-11-17: "Total" over "Rs.4195"); with none of
     those, the first amounts on the page."""
     try:
-        text = await page.evaluate("() => document.body ? document.body.innerText : ''")
+        text = await page.evaluate(_REVIEW_TEXT_JS)
     except PlaywrightError:
         return []
     found: list[Detail] = []
@@ -863,11 +957,18 @@ async def amounts_on_page(page: Page, most: int = 3) -> list[Detail]:
         match = MONEY.search(line)
         if match and len(line) <= 80:
             label = line[:match.start()].strip(" :-")
+            if label.replace(",", "").isdigit():
+                label = ""  # "125 Rs.7600" is a count beside a fare, not its name
             if not label and before and len(before) <= 40 and not MONEY.search(before):
                 label = before.strip(" :-")
             found.append(Detail(label=(label or voice.ON_THE_PAGE)[:40],
                                 value=match.group(0).strip()))
         before = line
+    # The goal's own item first, and beside the most (2026-11-22): Readings'
+    # "Gitanjali Song Offerings Rs.315" was left out of the review once a
+    # total, a subtotal and the shipping had filled it.
+    named = [d for d in found if _names_the_goal(d.label, goal)][:2]
+    found = [d for d in found if d not in named]
     totals = [d for d in found if TOTAL_WORDS.search(d.label)]
     # Only with a total to lead are its parts brought forward.
     ranked = (totals + [d for d in found if PART_WORDS.search(d.label)
@@ -884,6 +985,7 @@ async def amounts_on_page(page: Page, most: int = 3) -> list[Detail]:
         details.append(detail)
         if len(details) >= most:
             break
+    details = named + details
     return details
 
 
@@ -1038,8 +1140,11 @@ async def only_looks(page: Page, elements: list[Element], move: "Move", goal: st
     """Whether a press whose words say it would change something only looks,
     on a goal that only looks (2026-11-21): a Submit that asks a search form for
     results, or a plain link to another page of this website."""
-    if move.changes or not move.operations or safety.DOING_GOAL.search(goal or ""):
+    if move.changes or not move.operations:
         return False
+    # A search form is a look on any goal (2026-11-22: Readings' Advanced Search
+    # "Submit" got a final screen on an order); a link, only on a look-up.
+    doing = bool(safety.DOING_GOAL.search(goal or ""))
     here = urlsplit(page.url)
     for operation in move.operations:
         if operation.kind != "click":
@@ -1052,10 +1157,14 @@ async def only_looks(page: Page, elements: list[Element], move: "Move", goal: st
         except PlaywrightError:
             return False
         if what.get("kind") == "link":
+            if doing:
+                return False
             goes = urlsplit(what.get("href") or "")
+            # Another website's page too (2026-11-22, W4): FCCU's "APPLY NOW"
+            # opens its application site; opening a page is reading, on a goal
+            # that only looks. What is pressed there still goes through the gate.
             if (what.get("script") or goes.scheme not in ("http", "https")
-                    or goes.netloc != here.netloc
-                    or (goes.path, goes.query) == (here.path, here.query)):
+                    or (goes.netloc, goes.path, goes.query) == (here.netloc, here.path, here.query)):
                 return False
             continue
         if what.get("kind") != "form":
@@ -1086,6 +1195,61 @@ async def only_looks(page: Page, elements: list[Element], move: "Move", goal: st
 # stepping press's, no committing word may be in them, and the page must not
 # say it would order at once.
 
+#: What the press's own dialog holds (`only_chooses`).
+_CHOOSES_JS = r"""e => {
+  const box = e.closest('[role=dialog], [role=alertdialog], [aria-modal=true], dialog, .el-dialog, .modal');
+  if (!box) return null;
+  const radios = [...box.querySelectorAll('[role=radio], input[type=radio]')]
+    .filter(r => !(r.matches('input') && r.closest('[role=radio]')));
+  const ticked = radios.filter(r => r.getAttribute('aria-checked') === 'true'
+    || (r.matches('input') && r.checked) || !!(r.querySelector && r.querySelector('input:checked')));
+  const typing = [...box.querySelectorAll('input:not([type]), input[type=text], input[type=email], '
+    + 'input[type=tel], input[type=number], input[type=password], textarea')]
+    .filter(i => !i.readOnly && !i.disabled && i.getClientRects().length > 0);
+  return {radios: radios.length, ticked: ticked.length, typing: typing.length,
+          text: (box.innerText || '').slice(0, 2000)};
+}"""
+
+#: A press that leaves for paying ("Proceed to Payment"), not one that only
+#: opens a checkout ("Buy Now", which `only_moves_on` lets through; 2026-11-22).
+LEAVES_FOR_PAYING = re.compile(r"\b(pay|payment)\b", re.IGNORECASE)
+#: A press that confirms a choice made in a dialog (`only_chooses`).
+CHOICE_BUTTON = re.compile(r"^(confirm|ok|okay|done|select|choose|continue|next|apply)$", re.I)
+#: Words in a dialog that make its Confirm more than a choice.
+NOT_ONLY_A_CHOICE = re.compile(
+    r"\b(pay|payment|purchase|place (?:your )?order|delete|remove|cancel (?:your |the )?"
+    r"(?:booking|order|ticket)|refund|submit|sign up|register|password|card number)\b", re.I)
+
+
+async def only_chooses(page: Page, elements: list[Element], move: "Move") -> bool:
+    """Whether a press whose words commit only confirms a choice made in an
+    open dialog, so it gets no final screen of its own (2026-11-22).
+
+    Pakistan Railways: after "Booking" the site asks "Select Seat Type" in a
+    dialog of radio buttons, and its Confirm (`backSeatPage`, read from the
+    site's own code) checks the buyer, keeps the class and opens `/booking`;
+    no order is made. The final screen SIMBA put before it said "This makes
+    a change there", which it does not. Believed only for one click on a
+    Confirm/OK/Select/Continue inside a dialog that holds two or more choices
+    with one ticked, no box to type in, and no words of paying, ordering,
+    deleting or signing up. The press that books keeps its final screen."""
+    if move.changes or len(move.operations) != 1:
+        return False
+    operation = move.operations[0]
+    label = " ".join((operation.target.label or "").split()).strip(" .!")
+    if operation.kind != "click" or not CHOICE_BUTTON.match(label):
+        return False
+    element_id = fresh_id(elements, operation)
+    if element_id is None:
+        return False
+    try:
+        what = await resolve(page, elements, element_id).evaluate(_CHOOSES_JS, timeout=2000)
+    except PlaywrightError:
+        return False
+    return bool(what) and what["radios"] >= 2 and what["ticked"] == 1 and what["typing"] == 0 \
+        and not NOT_ONLY_A_CHOICE.search(what["text"]) and not PAY_WORDS.search(what["text"])
+
+
 async def only_moves_on(page: Page, elements: list[Element], move: "Move") -> bool:
     """Whether a press whose words say it would change something only moves a
     purchase on, so it gets no final screen of its own and the press that does
@@ -1098,6 +1262,11 @@ async def only_moves_on(page: Page, elements: list[Element], move: "Move") -> bo
     if move.changes or not move.operations:
         return False
     if not all(o.kind == "click" and is_stepping(o.target.label or "") for o in move.operations):
+        return False
+    # Words of paying in the press itself ("Proceed to Payment", 2026-11-22):
+    # it leaves the site's summary for paying, and the summary is where the
+    # person decides. Its final screen shows that summary.
+    if any(LEAVES_FOR_PAYING.search(o.target.label or "") for o in move.operations):
         return False
     if await page_asks_for_payment(page, elements):
         return False
@@ -1821,7 +1990,7 @@ class _Run:
         handed = await self.hand_over("payment", sentence)
         if handed != "done":
             await self.connection.send("task.failed", TaskFailed(
-                reason=voice.HANDED_BACK_STOPPED, recoverable=True))
+                reason=voice.handed_back(handed), recoverable=True))
             return
         await self.after_payment(caveat)
 
@@ -1894,7 +2063,15 @@ class _Run:
         handed = await self.hand_over("payment", kind="card")
         if handed != "done":
             await self.connection.send("task.failed", TaskFailed(
-                reason=voice.HANDED_BACK_STOPPED, recoverable=True))
+                reason=voice.handed_back(handed), recoverable=True))
+            return
+        # The person may have pressed the page's own Pay, and done its code,
+        # while the page was theirs (2026-11-22, BUGS.md H1): then it is paid,
+        # and SIMBA says so rather than asking to pay again.
+        _, now, _ = await perceive(self.page)
+        if done_words(now) is not None:
+            log.info("pay: the person paid on the page themselves")
+            await self.after_payment()
             return
         # The page, as the person left it: the amount may have moved.
         amounts = await amounts_on_page(self.page) or amounts
@@ -1940,7 +2117,7 @@ class _Run:
             handed = await self.hand_over("check")
             if handed != "done":
                 await self.connection.send("task.failed", TaskFailed(
-                    reason=voice.HANDED_BACK_STOPPED, recoverable=True))
+                    reason=voice.handed_back(handed), recoverable=True))
                 return
         declined = await site_sentence(self.page, "declined")
         if declined is not None:
@@ -2060,7 +2237,7 @@ class _Run:
             handed = await self.hand_over("check")
             if handed != "done":
                 await self.connection.send("task.failed", TaskFailed(
-                    reason=voice.HANDED_BACK_STOPPED, recoverable=True))
+                    reason=voice.handed_back(handed), recoverable=True))
                 return
         declined = await site_sentence(self.page, "declined")
         if declined is not None:
@@ -2523,6 +2700,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     ask_next = False
     # Pages handed to the person for a check (2026-11-13).
     checks = 0
+    signins = 0  # sign-ins handed to the person (2026-11-22)
     # Pages whose "we've sent you an email" was explained (2026-11-14).
     emailed: set[str] = set()
     # An order press and what came of it (2026-11-18, the real Readings order:
@@ -2590,7 +2768,20 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             handed = await run.hand_over("check")
             if handed != "done":
                 await connection.send("task.failed", TaskFailed(
-                    reason=voice.HANDED_BACK_STOPPED, recoverable=True))
+                    reason=voice.handed_back(handed), recoverable=True))
+                return
+            continue
+
+        # A sign-in on a live site (2026-11-22): the person's, on the real
+        # page, like a check. SIMBA never types or reads the password. Pakistan
+        # Railways asks for it once a class is confirmed.
+        if (not on_replica(page.url) and safety.DOING_GOAL.search(task.goal or "") and signins < MOST_CHECKS
+                and await helpme.asks_to_sign_in(page)):
+            signins += 1
+            handed = await run.hand_over("check", voice.HELP_SIGN_IN, kind="signin")
+            if handed != "done":
+                await connection.send("task.failed", TaskFailed(
+                    reason=voice.handed_back(handed), recoverable=True))
                 return
             continue
 
@@ -2622,8 +2813,11 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # A written plan reads its own confirmation (`task.confirms`).
         if awaiting is not None:
             label, awaiting = awaiting, None
+            # "We have sent a verification link to your email" is the site
+            # taking a sign-up (2026-11-22: `test_sign_up` read it as refused).
             if (task.confirms is None and done_words(before) is None
-                    and not ORDER_DONE_TEXT.search(before.content.text or "")):
+                    and not ORDER_DONE_TEXT.search(before.content.text or "")
+                    and not EMAIL_SENT.search(before.content.text or "")):
                 said = await site_messages(page)
                 refused = (label, said)
                 not_taken[label] = not_taken.get(label, 0) + 1
@@ -2680,7 +2874,9 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             planner.answered(payload["action_id"], payload.get("input_values") or {})
             take = getattr(planner, "take_facts", None)
             if take is not None:
-                run.facts.extend(take())
+                for fact in take():
+                    run.facts[:] = [f for f in run.facts if f.label != fact.label]
+                    run.facts.append(fact)
             continue
 
         input_values: dict[str, str] = {}
@@ -2742,6 +2938,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             cleared = safety.CLEARED_OPENS
         elif changing and await only_moves_on(page, elements, move):
             cleared = safety.CLEARED_MOVES_ON
+        elif changing and await only_chooses(page, elements, move):
+            cleared = safety.CLEARED_CHOICE
         elif changing and await only_looks(page, elements, move, task.goal):
             cleared = safety.CLEARED_LOOKS
         elif changing:
@@ -2756,7 +2954,19 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             details = details + run.facts
             if live and not move.final:
                 # Nobody wrote which details matter: the page's own amounts.
-                details = details + await amounts_on_page(page)
+                said = {_amount_key(d.value) for d in details}
+                details = details + [d for d in await amounts_on_page(page, goal=task.goal)
+                                     if _amount_key(d.value) not in said
+                                     or _names_the_goal(d.label, task.goal)]
+            # What is being ordered, by the name its own page gave it, when
+            # nothing in the review names it yet (2026-11-22, Readings).
+            item = getattr(planner, "item_name", None)
+            if item and not any(_names_the_goal(f"{d.label} {d.value}", item) for d in details):
+                details = [Detail(label=voice.FACT_ITEM, value=item)] + details
+            # What the person chose, checked against what the site's page now
+            # says (2026-11-22): a review that only repeats the choices cannot
+            # catch a site that changed the class or the fare on the way.
+            details = details + await checked_on_page(page, run.facts)
             steps_taken += 1
             payload = await run.present(move, goal=task.goal, findings=findings, view=view,
                                         final=details)
@@ -3030,7 +3240,9 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         if not all(final.content.shows(v) for v in (answer.values or [answer.value])):
             await give_up(voice.ANSWER_CHANGED, unconfirmed=True)
             return
-        findings = [answer]
+        # Each value under the page's own name for it, when it named them
+        # (`llm_loop.OpenGoalPlanner._take_answer`, 2026-11-22).
+        findings = getattr(planner, "answer_findings", None) or [answer]
     # A task with named values is checked here even without a success
     # expectation, so a declared value can never go unchecked.
     unfinished = (
@@ -3143,7 +3355,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     # on this computer only.
     if any(m.changes for m in completed_moves):
         try:
-            said = (answer.value if answer is not None else "") or ""
+            # Each value with the page's name for it ("Order number: 4711"),
+            # since the number is found by its name (2026-11-22).
+            said = ("; ".join(f"{f.label}: {f.value}" for f in findings)
+                    if answer is not None else "")
             number = (bookings.number_in(said) or bookings.number_in(confirmation or "")
                       or bookings.number_in((final.content.text or "")[:3000]))
             kept = bookings.BookingStore().add(

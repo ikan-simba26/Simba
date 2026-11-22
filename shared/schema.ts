@@ -530,7 +530,7 @@ export interface HandOver {
   site: string;
   /** Additive and optional (2026-11-17, the help-me step). What the person is
    *  asked to do: only that part of the real page is shown, zoomed. */
-  kind?: "captcha" | "code" | "card" | "other";
+  kind?: "captcha" | "code" | "card" | "signin" | "other";
   /** Two minutes with nothing done: "Still there?" */
   idle?: boolean;
 }

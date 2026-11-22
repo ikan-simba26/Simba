@@ -69,6 +69,10 @@ def test_a_key_set_up_in_the_app_wins_over_env(tmp_path, monkeypatch):
     monkeypatch.setenv("SIMBA_LLM_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "env-key-123456")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    # An earlier test may have loaded the real .env into the environment; its
+    # OpenRouter key and SIMBA_LLM_FIRST would put OpenRouter first (2026-11-22).
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("SIMBA_LLM_FIRST", raising=False)
     AiStore().save(settings_from("groq", KEY))
     provider = llm.provider_from_env()
     assert provider.label == "Groq"

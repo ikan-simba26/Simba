@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Booking Summary | RABTA</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #222; }
+    nav { background: #0b5a3c; padding: 10px 24px; }
+    nav a { color: #fff; margin-right: 18px; text-decoration: none; font-size: 14px; }
+    main { padding: 24px; }
+    table { border-collapse: collapse; margin: 12px 0 20px; }
+    th, td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+    th { background: #f2f6f4; font-weight: normal; font-size: 13px; }
+    .pay { height: 38px; padding: 0 18px; border: 0; background: #b33; color: #fff; }
+  </style>
+</head>
+<body>
+<nav><a href="/">Home</a><a href="/buy">Tickets</a></nav>
+<main>
+  <h1>BOOKING SUMMARY</h1>
+  <table>
+    <tr><th>Train</th><td>{{ train }}</td></tr>
+    <tr><th>Date</th><td>{{ day }}</td></tr>
+    <tr><th>Seat Type</th><td>{{ seat_name }}</td></tr>
+    <tr><th>Passenger</th><td>{{ name }}</td></tr>
+    <tr><th>Total Fare</th><td>Rs.{{ fare }}.0</td></tr>
+  </table>
+  <p>Seats are held for 10 minutes. Nothing is booked until payment.</p>
+  <form method="post" action="/pay"><button class="pay" type="submit">Proceed to Payment</button></form>
+</main>
+</body>
+</html>

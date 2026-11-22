@@ -933,6 +933,15 @@ WHICH_ONE_SITE = "These are the choices the website gives. Pick one and I'll cho
 WHICH_ONE_DETAIL = "These are the ones on the page. Choose one and I'll open it."
 FACT_CHOSEN = "You chose"
 FACT_PAYING = "Paying"
+#: On a final screen: what is being ordered, as its own page named it (2026-11-22).
+FACT_ITEM = "Item"
+#: On a final screen: which of the person's choices the site's page itself
+#: states, and which it does not (2026-11-22). Said, never decided on: the
+#: person still chooses.
+CHECKED_ON_PAGE = "Checked on the website's page"
+NOT_ON_PAGE = "Not shown on the website's page - check before you go on"
+#: The price an option of the site's states, apart from its name (2026-11-22).
+FACT_PRICE = "Price"
 FACT_IN_CART = "Items in cart"
 CART_GO_ON = "Carry on with all of them"
 
@@ -1004,13 +1013,17 @@ HELP_CAPTCHA = "Please tick the box."
 HELP_CODE = "Type the code the website sent to your phone."
 HELP_CARD = "Enter your card details here."
 HELP_OTHER = "The website needs you for this part. Please do it on the page below."
+#: The sign-in, handed to the person on the real page (2026-11-22). The
+#: password is theirs to type; SIMBA never reads it.
+HELP_SIGN_IN = ("Please sign in to the website here. I can't see your password. "
+                "When you are signed in, I'll carry on.")
 HELP_NEVER_SEEN = "I can't see what you type here, and neither can the AI."
 HELP_DONE = "I've done it"
 HELP_STOP = "Stop"
 HELP_STILL_THERE = "Still there?"
 HELP_TRY_AGAIN = "Try again"
 HELP_SENTENCES = {"captcha": HELP_CAPTCHA, "code": HELP_CODE, "card": HELP_CARD,
-                  "other": HELP_OTHER}
+                  "signin": HELP_SIGN_IN, "other": HELP_OTHER}
 
 
 def help_sentence(kind: str) -> str:
@@ -1026,6 +1039,16 @@ PAYMENT_NOT_SEEN = ("I can't tell from the page whether the payment went through
                     "Please check your bank or the website before you try again.")
 #: `task.failed.reason` when the person stopped while the page was theirs.
 HANDED_BACK_STOPPED = "I've stopped, as you asked. I didn't change anything."
+#: The same, when nobody came back to the page for its whole wait (2026-11-22):
+#: a timeout is not the person asking to stop.
+HANDED_BACK_TIMED_OUT = ("I stopped because nothing happened on the page for 20 minutes. "
+                         "I didn't change anything. You can start again when you're ready.")
+
+
+def handed_back(how: str) -> str:
+    """Why a run ended after the page was the person's: they stopped, or it
+    timed out."""
+    return HANDED_BACK_TIMED_OUT if how == "timeout" else HANDED_BACK_STOPPED
 #: A final screen's detail read from the page's own words: its amounts.
 ON_THE_PAGE = "On the page"
 

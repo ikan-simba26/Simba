@@ -439,7 +439,7 @@ class HandOver(BaseModel):
     # sent (`code`), enter card details (`card`), or something else. When set,
     # the overlay shows only that part of the real page, zoomed and scrollable
     # (`HelpMe`), instead of the bar. Absent: the bar, as before.
-    kind: Optional[Literal["captcha", "code", "card", "other"]] = None
+    kind: Optional[Literal["captcha", "code", "card", "signin", "other"]] = None
     # Additive and optional (2026-11-17). Two minutes passed with nothing done:
     # the overlay asks "Still there?" with "Try again" and "Stop".
     idle: bool = False

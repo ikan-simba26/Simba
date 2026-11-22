@@ -223,13 +223,29 @@ def test_the_field_just_filled_is_washed(page, static_site, backend) -> None:
     page.wait_for_selector("[data-key=ride][data-fresh=true]", timeout=3000)
 
 
+def test_the_live_checker_reads_the_final_screen_and_not_the_task(page, static_site,
+                                                                   backend) -> None:
+    # `tools/evaluation/live_check.FINAL_JS` (2026-11-22): what an order is
+    # judged on is what will happen and its details, never the goal the
+    # checker typed, which the frame shows too.
+    from tools.evaluation.live_check import FINAL_JS
+    start(page, static_site, backend, [*started(), ("step.presented", FINAL)])
+    page.wait_for_selector("[data-testid=final-check]")
+    judged = page.evaluate(FINAL_JS)
+    assert FINAL["instruction"] in judged
+    assert "Passenger: Muhammad Raham" in judged and "Amount: Rs 6,200" in judged
+    assert GOAL in page.inner_text("body") and GOAL not in judged
+
+
 def test_the_final_screen_is_the_card_complete(page, static_site, backend) -> None:
     start(page, static_site, backend, [*started(), ("step.presented", FINAL)])
     page.wait_for_selector("[data-testid=final-check]")
     the_card = page.locator("[data-testid=the-card]")
     assert the_card.get_attribute("data-complete") == "true"
     text = the_card.inner_text()
-    assert "Complete" in text and "Muhammad Raham" in text and "Rs 6,200" in text
+    # All in, nothing done yet: never "Confirmed" before the site says so.
+    assert "To check" in text and "Confirmed" not in text
+    assert "Muhammad Raham" in text and "Rs 6,200" in text
     assert "9 · Window" in text
     # Two buttons, the same size, and neither a default: the rule is unchanged.
     answers = page.locator("[data-testid=final-answers] button")
@@ -408,6 +424,31 @@ def test_the_address_and_the_city_are_both_on_the_card(page, static_site, backen
     assert rows(page)["deliverTo"] == "House 12, Garden Town, Lahore"
 
 
+def test_a_class_is_the_seat_and_its_price_is_the_total(page, static_site, backend) -> None:
+    """Pakistan Railways, live, 2026-11-22: the train card chosen said Rs.11650
+    (one class's fare), then Economy at Rs.5600 was chosen on the site's class
+    dialog. The final screen's ticket showed "Train: Economy (Seat) Rs.5600.0"
+    and "Total Rs.11650"."""
+    goal = "Book me a train from Lahore to Karachi next Friday on Pakistan Railways"
+    trains = step(3, "Which one?", actions=[
+        card("6DN LAHORE JN. KARACHI CANTT 20:40", "Rs.11650", 0), STOP])
+    final = step(5, "I'll press “Confirm” on the site. This makes a change there.", final=[
+        {"label": "What I'll press", "value": "Confirm"},
+        {"label": "Class", "value": "Economy (Seat)"},
+        {"label": "Price", "value": "Rs.5600.0"},
+        {"label": "Website", "value": "pakrail.gov.pk"}],
+        actions=[{"id": "confirm", "label": "Do it", "kind": "primary"},
+                 {"id": "decline", "label": "Don't do it", "kind": "primary"}])
+    start(page, static_site, backend, [*started(goal), ("step.presented", trains),
+                                       ("step.presented", final)], goal=goal)
+    page.get_by_role("button", name="6DN LAHORE JN. KARACHI CANTT 20:40").click()
+    page.wait_for_selector("[data-testid=final-check]")
+    lines = rows(page)
+    assert lines["ride"].startswith("6DN")
+    assert lines["seat"] == "Economy (Seat)"
+    assert page.locator("[data-testid=card-total]").inner_text().endswith("Rs.5600.0")
+
+
 def test_a_bill_and_an_answer_have_their_own_cards(page, static_site, backend) -> None:
     start(page, static_site, backend, [*started("Check my electricity bill, reference 1234567890"),
                                        row(1, "Opening the billing site")],
@@ -427,6 +468,13 @@ def test_a_bill_and_an_answer_have_their_own_cards(page, static_site, backend) -
     page.wait_for_selector("[data-testid=the-card]")
     assert page.locator("[data-testid=the-card]").get_attribute("data-shape") == "answer"
     assert "Your answer" in page.locator("[data-testid=the-card]").inner_text()
+    # A question is answered, never an empty order or form (2026-11-22).
+    for question in ("Find the price of the book The Alchemist",
+                     "When is the deadline for December Bachelor's admissions at FCCU?"):
+        start(page, static_site, backend, [*started(question), row(1, "Opening the website")],
+              goal=question)
+        page.wait_for_selector("[data-testid=the-card]")
+        assert page.locator("[data-testid=the-card]").get_attribute("data-shape") == "answer", question
 
 
 def test_after_do_it_the_card_gets_its_number_and_moves_into_my_bookings(
@@ -439,7 +487,7 @@ def test_after_do_it_the_card_gets_its_number_and_moves_into_my_bookings(
     page.get_by_role("button", name="Book it").click()
     flight = page.wait_for_selector("[data-testid=booked-flight]", timeout=5000)
     text = flight.inner_text()
-    assert "DW-48213" in text and "Saved in My bookings" in text and "Complete" in text
+    assert "DW-48213" in text and "Saved in My bookings" in text and "Confirmed" in text
     # It takes no presses, and it is gone within four seconds.
     assert flight.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
     page.wait_for_selector("[data-testid=booked-flight]", state="detached", timeout=6000)
@@ -467,7 +515,7 @@ def test_a_final_screen_with_no_details_does_not_claim_the_card_is_complete(
     start(page, static_site, backend, [*started(), ("step.presented", bare)])
     page.wait_for_selector("[data-testid=final-check]")
     assert page.locator("[data-testid=the-card]").get_attribute("data-complete") is None
-    assert "Complete" not in page.locator("[data-testid=the-card]").inner_text()
+    assert "To check" not in page.locator("[data-testid=the-card]").inner_text()
 
 
 PICTURE = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJg"
@@ -516,3 +564,23 @@ def test_a_cards_price_and_name_are_never_cut(page, static_site, backend, scale)
         .filter(s => s.scrollWidth > s.clientWidth + 1).map(s => s.innerText)""")
     assert cut == []
     assert "Rs.2065" in page.locator("[data-testid=card]").nth(2).inner_text()
+
+
+def test_a_choice_the_page_does_not_state_is_said_on_the_final_screen(page, static_site,
+                                                                     backend) -> None:
+    """The review's own check (2026-11-22), drawn beside the card, not only in
+    its list for a screen reader."""
+    goal = "Book me a train from Lahore to Karachi on Friday 27 November"
+    final = step(9, "I'll press “Proceed to Payment” on the site.", final=[
+        {"label": "Seat type", "value": "Economy (Seat)"},
+        {"label": "Price", "value": "Rs.5600.0"},
+        {"label": "Checked on the website's page", "value": "Seat type"},
+        {"label": "Not shown on the website's page - check before you go on",
+         "value": "Price: Rs.5600.0"}],
+        actions=[{"id": "confirm", "label": "Do it", "kind": "primary"},
+                 {"id": "decline", "label": "Don't do it", "kind": "primary"}])
+    start(page, static_site, backend, [*started(goal), ("step.presented", final)], goal=goal)
+    page.wait_for_selector("[data-testid=final-check]")
+    assert page.locator("[data-testid=final-checked]").is_visible()
+    warning = page.locator("[data-testid=final-not-on-page]")
+    assert warning.is_visible() and "Price: Rs.5600.0" in warning.inner_text()

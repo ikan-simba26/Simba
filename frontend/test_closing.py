@@ -90,6 +90,20 @@ def test_the_sentence_is_above_the_result(browser, overlay: str, backend: Backen
     assert "Here's what I found" not in page.inner_text("body")
 
 
+def test_the_live_checker_reads_the_answer_and_not_the_task(
+    browser, overlay: str, backend: Backend  # noqa: F811
+) -> None:
+    # `tools/evaluation/live_check.ANSWER_JS` (2026-11-22): a look-up is judged
+    # on its answer. The rail beside it names the task, so the whole screen
+    # always held the goal's words ("Find a used Suzuki Alto" passed "alto").
+    from tools.evaluation.live_check import ANSWER_JS
+    page = end(browser, overlay, backend, completed(SENTENCE, TRAINS))
+    judged = page.evaluate(ANSWER_JS)
+    assert SENTENCE in judged and "105UP" in judged
+    assert GOAL in page.inner_text("body") and GOAL not in judged
+    assert "Back to start" not in judged
+
+
 def test_no_sentence_and_the_lead_in_is_there_instead(
     browser, overlay: str, backend: Backend  # noqa: F811
 ) -> None:

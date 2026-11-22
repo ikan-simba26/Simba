@@ -68,6 +68,14 @@ class FakeConnection(Connection):
             },
         }
 
+    async def poll(self, seconds: float = 0.02) -> list[dict]:  # noqa: ARG002
+        """Nothing sent between steps: Pause is never pressed (2026-11-22). The
+        checklist asks after every move it runs by itself; without this a
+        scripted person fell through to the real connection's socket and the
+        run failed with "'Person' object has no attribute '_websocket'"
+        (the two `test_sign_up` tests, since 2026-11-20)."""
+        return []
+
     def types(self) -> list[str]:
         return [message_type for message_type, _ in self.sent]
 

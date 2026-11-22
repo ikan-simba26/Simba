@@ -196,7 +196,8 @@ would_change = needs_final_screen
 #: search form's Submit and a plain link are not changes (`loop.only_looks`).
 DOING_GOAL = re.compile(
     r"\b(order|buy|purchase|reserve|get me|add .{0,30} to (my )?(cart|basket|bag)|"
-    r"register|apply|sign up)\b|^\s*(please\s+)?book\b|"
+    r"register|apply|sign up|(make|create|open) (me )?(an? |my )?(new )?account)\b|"
+    r"^\s*(please\s+)?book\b|"
     r"\bbook (me|us|a|an|my|the) (bus|train|flight|room|ticket|seat|table|hotel|doctor|"
     r"appointment|trip|car|taxi|slot)\b", re.IGNORECASE)
 
@@ -233,10 +234,13 @@ CLEARED_NOT_A_CHANGE = "not_a_change"
 #: On a look-up, a search form's Submit or a plain link (`loop.only_looks`,
 #: 2026-11-21, BUGS.md S2 and W4).
 CLEARED_LOOKS = "looks"
+#: A dialog's Confirm that only confirms a choice in it (`loop.only_chooses`,
+#: 2026-11-22: Pakistan Railways' seat type).
+CLEARED_CHOICE = "choice"
 
 #: The answers that let a press through whose words commit.
 LETS_A_CHANGE_THROUGH = (CLEARED_BY_FINAL_SCREEN, CLEARED_OPENS, CLEARED_MOVES_ON,
-                         CLEARED_WRITTEN_PLAN, CLEARED_LOOKS)
+                         CLEARED_WRITTEN_PLAN, CLEARED_LOOKS, CLEARED_CHOICE)
 
 
 def _not_without_yes(what: str) -> str:

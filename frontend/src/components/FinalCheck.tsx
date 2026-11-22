@@ -13,6 +13,7 @@
 
 import type { StepPresented } from "@shared/schema";
 
+import { FINAL_CHECK } from "../copy";
 import { Button } from "./ui";
 import { useFramed } from "./framed";
 import { TopLine } from "./StepShell";
@@ -27,6 +28,8 @@ export function FinalCheck({ step, answered, onAction }: {
   // the same details, complete, in amber. They are still here for a screen
   // reader and as the list of record, but not drawn twice.
   const framed = useFramed();
+  const checked = details.find((detail) => detail.label === FINAL_CHECK.checked);
+  const missing = details.find((detail) => detail.label === FINAL_CHECK.notOnPage);
   return (
     <div className="flex flex-col gap-4 short:gap-3" data-testid="final-check">
       <TopLine step={step} stages full answered={answered} />
@@ -50,6 +53,20 @@ export function FinalCheck({ step, answered, onAction }: {
       </dl>
       {step.detail && <p className={`text-soft ${framed ? "text-lead short:text-body" : "text-body"}`}
                        data-testid="final-waits">{step.detail}</p>}
+      {/* What SIMBA checked on the site's own page, drawn even beside the card
+          (2026-11-22): a choice the page does not state is the one thing on
+          this screen the person most needs to see before deciding. */}
+      {checked && (
+        <p className="text-body text-soft" data-testid="final-checked">
+          <span aria-hidden="true">✓ </span>{checked.label}: {checked.value}
+        </p>
+      )}
+      {missing && (
+        <div role="alert" data-testid="final-not-on-page"
+             className="rounded-lg border-2 border-turn bg-turn-tint px-5 py-3 text-body text-turn-ink">
+          <strong className="font-semibold">{missing.label}.</strong> {missing.value}
+        </div>
+      )}
       {/* Two answers of equal weight, side by side: no default. */}
       <div className="flex flex-row gap-3" data-testid="final-answers">
         {step.actions.map((action) => (

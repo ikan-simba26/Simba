@@ -90,6 +90,35 @@ function nameOf(button: HTMLElement): string {
 }
 
 /**
+ * An ignored press is said, not silent (2026-11-22): the button pulses and a
+ * note beside it says to press again. Before, nothing happened at all, and a
+ * press on a train card that had just scrolled into view looked like a
+ * broken button.
+ */
+export const PRESS_AGAIN = "That had only just appeared. Press it again.";
+
+function showPressAgain(button: HTMLElement): void {
+  button.setAttribute("data-press-again", "");
+  window.setTimeout(() => button.removeAttribute("data-press-again"), 1600);
+  let note = document.querySelector<HTMLElement>("[data-testid=press-again]");
+  if (!note) {
+    note = document.createElement("div");
+    note.setAttribute("data-testid", "press-again");
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    note.className = "simba-press-again";
+    document.body.appendChild(note);
+  }
+  const box = button.getBoundingClientRect();
+  note.textContent = PRESS_AGAIN;
+  note.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 320))}px`;
+  note.style.top = `${Math.max(8, box.top - 44)}px`;
+  note.hidden = false;
+  window.clearTimeout(Number(note.dataset.timer || 0));
+  note.dataset.timer = String(window.setTimeout(() => { if (note) note.hidden = true; }, 2200));
+}
+
+/**
  * Start watching. Returns the function that stops it. `level` is read at the
  * moment of each press.
  */
@@ -241,6 +270,7 @@ export function watchPresses(level: () => Level): () => void {
     if (ignored) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (event.type === "click") showPressAgain(button);
     }
   };
 

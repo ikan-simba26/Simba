@@ -135,14 +135,14 @@ def test_a_run_that_worked_is_done_again_with_only_the_answer_asked(site, tmp_pa
     store = RecipeStore(tmp_path / "recipes.json")
     first, person = Reader(), Person()
     run(f"{site}/shop.html", first, person, FIND, store)
-    assert person.payload_of("task.completed")["findings"][0]["value"] == "Price: Rs 1450"
+    assert [person.payload_of("task.completed")["findings"][0][k] for k in ("label", "value")] == ["Price", "Rs 1450"]
     kept = store.find(FIND, f"{site}/shop.html")
     assert [s.kind for s in kept] == ["type", "click"]
     assert kept[0].value == "The Alchemist"      # the goal's own words, kept
 
     second, again = Reader(), Person()
     planner = run(f"{site}/shop.html", second, again, FIND, store)
-    assert again.payload_of("task.completed")["findings"][0]["value"] == "Price: Rs 1450"
+    assert [again.payload_of("task.completed")["findings"][0][k] for k in ("label", "value")] == ["Price", "Rs 1450"]
     assert planner.recipe_steps == 2
     assert second.calls == 1                   # the answer, read afresh
     assert first.calls == 3
@@ -159,7 +159,7 @@ def test_a_page_that_moved_on_hands_the_rest_to_the_model_and_the_recipe_is_mend
         RecipeStep("click", "link", "The Alchemist (old edition)")])
     model, person = Reader(), Person()
     planner = run(f"{site}/moved.html", model, person, FIND, store)
-    assert person.payload_of("task.completed")["findings"][0]["value"] == "Price: Rs 1450"
+    assert [person.payload_of("task.completed")["findings"][0][k] for k in ("label", "value")] == ["Price", "Rs 1450"]
     assert planner.recipe_steps == 1           # the search; then the model
     assert model.calls == 2
     mended = store.find(FIND, f"{site}/moved.html")

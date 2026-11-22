@@ -20,8 +20,18 @@ What it does, and does not:
     of an order ends at its final screen, and Don't-do-it is pressed to leave
     it, so nothing is ever ordered by this script;
   * records pass or fail, how the run ended, seconds, the model named on the
-    command line, and SIMBA's own words when it stopped. Never what is on the
-    website, never the person's details;
+    command line, SIMBA's own words when it stopped, and on a look-up the
+    answer it showed (public figures such as a price or a deadline, so a
+    wrong one can be read later). Never a final screen's details, never the
+    person's details;
+  * judges a look-up on its answer alone (the closing screen's heading,
+    sentence and findings), never the whole screen, which holds the goal the
+    checker typed (2026-11-22: "Find a used Suzuki Alto" passed "alto" by
+    itself). A task's `expect` may be several patterns, all needed, and its
+    `reject` a pattern that makes an answer wrong however right it looks
+    (another edition). `checks` says whether the right answer is known
+    ("answer", read off the page by a person on `checked`) or only its shape
+    ("shape": a story, a listing that changes by the hour);
   * results go to `logs/live_checks/<date>.jsonl` (not committed) and a table
     is printed for EVALUATION.md.
 
@@ -69,16 +79,41 @@ def _stopped(screen: str) -> "re.Match[str] | None":
     return STOPPED.search(CARRIED_ON.sub("", screen))
 
 
+#: The closing screen's answer (`App.tsx` Completed), and the final screen
+#: (`FinalCheck.tsx`): the parts a run is judged on.
+ANSWER_JS = """() => [...document.querySelectorAll(
+    '[data-testid=heading], [data-testid=explanation], [data-testid=findings]')]
+  .map(e => e.innerText.trim()).filter(Boolean).join('\\n')"""
+#: The final screen's sentence and details only, not its top line (which can
+#: name the task). In the task frame the details are kept for screen readers
+#: (`sr-only`), so they are read by their text, each "label: value".
+FINAL_JS = """() => { const e = document.querySelector('[data-testid=final-check]');
+  if (!e) return '';
+  const said = [...e.querySelectorAll('h1, [data-testid=final-waits]')].map(x => x.innerText.trim());
+  const details = [...e.querySelectorAll('[data-testid=final-details] > div')]
+    .map(d => [...d.children].map(c => c.textContent.trim()).join(': '));
+  return [...said, ...details].filter(Boolean).join('\\n'); }"""
+#: How much of an answer a result keeps.
+ANSWER_CHARS = 300
+
+
 @dataclass
 class Task:
     name: str
     goal: str
     passes_when: str
-    expect: str
+    #: One pattern, or several that must all be in what is judged.
+    expect: str | list[str]
     answers: list[str] = field(default_factory=list)
     kind: str = "look-up"
     #: When or how a task is meant to be run, for the person reading the file.
     note: str = ""
+    #: A pattern that makes what is judged wrong, whatever else it holds.
+    reject: str = ""
+    #: "answer": `expect` is the right answer, read off the page on `checked`.
+    #: "shape": the right answer cannot be known ahead; only its form is.
+    checks: str = "answer"
+    checked: str = ""
 
 
 @dataclass
@@ -90,8 +125,14 @@ class Result:
     seconds: float
     model: str
     restarted: bool
-    said: str = ""      # SIMBA's own sentence when it stopped; never the website's text
+    said: str = ""      # SIMBA's own sentence when it stopped
     when: str = ""
+    checks: str = "answer"
+    #: Why a run that ended the right way still failed: what was missing or rejected.
+    why: str = ""
+    #: A look-up's answer as judged, cut to ANSWER_CHARS. Never a final
+    #: screen's: its details can be the person's own.
+    answer: str = ""
 
 
 def load(path: Path = TASKS) -> list[Task]:
@@ -99,8 +140,15 @@ def load(path: Path = TASKS) -> list[Task]:
     return [Task(**row) for row in rows]
 
 
-def judge(task: Task, screen: str, final: bool, closed: bool) -> tuple[bool, str]:
-    """How a run ended, and whether that is a pass. Pure: tested on its own."""
+def _patterns(expect: str | list[str]) -> list[str]:
+    return [expect] if isinstance(expect, str) else list(expect)
+
+
+def judge(task: Task, screen: str, final: bool, closed: bool,
+          answer: str | None = None) -> tuple[bool, str, str]:
+    """How a run ended, whether that is a pass, and why not. Pure: tested on
+    its own. `answer` is the part of the screen judged (the answer, or the
+    final screen); without it, the whole screen."""
     if final:
         ended = "final"
     elif closed and _stopped(screen):
@@ -108,9 +156,16 @@ def judge(task: Task, screen: str, final: bool, closed: bool) -> tuple[bool, str
     elif closed:
         ended = "answer"
     else:
-        return False, "timeout"
-    passed = ended == task.passes_when and bool(re.search(task.expect, screen))
-    return passed, ended
+        return False, "timeout", ""
+    if ended != task.passes_when:
+        return False, ended, f"ended {ended}, expected {task.passes_when}"
+    judged = screen if answer is None else answer
+    if task.reject and (wrong := re.search(task.reject, judged)):
+        return False, ended, f"rejected: {wrong.group(0)!r}"
+    missing = [p for p in _patterns(task.expect) if not re.search(p, judged)]
+    if missing:
+        return False, ended, "missing: " + ", ".join(missing)
+    return True, ended, ""
 
 
 def stop_sentence(screen: str) -> str:
@@ -218,12 +273,16 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                     changed = time.monotonic()
                     break
     seconds = round(time.monotonic() - started, 1)
-    passed, ended = judge(task, last, final, closed)
+    judged = page.evaluate(FINAL_JS if final else ANSWER_JS) if (final or closed) else ""
+    passed, ended, why = judge(task, last, final, closed, answer=judged)
     said = stop_sentence(last) if ended in ("stopped", "timeout") else ""
     if final:
         _press_decline(page)
+    # Only a look-up's answer is kept: a final screen's details can be the
+    # person's own (a passenger's name), and those are never written down.
+    kept = " ".join(judged.split())[:ANSWER_CHARS] if ended == "answer" else ""
     return Result(task.name, number, passed, ended, seconds, model, restarted, said,
-                  dt.datetime.now().isoformat(timespec="seconds"))
+                  dt.datetime.now().isoformat(timespec="seconds"), task.checks, why, kept)
 
 
 def _press_decline(page) -> None:
@@ -236,14 +295,17 @@ def _press_decline(page) -> None:
 
 def table(results: list[Result]) -> str:
     """One line per task: passes of runs, median seconds, how the others ended."""
-    lines = ["| Task | Passed | Median s | Other endings |", "|---|---|---|---|"]
+    lines = ["| Task | Passed | Checked | Median s | Other endings |",
+             "|---|---|---|---|---|"]
     for name in dict.fromkeys(r.task for r in results):
         mine = [r for r in results if r.task == name]
         times = sorted(r.seconds for r in mine)
         median = times[len(times) // 2] if times else 0
-        others = ", ".join(f"{r.ended}" for r in mine if not r.passed) or "-"
+        others = ", ".join(f"{r.ended}" + (f" ({r.why})" if r.why else "")
+                           for r in mine if not r.passed) or "-"
+        checked = "shape only" if mine[0].checks == "shape" else "answer"
         lines.append(f"| {name} | {sum(r.passed for r in mine)} of {len(mine)} | "
-                     f"{median:.0f} | {others} |")
+                     f"{checked} | {median:.0f} | {others} |")
     return "\n".join(lines)
 
 
@@ -279,7 +341,8 @@ def main(argv: list[str] | None = None) -> int:
                 with log.open("a", encoding="utf-8") as out:
                     out.write(json.dumps(asdict(result)) + "\n")
                 print(f"{task.name} run {number}: {'PASS' if result.passed else 'FAIL'} "
-                      f"({result.ended}, {result.seconds}s) {result.said}", flush=True)
+                      f"({result.ended}, {result.seconds}s) {result.said} {result.why}".rstrip(),
+                      flush=True)
     print()
     print(table(results))
     print(f"\nWritten to {log}")

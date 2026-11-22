@@ -62,7 +62,7 @@ export function CardView({ model, number, saved = false }: {
         <span className="text-small font-semibold">{copy.title}</span>
         {complete ? (
           <span className="rounded-full bg-turn-tint px-3 py-0.5 text-small font-semibold text-turn-ink"
-                data-testid="card-status">{CARD.complete}</span>
+                data-testid="card-status">{saved && number ? CARD.confirmed : CARD.complete}</span>
         ) : model.done ? (
           <span className="rounded-full bg-done-tint px-3 py-0.5 text-small font-semibold text-done-ink"
                 data-testid="card-status">{CARD.found}</span>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RABTA</title>
+  <!-- The live booking's shape (pakrailways.gov.pk/buy, read 2026-11-22): a
+       results table whose row holds one fare per class, a Booking button per
+       train, and a "Select Seat Type" dialog of Element UI radio labels
+       (role="radio", aria-checked) over the table. Invented trains and fares
+       except 6DN's, which are the live ones of 27 November 2026. -->
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #222; }
+    nav { background: #0b5a3c; padding: 10px 24px; }
+    nav a { color: #fff; margin-right: 18px; text-decoration: none; font-size: 14px; }
+    main { padding: 24px; }
+    table { border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f2f6f4; font-weight: normal; }
+    .time small { color: #b33; }
+    .book { height: 30px; padding: 0 12px; border: 0; background: #0b5a3c; color: #fff; cursor: pointer; }
+    .el-dialog__wrapper { display: none; position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.5); }
+    .el-dialog { background: #fff; width: 520px; margin: 90px auto; padding: 20px 24px; }
+    .el-radio { display: block; margin: 10px 0; cursor: pointer; padding: 6px; border: 1px solid #ddd; }
+    .el-radio.is-checked { border-color: #0b5a3c; background: #eef6f2; }
+    .el-radio__original { position: absolute; opacity: 0; width: 0; height: 0; }
+    .selectPrice { color: #b33; margin-left: 12px; }
+    .el-dialog button { height: 34px; padding: 0 16px; margin-right: 8px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<nav><a href="/">Home</a><a href="/buy">Tickets</a><a href="#">Order</a><a href="#">My</a></nav>
+<main>
+  <h1>LAHORE JN. → KARACHI CANTT, {{ day }}</h1>
+  <table>
+    <tr><th>Train No.</th><th>From/To</th><th>Time</th><th>Duration</th>
+        {% for code, _ in seat_types %}<th>{{ code }}</th>{% endfor %}<th>Remark</th></tr>
+    {% for train in trains %}
+    <tr class="el-table__row">
+      <td>{{ train.number }} {{ train.name }}</td>
+      <td>LAHORE JN. KARACHI CANTT</td>
+      <td class="time">{{ train.leaves }} {{ train.arrives }}{% if train.days %} <small>+{{ train.days }}</small>{% endif %}</td>
+      <td>{{ train.duration }}</td>
+      {% for code, _ in seat_types %}
+      <td>{% if code in train.seats %}{{ train.seats[code][0] }} Rs.{{ train.seats[code][1] }}{% else %}N/A{% endif %}</td>
+      {% endfor %}
+      <td><button class="book" type="button" onclick="openSeats('{{ train.number }}')">Booking</button></td>
+    </tr>
+    {% endfor %}
+  </table>
+</main>
+
+<div class="el-dialog__wrapper" id="seats" role="dialog" aria-modal="true" aria-label="Select Seat Type">
+  <div class="el-dialog">
+    <h3>Select Seat Type</h3>
+    <div id="choices"></div>
+    <button type="button" onclick="closeSeats()">Cancel</button>
+    <button type="button" onclick="confirmSeat()">Confirm</button>
+  </div>
+</div>
+
+<script>
+const TRAINS = {{ trains_json | safe }};
+const NAMES = {{ seat_names_json | safe }};
+let train = null, radio = '';
+function openSeats(number) {
+  train = TRAINS.find(t => t.number === number);
+  const box = document.getElementById('choices');
+  box.innerHTML = '';
+  radio = '';
+  for (const [code, [count, fare]] of Object.entries(train.seats)) {
+    const label = document.createElement('label');
+    label.className = 'el-radio';
+    label.setAttribute('role', 'radio');
+    label.tabIndex = -1;
+    label.dataset.code = code;
+    label.innerHTML = '<span class="el-radio__input"><input type="radio" aria-hidden="true" tabindex="-1" class="el-radio__original" value="' + code + '"></span>'
+      + '<span class="el-radio__label">' + NAMES[code] + '<span class="selectPrice">Rs.' + fare + '.0</span></span>';
+    label.addEventListener('click', () => pick(code));
+    box.appendChild(label);
+  }
+  // As the live site does: the first class with seats is ticked when it opens.
+  const first = Object.entries(train.seats).find(([, [count]]) => count > 0);
+  if (first) pick(first[0]);
+  document.getElementById('seats').style.display = 'block';
+}
+function pick(code) {
+  radio = code;
+  for (const label of document.querySelectorAll('#choices .el-radio')) {
+    const on = label.dataset.code === code;
+    label.classList.toggle('is-checked', on);
+    label.querySelector('input').checked = on;
+    if (on) label.setAttribute('aria-checked', 'true'); else label.removeAttribute('aria-checked');
+  }
+}
+function closeSeats() { document.getElementById('seats').style.display = 'none'; radio = ''; }
+function confirmSeat() {
+  // The live Confirm keeps the class and opens /booking; nothing is ordered.
+  if (radio) location.href = '/booking?train=' + encodeURIComponent(train.number) + '&seat=' + radio
+    + '&day={{ day | urlencode }}';
+}
+</script>
+</body>
+</html>

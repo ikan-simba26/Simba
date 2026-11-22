@@ -160,7 +160,10 @@ def test_an_order_is_placed_behind_the_final_screen_and_finishes_with_its_number
     finals = [s for s in steps if s.get("final")]
     assert len(finals) == 1, [s["instruction"] for s in steps]
     assert "Place order" in finals[0]["instruction"]
-    assert person.payload_of("task.completed")["findings"][0]["value"] == "Order number: 4711"
+    # The value under the page's own name for it (2026-11-22), and the
+    # booking card still finds the number by that name.
+    found = person.payload_of("task.completed")["findings"][0]
+    assert (found["label"], found["value"]) == ("Order number", "4711")
 
 
 def test_dont_do_it_changes_nothing(site):

@@ -157,7 +157,35 @@ async def find(page: Page, kind: str) -> Target:
             except PlaywrightError:
                 continue
         return Target("code")
+    if kind == "signin":
+        found = page.locator(SIGN_IN_BLOCK)
+        try:
+            for index in range(await found.count()):
+                if await found.nth(index).is_visible(timeout=500):
+                    return Target("signin", locator=found.nth(index))
+        except PlaywrightError:
+            pass
+        return Target("signin")
     return Target(kind)
+
+
+#: A form, or a dialog, holding a password box the person can see.
+SIGN_IN_BLOCK = ("form:has(input[type=password]:visible), "
+                 "[role=dialog]:has(input[type=password]:visible), "
+                 ".el-dialog:has(input[type=password]:visible)")
+
+
+async def asks_to_sign_in(page: Page) -> bool:
+    """Whether the page shows a password box to sign in with (2026-11-22). A
+    sign-up form, with its "confirm password", is not a sign-in."""
+    try:
+        return bool(await page.evaluate("""() => {
+          const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+          const boxes = [...document.querySelectorAll('input[type=password]')].filter(shown);
+          return boxes.length === 1;
+        }"""))
+    except PlaywrightError:
+        return False
 
 
 async def kind_of_page(page: Page) -> str:
