@@ -1,6 +1,68 @@
 # Showing SIMBA in eight minutes
 
-## The walkthrough as of 20 November 2026 (start here)
+## Run it (the build of 22 November, evening)
+
+1. In PowerShell, in `D:\simba`: `.\run.ps1`. Wait for "ready - type a goal in the SIMBA window".
+   The overlay is the built one (`frontend/dist`); after changing `frontend/src`, run
+   `npm run build` in `frontend` first.
+2. If SIMBA's window was minimised, bring it back from the taskbar: SIMBA waits while it is
+   minimised ("I waited while the window was closed").
+3. Stop: Ctrl+C in that PowerShell.
+
+Tests behind this build: `backend\venv\Scripts\python.exe -m pytest backend\orchestrator\test_rail_booking.py backend\orchestrator\test_lookup_repairs.py backend\orchestrator\test_class_choice.py -q`.
+
+## Three things to show from this build
+
+**1. A train's real fare, and the class asked as the site asks it (live).** Type "Book me a
+train from Lahore to Karachi next Friday on Pakistan Railways"; Yes, go ahead; LAHORE JN.;
+KARACHI CANTT. Every train card says "from Rs…" (its cheapest class) and both times, "20:40
+13:50 (next day)". Press **Green Line 6DN** ("from Rs.5600"). SIMBA asks **Which class would
+you like?** with the site's four classes and their fares; press Economy. The ticket says Seat
+Economy (Seat). "Press Confirm." is an ordinary step: that Confirm only keeps the class (read
+from the site's own code). Then the site asks for a sign-in, and SIMBA hands it over: "Please
+sign in to the website here. I can't see your password." **Stop there in a demo** (or sign
+in; SIMBA carries on to passenger details). Never press Do it on the payment screen.
+
+**2. The review checks the site's own summary (the improvement chosen on 22 November).** On
+the local copy of the booking whose summary states another class's fare:
+`.scratch\evidence\review_before_after.py` prints the final screen before and after, and
+`.scratch\evidence\review-before.png` and `review-after.png` show it in the app: after, "✓
+Checked on the website's page: You chose, Seat type" and, in amber, "Not shown on the
+website's page - check before you go on: Price: Rs.5600.0".
+
+**3. An answer read off the official page, named as the page names it (live).** The
+two-minute version below.
+
+## The two-minute version (22 November 2026, for the defense)
+
+Run once in the real window on 22 November, live. Before starting: `.\run.ps1`,
+the home screen up, and FCCU's Bachelor's page
+(`fccollege.edu.pk/bs-programs/`) open in a browser beside it.
+
+| Time | Do | Say |
+|---|---|---|
+| 0:00 | Show FCCU's real page: scroll to the TIMELINE | "A student wants one date: when do I have to apply? This table has nine dates in three cycles: deadlines, entry tests and merit lists. The menu link to this page sometimes leads to 'Page not found'." |
+| 0:20 | In SIMBA press the chip **Admission deadlines**, then **Yes, go ahead** | "SIMBA opens the real site behind this screen. The person sees one line at a time." (The checklist runs by itself: Admissions, Bachelor's Programs.) |
+| 0:25–1:15 | Wait (live, 50–65 s) | "Nothing is clicked that changes anything. It only reads. If a move fails it tries once more, then says so." |
+| 1:15 | The answer | "Three deadlines, each under the page's own words: Deadline for Nov applications, Nov 24; Dec 10; and the last, Jan 5. Not the test dates." |
+| 1:25 | **See it on the real page** | "This is how you check it. What it read is ringed on the live page: the three deadline rows. The test dates, Dec 5, 12 and Jan 7, are not ringed." |
+| 1:40 | **Back to the answer** | "If the model offers the December test date as the deadline, SIMBA sends it back: the page doesn't put 'Deadline' before Dec 12. If the page doesn't say it, SIMBA stops and says nothing was changed, rather than guess." |
+| 1:50 | Close on the number | "On today's live checks, 10 out of 10 answers matched what a person read off the page, across FCCU, the passports office and a bookshop. That's two runs of each of five tasks: a start, not a rate." |
+
+**When it is ambiguous** (if asked, or if there is time): "Find the price of
+the book The Alchemist on Readings" shows **Which one?** with each edition and
+its price; the person chooses, and the price is the same on every screen
+after (about 1.5 min).
+
+**If FCCU is slow or down:** SIMBA stops with "I'm stuck, so I've stopped.
+Nothing was changed." Say that this is the designed ending, then use the
+passport question: "How long does an urgent passport take, according to the
+passports website?" (about 40 s; answer: 5 working days).
+
+**Not verified for the demo:** a booking. On 22 November the live Railways
+booking stopped at the class choice (BUGS.md R8).
+
+## The walkthrough as of 20 November 2026
 
 Everything in this box was run in the real window on 20 November 2026 with the
 real backend and model (OpenRouter, Claude Haiku). The longer script further

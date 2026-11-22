@@ -7539,3 +7539,92 @@ The words (`CHANGE_WORDS`, `CART_EDIT_WORDS`, `PAYMENT_WORDS`, `PAY_WORDS`, `BLO
 - **A card shows the price paid, not a crossed-out one**, and puts the price under the name so neither is cut.
 - **"Show all N"** under a list of results (trains), opening them in place, scrolled inside the answer so the way on stays on screen.
 - **The proof picture leaves 160 px above the first ring** and measures the rings again after scrolling; a ring whose target is covered is dropped rather than drawn over the cover.
+
+## The live checker judges the answer (2026-11-22)
+
+**Date:** 2026-11-22
+
+**The brief.** Raham: "fix the checker", so that a live pass means the answer was right (BUGS.md E1).
+
+**Decisions made that were not asked for (flagged for review):**
+
+- **The checker keeps a look-up's answer** in `logs/live_checks/` (300 characters; the logs are not committed). Until now it kept only SIMBA's own words, "never what is on the website". Question: may a result hold the website's answer? Options: (a) no, and read wrong answers from the model log by hand, as on 21 November; (b) yes, for every run; (c) yes, for look-ups only. Chosen: (c): a look-up's answer is public (a price, a deadline, a fee), and without it a wrong pass cannot be found afterwards; a final screen's details can be the person's own (a passenger's name), so for an order or a form nothing of the page is kept, only why it failed (a pattern that was missing, or the words a `reject` pattern matched, such as another book's title). Cost: a wrong final screen is still read by hand.
+- **Two kinds of task.** `checks: "answer"` where a person has read the right answer off the page (Readings Rs.2065, FCCU's three deadlines and Dec 10, the passport fee and time, the Readings order's book), with the day in `checked`; `checks: "shape"` where it cannot be known ahead (train counts, listings, Dawn's top story) and the table says "shape only". **`fccu-cs-spring` was moved to shape**: no person has read "not open" off FCCU's page, only SIMBA has said it.
+- **A pinned answer fails when the website changes** (Readings' price): a fail there means "read the page again", which is why `checked` is kept. Considered: a range of prices (would pass another edition at a near price).
+- **The Readings order must name the book on its final screen**, either spelling (the site writes "Gitnajali"): that is the final-step rule's "what"; if the final screen does not name it, that is a failure of the rule, and the checker now says so.
+- **OLX's answer must say it is a laptop** (a brand or the word); a listing named only by its processor would fail and needs reading by hand.
+
+## Product direction and the named answer (2026-11-22)
+
+**Date:** 2026-11-22
+
+**The brief.** Raham asked for a product direction (who would pay, what to build next), a reproduction of the known issues on live sites, the furthest railway checkout stage (stopping before any payment), and the highest-impact fix for the recommended direction, verified in the real window.
+
+**Recommended, for the team to agree (flagged):** SIMBA as **verified answers from official websites**, starting with admissions facts with proof; booking and shopping stay as what it can also do (`docs/product-direction.md`). Options compared: assisted booking (Railways), live price checks (shops), verified answers (FCCU, passports). Cost: the defense story leads with a read-only flow rather than a booking; the advisor's direction of 12 November asked for live doing, which Railways and Readings still show.
+
+**Decisions made that were not asked for (flagged for review):**
+
+- **An AI answer may name each value as the page does** ("Deadline for Dec applications: Dec 10, 2026"), and the name is checked to be on the page right before the value: within 16 characters in the page's text, the cell before it or the column heading in a table, or a label's pair. Options: (a) values bare, as before (the deadline and the test date of one month look alike); (b) names the model writes, unchecked (it could put the deadline's name on the test's date); (c) checked names. Chosen (c). Cost: a page that puts a name further from its value (a long gap) gives no name, and the value is shown under "What I found" as before.
+- **A value given bare takes the page's own name when exactly one table row or label holds exactly that value** (`name_of`). Never when it is in two places. Cost: none seen; a value in a sentence rather than a row gets no name.
+- **One value for a thing the person chose keeps the thing's name** (Readings: "Rs.2065 / The Alchemist"); the page's names are used for look-ups that chose nothing, and for several values.
+- **The model's answer now shows "Price" over "Rs 1450", not "Price: Rs 1450" under "What I found"** (`test_recipes.py`, `test_live_doing.py` updated to the new form). The booking card reads each value with its name, so "Order number: 4711" still gives the number.
+- **A month in a goal finds its short form on a page** (December, Dec), and a piece of a long run of text comes with its neighbours in that run.
+- **Uses `content._tight` from perception** (Nahail's module), read-only, so a name and a value are found beside each other exactly as `Content.shows` finds an answer. Nahail to confirm, or to make it public.
+
+
+## The Railways class choice (2026-11-22, afternoon)
+
+**Date:** 2026-11-22
+
+**The brief.** Raham: "Yes, fix the class choice" (BUGS.md R8): SIMBA refused the model's question about Pakistan Railways' class dialog, and the live booking stopped there.
+
+**Decisions made that were not asked for (flagged for review):**
+
+- **Radio buttons a question is about are its buttons.** Only an open dialog's own when one is on top; one group by the page's `name`: the group of the radio the model named, else the only group of two or more, else the group the question names most (two or more of its words), else none. Options: (a) only drop-downs and cards, as before (the booking stops); (b) every radio on the page (the day radios behind the dialog would be offered); (c) this. Cost: a question that names no group, on a page with two groups and no dialog, still goes back to the model.
+- **The question loses the list of options after its colon** ("Which class would you like: Economy Rs.5600, ..., or AC Business Rs.14600?" is "Which class would you like?"), since the buttons give them.
+- **A radio press counts as progress once**, like a box filled: it changes nothing a page signature holds, and the model was told "Your last action changed nothing". A second press of the same radio on the same page is still a stall.
+- **A ticked radio or checkbox is marked `[checked]` in the list the model reads** (prompt text, additive). It shows for real inputs only: an ARIA `role="radio"` label (Element UI, the site's own) holds no tick in perception's reading. Reading `aria-checked` in `serializer._value` would show it there too; that is Nahail's module, so it is **flagged, not done**.
+- **A second question about a set the person already answered goes back to the model** ("The person already chose ..., and it is ticked on the page. Do not ask again") when the page holds that choice ticked, asked of the page with `loop.already_chosen`. Twice at most (the same budget as an ask with nothing to choose between). Cost: if the model keeps asking, the run stops as before.
+- **A radio choice tells the card "Class: Economy (Seat)" and "Price: Rs.5600.0"**: the thing asked for, named from the question ("Which class would you like" gives "Class"), and the option's own price apart. Before, the whole question was the name and the ticket put the class in Train and kept the train card's fare as the total. A question with no such noun keeps the old name.
+- **On the ticket, a class fills Seat, not Train** (`frontend/src/journey.ts`, Aly's module: the word "class" moved from the ride's words to the seat's). Aly to confirm.
+- **Not pressed:** SIMBA's final screen for the site's class Confirm was reached live and left; "Do it" on a live site is the person's. Whether a Confirm that only chooses a class should have a final screen at all is a question for the team (BUGS.md R12).
+
+
+## Taking over for the evening: railway accuracy, the booking summary, look-ups, tests (2026-11-22)
+
+**Date:** 2026-11-22 (17:50 to 19:30)
+
+**The brief.** Raham, away: fix R10 and R12, take Railways to the official booking summary (sign-in, codes and CAPTCHAs handed to him), repair the live look-up failures (passports, OLX, FCCU, Readings, APPLY NOW), the press guard, waits and the failing tests; choose and build one improvement; run the answer-checked live tasks three times; record why.
+
+**The improvement chosen: the final review checks the person's choices against the site's own page.** Before, a final screen repeated what the person chose ("Seat type: Economy (Seat)", "Price: Rs.5600.0") next to the page's amounts, and nothing compared them: a site that had changed the class or the fare on the way would go unnoticed on the one screen where the person decides. Now the review adds "Checked on the website's page: You chose, Seat type, Price" and, for any choice the page does not state, "Not shown on the website's page - check before you go on: Price: Rs.5600.0". Read from the page's text (the open dialog's when one is on top), never from what anyone typed; the person's own details are never checked or sent anywhere. Options considered: (a) station questions with each station's number of trains (R9): useful, but needs a second live search per question; (b) a "checked at" time on answers: easy, adds little; (c) this. Chosen because it makes the booking more accurate and easier to verify on exactly the screen where it matters, reuses the final screen and `amounts_on_page`, and can be shown before and after on the fixture. **Cost:** an extra line on every final screen; a choice the page words differently (an abbreviation) shows as "not shown" and asks the person to look, which is the safe side; it says, never decides.
+
+**Decisions made that were not asked for:**
+
+- **A dialog's Confirm that only confirms a choice gets no final screen** (`loop.only_chooses`, `safety.CLEARED_CHOICE`). Read from the site's own code: Pakistan Railways' class Confirm is `backSeatPage`, which checks the buyer, keeps the class in the browser and opens `/booking`; nothing is ordered. Believed only for one click on Confirm/OK/Select/Continue inside a dialog with two or more choices, one ticked, no box to type in, and no words of paying, ordering, deleting or signing up. The press that books or pays keeps its final screen.
+- **A press whose own words say pay or payment is never "only moving on"** ("Proceed to Payment" on the booking summary). It gets the final screen, so the person decides on the site's summary. Readings' "Proceed to checkout" is unchanged.
+- **A sign-in on a live site, on a goal that does something, is handed to the person** (the help-me step, kind `signin`; `HandOver.kind` gained the value `signin`, additive). SIMBA never types or reads the password and carries on when the sign-in form is gone. A look-up never hands one over (portals show login boxes on their home pages).
+- **A hand-over that times out says so** ("I stopped because nothing happened on the page for 20 minutes"), not "I've stopped, as you asked".
+- **A train row's card is "from" its lowest fare** (R10); the chosen card's name and price are two facts; a later fact of the same name replaces the earlier (the class's "Price: Rs.5600.0" replaces "Price: from Rs.5600").
+- **A card's name reads a cell's own words too**, so the live Time cell "20:40 13:50 <small>+1</small>" gives "20:40 13:50 (next day)", not "20:40 +1"; a count before the first fare ("264 Rs.11650", seats left) is dropped from a table row's name.
+- **The review reads only the open dialog** when one is on top, without its unticked choices; a bare number is never an amount's label; amounts already in the review are not repeated (R12).
+- **The ticket says "To check" on a final screen and "Confirmed" only with the site's own booking number** ("Complete" before).
+- **An ignored press is said** ("That had only just appeared. Press it again."), with the button outlined; before, nothing happened.
+- **Look-ups:** a link whose address is a picture is refused (W3); an answer while a typed search has not been sent is sent back once (O4); a link that leads to "Page not found" is left by going back and never pressed again (C2); on a look-up any ordinary web link may be opened without a final screen, another website's included (W4: FCCU's "APPLY NOW"); a price read off a list of several editions at different prices is read on the exact edition's own page, or "Which one?" is asked; "price", "cost" and like words no longer count as what a card is about (Readings' "Watch Hollow").
+- **A question is answered on an answer card**, never an empty "Your order" or "Your form".
+- **"Make me an account" is a goal that does something** (`DOING_GOAL`), and "we sent you a verification link" is the site taking a sign-up.
+- **The person paid on the page themselves**: after the card hand-over, a page that already says it is paid is reported as paid, not asked to pay again (H1).
+- **Tests:** `FakeConnection.poll` returns nothing (the cause of the two `test_sign_up` failures); every test has its own recipes and profile (`conftest.py`).
+- **The replica of Railways gained the live booking's shape** (`/buy`, `/booking`, summary; `/pay` refuses), and a switch (`RAILWAYS_TRAP_FARE`) whose summary states another class's fare, for the review's check.
+- **Restoring the minimised SIMBA window** from a script (the Windows call on the host's own window, found by the PID on CDP port 9222): SIMBA rightly waits while its window is minimised, and the machine had minimised it while Raham was away. Only the window this work started; nothing else on the machine.
+
+**Later the same evening (from the live checks):**
+
+- **A search form's Submit is a look on any goal**, an order's too (Readings' Advanced Search "Submit" got a final screen on "Order me Gitanjali…"). A link on a goal that does something still gets one. `test_only_looks.py`: two tests changed to the new rules (this one and W4's link to another website).
+- **"Pay" and "payment" only** decide that a press leaves for paying; the first version also caught "Buy Now" (T2).
+- **The final review names what is being ordered**, by the label of the result link that opened it (or its page's heading), when nothing else in the review names it. Readings' checkout lists the book without its name beside a price.
+- **A price answer on a look-up must stand next to what the goal names** (within 160 characters of one of its words on the page), else it is sent back once. Written on a wrong reading of an OLX run (its "Rs 5.70 Lac" was a laptop, not a car); kept because it is right in general, and OLX passes with it (2 of 2).
+
+- **The near-goal price check applies only to a goal that asks what something costs**
+  (price, cost, rate, cheapest, fee, how much). Found by the regression run: a price answer to
+  "When is Boxing Day?" was sent back. Cost: a goal that asks for a price in other words
+  ("what does X go for") is not checked.

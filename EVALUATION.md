@@ -9791,3 +9791,134 @@ Real SIMBA window, `run.ps1`, OpenRouter `anthropic/claude-haiku-5.5`, `tools/ev
 **Tests added:** `test_which_one.py` +2, `test_proof.py` +1, `test_calm_planner.py` +2, `test_open_address.py` 3, `test_only_looks.py` 5, `frontend/test_build_card.py` +2, `frontend/test_closing.py` +3. A timing test (`test_a_page_is_read_once_it_has_stopped_arriving`) caught a name clash of mine (`SETTLE_JS` defined twice): 6.26 s against its 6.0 limit, three times; fixed by renaming.
 
 **Whole suites after the fixes (2026-11-21):** backend 1544 passed, 3 failed, 9 skipped, 2 deselected (H1's two hanging hand-over tests), 32 min 47 s. The 3: the two known `test_sign_up` tests (`'Person' object has no attribute '_websocket'`, failing since `ca666cf`), and `test_ai_settings::test_a_key_set_up_in_the_app_wins_over_env`, which passes alone (order-dependent in the full run; not touched today). Frontend 765 passed, 4 failed, 5 skipped, 29 min 45 s: the 4 were `test_everything_on_an_ending_leads_somewhere` on the train endings, meeting the new "Show all" button; the test now says what it does (more tickets, "Show fewer", the way on kept), and those endings' 76 tests pass.
+
+## 2026-11-22 — the live checker judges the answer, not the screen
+
+No live run today; this changes how live runs are judged (BUGS.md E1, DECISIONS.md 2026-11-22).
+
+**What the old checker's passes are worth.** It matched each task's pattern against the whole screen, which holds the goal. Of the 15 tasks, **5 had patterns that match their own goal**, so on those any closing (or final) screen passed: `pakwheels-car`, `zameen-rent`, `dawn-top-story`, `fccu-apply`, `railways-book`. On a sixth, `readings-price`, any price passed, and **2 of its 3 checker passes on 2026-11-21 were the wrong book**. The live pass figures from 18 to 21 November for those six tasks are upper bounds, not rates; the others (FCCU deadlines, passports, Railways' "There are N trains") had patterns specific enough that the goal could not satisfy them.
+
+**Now:** 7 tasks are judged against a known right answer (`checks: answer`), 8 by the answer's form only (`checks: shape`, marked "shape only" in the table).
+
+**Tests:** `tools/evaluation/test_live_check.py` 16 passed (11 of them failed on the old checker); the answer and final-screen readers against the built overlay, 2 passed. Recorded answers from 18 to 21 November re-judged by hand-entered text: 9 of 9 as a person would judge them (the Translation at Rs.1660 and the crossed-out Rs.2295 fail).
+
+**Not done:** the 3-runs-per-task table with this checker.
+
+## 2026-11-22 (later) — live reproduction, the named answer, and a live set
+
+Real SIMBA window, `run.ps1` (restarted for each code change), OpenRouter `anthropic/claude-haiku-5.5`. Reproductions driven over CDP by a scratch observer that presses what `live_check` presses and saves each overlay screen (`.scratch/product/`, ignored); measurements by `tools/evaluation/live_check.py` with the answer-checking judge. Results in `logs/live_checks/2026-11-22.jsonl`.
+
+**Reproduced, one run each, before any change:**
+
+| Issue | What happened live | Seconds |
+|---|---|---|
+| Book prices between screens | "Which one?" card, "So far" and the answer all Rs.2065 for The Alchemist: **consistent** (R5 holds) | 163 |
+| FCCU December deadline | **failed**: final screen for "APPLY NOW" (application site); the model was shown the timeline cut at "Deadline for Dec" (F2) | 116 |
+| Railways departures, to Karachi City | 1 train (38DN) | 66 |
+| Railways departures, to Karachi Cantt | 8 trains, fastest 6DN 17 h 10 min | 77 |
+| Railways checkout | 8 trains as "Which one?" → 6DN → Booking → class choice (4 classes, Rs.5600 to Rs.14600) → **stopped**: SIMBA refused the model's class question (R8) | 188 + 15 |
+
+**Furthest confirmed live checkout stage on Pakistan Railways: the class choice after Booking.** Not reached: sign-in, passenger details, the site's summary, payment. Nothing was booked or paid.
+
+**After the fix (named answers, whole timeline):** FCCU December deadline, observer runs: 2 of 2 right (58 s, 51 s), the second named "Deadline for Dec applications"; general deadline question 1 of 1, all three cycles named, proof picture ringing the three deadline rows only.
+
+**Live set with the answer-checking checker, after the fix, 2 runs each (stack restarted):**
+
+| Task | Right | Median s | Answer shown |
+|---|---|---|---|
+| readings-price | 2 of 2 | 98 | Rs.2065, The Alchemist |
+| fccu-deadline | 2 of 2 | 49 | Dec 10, 2026 · Deadline for Dec applications |
+| fccu-deadlines | 2 of 2 | 63 | the three cycles, each named |
+| passports-fee | 2 of 2 | 64 | Rs.13,500/- (no single name on the page: "What I found") |
+| passports-urgent | 2 of 2 | 40 | 5 working days (run 2 named "Urgent", its column) |
+
+**10 of 10 right** against answers a person read off the pages (7 answer-checked tasks exist; these 5 are the look-ups among them). **Read with its limits:** 2 runs per task, one model, one afternoon; the 3-runs table is still to do; the order and form tasks and the shape-only tasks were not run; no human participant was involved.
+
+**Tests:** `test_labelled_answer.py` 10 (written first: on the old code the file did not import, as `tie` did not exist; a month name defined twice then broke 2 of them, fixed by renaming). Three existing tests updated to the named form (`test_recipes.py` 2, `test_live_doing.py` 1). In a 21-file run of the AI-planner tests before that update: 268 passed, 7 failed: those 3, the 2 known `test_sign_up`, and 2 `test_calm_planner` tests that pass alone (order-dependent, R11). **On the final code, the same 21 files plus `test_live_check.py`: 290 passed, 2 failed (the known `test_sign_up` pair), 2 skipped, 9 min 0 s**; the two `test_calm_planner` tests passed this time, so they are intermittent.
+
+
+## Railways class choice, live (2026-11-22, afternoon)
+
+Real window, run.ps1, live Pakistan Railways, OpenRouter `anthropic/claude-haiku-5.5`, goal "Book me a train from Lahore to Karachi next Friday on Pakistan Railways", the person's answers pressed by a scratch driver (`.scratch/product/drive.py`): Lahore Jn., Karachi Cantt, the 6DN card, Economy. Nothing past SIMBA's final screen was pressed.
+
+| Run | Code | Class question | After the choice | Ended |
+|---|---|---|---|---|
+| 07:18 (before) | morning | refused 3 times ("nothing to choose between") | — | stuck, "I'm stuck, so I've stopped" |
+| 13:15 | radios asked | asked once, 4 buttons, Economy pressed | press skipped (already ticked); model asked again | waiting on the second question |
+| 13:26 | + `[checked]`, radio counts as progress | asked once | model went on to Confirm | SIMBA's final screen; ticket: Train "Economy (Seat) Rs.5600.0", Total Rs.11650 (wrong) |
+| 13:36 | same | asked once | model asked again (ARIA radios carry no tick in the reading) | waiting on the second question |
+| 13:43 | + tick asked of the page, class and price as facts | asked once | straight to Confirm | **SIMBA's final screen; ticket Train 6DN, Seat "Economy (Seat)", Total Rs.5600.0** |
+
+The model was asked 2 times between the 6DN card and the final screen in the last run (13:43:00, 13:43:11). Sample: 5 runs, one route, one train, one class; the last one on the final code. **Not verified:** any class other than the one ticked when the dialog opens (Economy); what the site does after Confirm (sign-in is expected); the booking's summary; any other train or date.
+
+**Tests:** `backend/orchestrator/test_class_choice.py` 7 (new; the ARIA case fails with the old check, run 13:38), `frontend/test_build_card.py` +1 (the class is the seat and its price the total).
+**Run on the final code:** the 21 AI-planner test files (now with `test_class_choice.py`), `frontend/test_build_card.py`, `frontend/test_closing.py` and `tools/evaluation/test_live_check.py`: **344 passed, 2 failed (the known `test_sign_up` pair), 11 min 27 s.**
+
+
+## The evening of 22 November: live checks, the Railways stages, the review's check
+
+Real window, `run.ps1`, OpenRouter `anthropic/claude-haiku-5.5`, the answer-checking live
+checker (`tools/evaluation/live_check.py`, log `logs/live_checks/2026-11-22.jsonl`). The
+stack was restarted for each change below; the code moved during the evening, so each line
+says which.
+
+**Answer-checked tasks, three runs each:**
+
+| Task | Passed | Median s | Code | Notes |
+|---|---|---|---|---|
+| readings-price | 3 of 3 | 67 | 18:55 build | "Rs.2065 The Alchemist" each time |
+| fccu-deadline | 3 of 3 | 52 | 18:55 build | |
+| fccu-deadlines | 3 of 3 | 70 | 18:55 build | |
+| passports-fee | 3 of 3 | 58 | 18:55 build | |
+| passports-urgent | 3 of 3 | 36 | 18:55 build | |
+| readings-order | 0 of 3, 0 of 3, 0 of 3, 0 of 3, then **3 of 3** | 64 | final | see below |
+
+**On the final code, once each:** readings-price, fccu-deadline, fccu-deadlines,
+passports-fee, passports-urgent: 5 of 5; olx-price 2 of 2 (shape).
+
+**readings-order, what failed on the way.** (1) 0 of 3: the new "a press whose words say pay
+is not only moving on" used a word list holding "buy now", and Readings' Buy Now got a final
+screen (T2; narrowed to pay/payment). (2) 0 of 3: every run reached SIMBA's final screen for
+**Place Order** with total, subtotal and shipping, but the book was not named: the review's
+new "an amount once" dropped the book's line (Rs.315, the same as the subtotal) and the
+checkout does not otherwise name it. (3) 0 of 3 twice more while the item's name was taken
+from the book page's headings and title, which do not name it. (4) **3 of 3** once it is
+taken from the result link that opened the book: "Gitnajali (Song Offerings) (Readings
+Classics)" (the site's spelling) on the final screen. Each run ends at SIMBA's final screen;
+nothing was ordered.
+
+**Shape tasks, for the repaired look-ups:** fccu-cs-spring 2 of 2; fccu-apply 1 of 2 (one
+timeout, not looked into); olx-price 0 of 2 at 19:20 (one answer without the word "laptop",
+one timeout), 2 of 2 on the final code. OLX's "Rs 5.70 Lac" was a Lenovo Legion laptop, not a
+car, as first written in BUGS.md that evening.
+
+**Railways, the furthest stage.** Live (18:46 to 18:54): Lahore Jn. to Karachi Cantt,
+Friday 27 November; the cards "from Rs.…" with both times and "(next day)"; Green Line 6DN
+"from Rs.5600"; the class asked once; Economy; "Press Confirm." as an ordinary step (the
+site's `backSeatPage`: keeps the class, opens /booking); the site's "session expired", SIMBA
+pressed its "Re-login"; **the sign-in handed to Raham**, where the run waits. On the replica
+of the live shape (`replicas/railways` /buy, `test_rail_booking.py`): passenger details typed,
+the booking summary, **SIMBA's final screen for "Proceed to Payment"**, "Don't" sends
+nothing (/pay never requested).
+
+**The review's own check, before and after** (`.scratch/evidence/review_before_after.py`,
+pictures `review-before.png`, `review-after.png`): on a summary that states another class's
+fare, before: the review repeats "Price: Rs.5600.0" and nothing else; after: "✓ Checked on the
+website's page: You chose, Seat type" and, in amber, "Not shown on the website's page - check
+before you go on: Price: Rs.5600.0". On the true summary: "Checked … Seat type, Price".
+
+**Not verified:** sign-in and anything past it on the live site (Raham's); a class other
+than the one ticked when the dialog opens; the 18:55 look-up table was run before the last
+changes (the final code ran each look-up once); fccu-apply's timeout; no person used it.
+
+**The broader regression run on the final build** (stack stopped, `pytest backend tools` then
+`pytest frontend`; one combined run fails collection on two files named `test_checklist.py`):
+backend and tools **1870 passed, 3 failed, 9 skipped** in 40 min 21 s; frontend **773 passed,
+5 skipped** in 29 min 35 s. The three failures, then fixed and re-run (the five files, 102 of 102):
+(1) `test_llm_loop::test_what_just_failed_is_not_offered_again`: tonight's unsent-search note read
+`self.page`, which the plain `LLMPlanner` does not have; (2) `test_open_goal::test_an_answer_the_
+page_shows_only_in_its_text_is_accepted`: tonight's near-goal check held a price answer to a goal
+that asks no price ("When is Boxing Day?"); it now applies only to a goal that asks what something
+costs (`PRICE_ASKED`); (3) `test_ai_settings::test_a_key_set_up_in_the_app_wins_over_env`: passes
+alone; in the full run an earlier test had loaded the real `.env`, whose OpenRouter key and
+`SIMBA_LLM_FIRST` put OpenRouter first. Not tonight's code; the test now clears both.

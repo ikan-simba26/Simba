@@ -244,3 +244,75 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 
 ### Trains: only one of eight shown
 - **Found by Raham:** "There are 8 trains" showed the fastest and "and 7 more", with no way to see the others. **Fix:** "Show all 8" opens every train in place, scrolled inside the answer, the fastest still marked; "Show fewer" folds it (`App.tsx` Tickets). `frontend/test_closing.py` +3 (each window size). **Status:** fixed. Choosing a train to book on the live site needs Raham signed in (not started).
+
+## The live checker (22 Nov)
+
+### E1 — The live checker passed answers that were wrong, or not answers at all
+- **Found:** reading the 21 November live runs by hand (EVALUATION.md, 2026-11-21): two Readings runs gave the wrong book, "The Alchemist (Translation)" at Rs.1660, and the checker passed both, since its pattern was only "a price". Looking further: it matched the **whole screen**, which since 18 November holds the task's goal in the rail beside the answer. Five tasks' patterns match their own goal (`pakwheels-car` "alto", `zameen-rent` "rent", `dawn-top-story` "story|dawn", and the two order tasks `fccu-apply`, `railways-book`), so on those any closing or final screen passed.
+- **Fix:** `live_check.judge` reads only the answer (heading, sentence and findings: `ANSWER_JS`) or the final screen's sentence and details (`FINAL_JS`); a task may need several patterns (`expect` as a list) and may `reject` one (another edition, the crossed-out price); `checks` says whether the right answer is known (`answer`, with the day a person read it off the page) or only its form (`shape`). Each run now keeps the answer it was judged on (300 characters) and why it failed.
+- **Proof:** `tools/evaluation/test_live_check.py` 16 (11 failed on the old checker), including that no task passes on its own goal's words; the two readers checked against the built overlay (`frontend/test_closing.py`, `frontend/test_build_card.py`, +1 each). Recorded answers re-judged: the Translation and the crossed-out Rs.2295 now fail, the right Rs.2065, FCCU's three deadlines, the passport fee and time pass. **Status:** fixed; not yet run live.
+
+## Live reproduction (22 Nov), real window, stack restarted
+
+### F2 — FCCU: the timeline reached the model cut at "Deadline for Dec"
+- **Live, 2026-11-22, 07:06:** "When is the deadline for December Bachelor's admissions at FCCU?" ended on a final screen for "APPLY NOW" (the application site, another domain; the gate rightly held it; nothing pressed). The model's last reason: "The December deadline date is cut off on this page". **Cause, from the model log:** the timeline is one run of text with no full stops; `about_the_goal` splits such runs into 200-character pieces and chose only the first, which ends at "December 2026 FEAT Deadline for Dec"; "December" in the goal did not match "Dec" on the page. **Fix:** a chosen piece brings the pieces either side of it in its run, joined back into one line; a month in a goal also finds its short form (`llm_loop.about_the_goal`, `_term_pattern`). **Proof:** `test_labelled_answer.py`; live after the fix, the December question right 2 of 2 (58 s, 51 s), the general question 1 of 1 with all three cycles. **Status:** fixed.
+
+### F3 — A bare date does not say whether it is the deadline or the test
+- FCCU's timeline gives, for each cycle, "Deadline for … applications", "FEAT Accuplacer" (the test, tentative) and "Merit List to be Displayed". "Dec 10, 2026" alone does not say which, and Dec 12 is the December test. **Fix:** each value of an AI answer is shown under the page's own name for it: the model may write "name: value" (the name must be on the page right before the value, `tie`), and a value given bare takes the name of the one table row or label that holds exactly it (`name_of`). A value under a name the page does not put before it is sent back. **Proof:** live, "Deadline for Dec applications · Dec 10, 2026"; the proof picture rings the three deadline rows and none of the test rows. **Status:** fixed.
+
+### R8 — Railways booking: the class choice is refused, and the run stops
+- **Live, 2026-11-22, 07:18:** Lahore Jn. to Karachi Cantt, Friday 27 November, 6DN Green Line chosen from 8 trains, the site's "Booking" pressed. The site opened a class choice (Economy Rs.5600, AC Lower/Standard Rs.11650, AC Parlor Rs.13200, AC Business Rs.14600). The model asked "Which class would you like…?" three times; SIMBA refused each: "an ask with nothing to choose between" (its card finder found no list on the dialog), and the run ended "I'm stuck, so I've stopped." **The furthest live checkout stage: the class choice.** Sign-in, passenger details, the site's summary and payment were not reached; nothing was booked.
+- **Cause:** the class choice is a set of radio buttons; an ask was answered only from a drop-down's options, an open list's `option`s or result cards. **Fix (13:00–13:45, at Raham's word "Yes, fix the class choice"):** an ask about radio buttons offers them as the question's buttons, an open dialog's own only, one group by the page's `name` (`_radio_choices`); the question loses the list of options after its colon (`_question_alone`); the one chosen is pressed (or left, when already ticked). Found on the way, each live: (a) the press of a radio changed nothing a page signature holds, so the model was told "Your last action changed nothing" (a radio press now counts once, like a box filled); (b) Economy was ticked when the dialog opened, the press was rightly skipped, and the model, shown no tick, asked again: the list now marks a ticked input `[checked]`, and a second question about a set the person already answered goes back to the model when the page holds the choice ticked (the site's radios are Element UI labels, `role="radio" aria-checked`, which the reading holds no tick for, so the tick is asked of the page, `loop.already_chosen`); (c) the ticket took "Which class would you like: Economy (Seat) Rs.5600.0" for the **Train** and kept the train card's Rs.11650 as the **Total**: a radio choice now gives "Class: Economy (Seat)" and "Price: Rs.5600.0", and the ticket puts a class in **Seat**. **Proof:** `test_class_choice.py` 7 (the ARIA case fails on the old check), `frontend/test_build_card.py` +1; live 13:42, 6DN, class asked once, Economy, straight to SIMBA's final screen for the site's Confirm with the ticket "Seat: Economy (Seat)", "Total: Rs.5600.0". **The furthest live checkout stage now: SIMBA's final screen for the class dialog's Confirm**, held there (no "Do it" pressed on a live site); sign-in, passenger details and the site's summary are behind it. **Status:** fixed to that point.
+
+### R9 — "Karachi" becomes a station question with nothing to choose by
+- **Live, 2026-11-22:** the same search gives 1 train to Karachi City and 8 to Karachi Cantt. SIMBA asks "Which Karachi station do you mean?" with only the names; a person who does not know which station has the trains can pick the one with 1. **Status:** open. Options: say how many trains each station has before asking, or search both and show them together.
+
+### R10 — A train card's price is one class's fare
+- "Which one?" showed 6DN at Rs.11650; the same train has Economy at Rs.5600. The card takes the first price in the row (AC Standard). **Status:** open; the card should say "from Rs.5600", or the class first.
+
+### R12 — The class Confirm's final screen: page numbers without names, and "Complete"
+- **Live, 2026-11-22, 13:42:** the final screen for the class dialog's Confirm lists, after the person's choices, "125: Rs.7600", "0: Rs.3750", "47: Rs.7600": seat counts and fares of other trains, read from the results table under the dialog (`amounts_on_page`). The Train row still ends "- Rs.11650" (the card's price, R10). The ticket says "Complete" and "Ready to check" though sign-in and passengers are still to come. Nothing wrong was done (the screen waits for the person), but it is not what the person is deciding. **Status:** open. Options: the page's amounts only from the open dialog when one is on top; a "Confirm" that only chooses (no money, no record) treated as a step of the booking rather than its final screen. The second is a change to the final-step rule's reach, for the team.
+
+### R11 — Smaller things seen today
+- A price look-up shows an empty "Your order" card (Item, Price, Delivery, Payment) on the right while it works: it reads as if something is being ordered. Open.
+- Karachi City's result says "Arrives 08:20" for a 26 h 20 min journey leaving 06:00, without "next day" (Cantt's says it). Open.
+- Readings' "Which one?" showed 12 cards for "The Alchemist", among them "Watch Hollow". Open.
+- Two `test_calm_planner.py` tests failed in a 21-file run and passed when run alone (order-dependent, like `test_ai_settings` on 21 Nov). Open.
+
+
+## The evening of 22 Nov (Raham away): railway accuracy, the summary, look-ups, tests
+
+### R10 — fixed: a train's card was one class's fare
+- **Fix:** a table row holding several fares is "from" its lowest (`cards._FIND_JS`); the chosen card's name and price are two facts, and the class's own price replaces "from" (`loop`, latest fact of a name). **Proof:** `test_rail_booking.py` (6DN "from Rs.5600"; the review's price Rs.5600.0 and never 11650); live 18:51, the 6DN card "from Rs.5600", the ticket "Price from Rs.5600" before the class. **Status:** fixed.
+
+### R12 — fixed: the review listed other trains' seat counts and fares
+- **Fix:** the review's amounts come from the open dialog only, without its unticked choices; a bare number is never a label; an amount already in the review is not repeated (`loop._REVIEW_TEXT_JS`, `amounts_on_page`). The ticket says "To check" on a final screen and "Confirmed" only with the site's own number. **Proof:** `test_rail_booking.py` (no 4900, 8700, 264 or 125 in the review); `frontend/test_build_card.py`. **Status:** fixed.
+
+### R11 (part) — fixed: arrival without "next day"; the empty "Your order" on a look-up
+- Card names read each cell's own words: "20:40 13:50 (next day)" (live 18:51, every Lahore-Karachi card). A goal phrased as a question gets the answer card (`journey.shapeOf`). **Status:** fixed. The Karachi City answer of the fixed plan was already right when the journey time is read.
+
+### R8, continued — the class Confirm, and the furthest live stage
+- Read from the site's own code (`backSeatPage`): the class Confirm checks the buyer, keeps the class and opens `/booking`; nothing is ordered. **Fix:** a dialog's Confirm that only confirms a choice gets no final screen (`loop.only_chooses`). **Live 18:53:** "Press Confirm." as an ordinary step, then the site's "Re-login" (the session had expired), then **the sign-in handed to Raham** ("Please sign in to the website here. I can't see your password."). **The furthest verified live stage: the site's sign-in, after the class Confirm.** Passenger details and the booking summary are verified on the replica (`replicas/railways` /buy, `test_rail_booking.py`): the run stops at a final screen for "Proceed to Payment", and "Don't" sends nothing (/pay never asked for).
+
+### W3, O4, C2, W4, R3 — fixed in the AI planner, on local copies of each case
+- **W3** a link whose address is a picture is refused ("opens a picture, not text"). **O4** an answer while a typed search has not been sent is sent back once; and a price the page does not put next to what the goal names is sent back once (written when OLX's "Rs 5.70 Lac" was taken for a featured car: it was a Lenovo Legion laptop, and the earlier OLX failure was the answer's wording for the shape check). **C2** a link that leads to "Page not found" is left by going back and never pressed again. **W4** on a look-up, any ordinary web link opens without a final screen, another website's included. **R3/R7** a price read off a list of several editions at different prices is read on the exact edition's own page, else "Which one?"; "price", "cost" and like words no longer make a card "about" the goal ("Watch Hollow"). **Proof:** `test_lookup_repairs.py` 5. **Status:** fixed on local copies; the live checks are in EVALUATION.md.
+
+### P1 — fixed: an ignored press was silent
+- The press guard ignores a press on a button that has just moved (a card scrolled into view, live 18:01: 14 ms). Nothing was shown. **Fix:** the button is outlined and a note says "That had only just appeared. Press it again." **Proof:** `frontend/test_press_guard.py` 4. **Status:** fixed.
+
+### H1, the two `test_sign_up` tests — fixed
+- **H1:** the person paid on the page during the card hand-over, and SIMBA then asked to pay again and handed over a second time, where the scripted person waited for ever. A page that already says it is paid is now reported as paid. **`test_sign_up`:** the scripted person had no `poll` (the checklist's Pause), the goal "Make me an account" was taken for a look-up, and "we sent you a verification link" for a refusal: all three fixed. **Proof:** the four tests pass (12 s and 34 s).
+
+### The two `test_calm_planner` tests — not reproduced
+- Run after `test_recipes`, `test_replay` and `test_saved_details`, with the old shared recipe and profile files, they passed (59 and 43 passed). Every test now has its own recipes and profile (`conftest.py`) as a safeguard; the cause is not established. **Status:** open, watched in the regression run.
+
+### T2 — new, fixed the same evening: "Buy Now" got a final screen
+- The rule "a press whose words say pay is never only moving on" first used the word list that includes "buy now"; Readings' Buy Now, which only opens the checkout, got a final screen (live, readings-order run 1, 18:56). Narrowed to "pay" and "payment". **Status:** fixed; readings-order re-run after it (EVALUATION.md).
+
+### M1 — the SIMBA window was minimised while nobody was at the machine
+- SIMBA rightly waits while its window is minimised ("window minimised: waiting before acting"). Restored from a script on the host's own window. If it happens during a demo: click SIMBA in the taskbar.
+
+**J1 (found 2026-11-22, not fixed):** `frontend/src/journey.ts` `agrees()` holds a literal
+backspace character where its regular expression's word boundary should be (in the last
+commit, not new), so "Yes", "OK", "Go ahead" alone are never read as agreeing. One-character
+fix; it changes which buttons the card treats as agreeing, so it wants a frontend test first.
