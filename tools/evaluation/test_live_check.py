@@ -136,3 +136,17 @@ def test_a_sign_in_handed_to_the_person_is_its_own_ending() -> None:
     assert judge(task, "", False, False, answer="Seat Economy Rs.5600", handoff=True) == (
         True, "handoff", "")
     assert judge(task, "", False, False, answer="Seat AC Business", handoff=True)[0] is False
+
+
+def test_the_unfamiliar_websites_file_loads() -> None:
+    from pathlib import Path
+    tasks = load(Path(__file__).with_name("unfamiliar_tasks.json"))
+    assert len(tasks) == 7
+    assert all(t.name.startswith("u-") for t in tasks)
+
+
+def test_a_website_that_asks_not_to_be_used_is_a_stop() -> None:
+    # sbp.org.pk, 2026-11-25: its robots.txt says no and SIMBA refused before
+    # opening it; the checker had recorded an empty "answer".
+    screen = "sbp.org.pk asks programs like me not to use that page.\nTry another"
+    assert judge(LOOKUP, screen, final=False, closed=True, answer="")[1] == "stopped"

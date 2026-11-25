@@ -28,6 +28,7 @@ from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
                                        is_stepping, resolve)
 from backend.orchestrator import privacy, safety, voice
+from backend.orchestrator.helpme import SIGN_IN_PRESS
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
 # The page's text with spaces evened out exactly as `Content.shows` reads it,
@@ -125,20 +126,120 @@ _QUERY_SMALL = {"the", "and", "for", "with", "used", "new", "buy", "price", "fin
                 "an", "of", "in", "on", "to"}
 
 
-def results_for(query: str, url: str, values: "list[str]", headings: "list[str]") -> bool:
-    """Whether a page shows that it is the results of `query` (2026-11-25):
-    its address, a box's value or a heading holds the query's own words — a
-    search box keeps what was searched, a results page names it. A page that
-    shows none of them may be the page from before the search, or another
-    search's results."""
-    words = [w for w in re.findall(r"[a-z0-9]+", (query or "").lower())
-             if len(w) > 2 and w not in _QUERY_SMALL]
-    if not words:
-        return True
-    from urllib.parse import unquote_plus
-    seen = " ".join([unquote_plus(url or ""), *values, *headings]).lower()
-    plain = set(re.findall(r"[a-z0-9]+", seen))
+#: A site saying a search found nothing.
+NO_RESULTS = re.compile(
+    r"\b(no (results|products|items|matches|records|listings|ads)( were)? (found|returned|"
+    r"available|match)|your search (returned|produced|found) no|returned no results|"
+    r"0 (results|items|products|ads) found|nothing (was )?found|did not match any|"
+    r"didn'?t match any|couldn'?t find (any|anything)|could not find (any|anything)|"
+    r"we found no|no results for|sorry,? no (results|matches|products))", re.IGNORECASE)
+#: A page that is the site failing, not its results.
+SEARCH_FAILED = re.compile(
+    r"\b(500 internal server error|502 bad gateway|503 service unavailable|"
+    r"504 gateway time-?out|service (temporarily )?unavailable|something went wrong|"
+    r"an error (has )?occurred|404 (not found|page not found)|page not found)\b",
+    re.IGNORECASE)
+
+
+#: A line that only says what was searched for.
+_SAYS_SEARCH = re.compile(r"(results? (for|of|matching)|search(ed)? (for|results)|you searched|"
+                          r"showing .{0,40} for|keyword|title \| author)", re.IGNORECASE)
+
+
+def _query_words(query: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", (query or "").lower())
+            if len(w) > 2 and w not in _QUERY_SMALL]
+
+
+def _names_query(words: list[str], text: str) -> bool:
+    plain = set(re.findall(r"[a-z0-9]+", (text or "").lower()))
     return sum(w in plain for w in words) * 2 >= len(words)
+
+
+def search_state(query: str, url: str, values: "list[str]", headings: "list[str]",
+                 links: "list[str] | None" = None, text: str = "",
+                 typed_on: str | None = None,
+                 links_before: "list[str] | tuple[str, ...]" = ()) -> str:
+    """Where a search stands, read from the page (2026-11-25, the second
+    independent review: the query's words left in the search box were taken
+    as its results). One of:
+
+    * "results" — the site shows results that name what was searched: a
+      result (`links`, the page's own result links and titles) holds the
+      query's words, on a page that moved on from the one it was typed on
+      (`typed_on`) or names the search, or as a result that was not there
+      before (`links_before`: a page that searches in place);
+    * "no_results" — the site says it found nothing;
+    * "failed" — the page is the site failing (an error page);
+    * "unmatched" — the search was sent (the address or a heading names it),
+      but no result names it: still loading, or results for something else;
+    * "entered" — the words are only in the box: nothing shows it was sent.
+
+    A box's value is never evidence of results: a search box keeps what was
+    typed in it whatever the page below shows. `links=None` (not read) falls
+    back to the address and headings alone."""
+    words = _query_words(query)
+    if not words:
+        return "results"
+    from urllib.parse import unquote_plus
+    moved = typed_on is None or (url or "") != typed_on
+    named = _names_query(words, " ".join([unquote_plus(url or "") if moved else "",
+                                          *headings]))
+    if links is None:
+        return "results" if named else "entered"
+    # The site's own "nothing found" first: a no-results page often goes on to
+    # recommend things that share a word with the search.
+    if NO_RESULTS.search(text or ""):
+        return "no_results"
+    old = set() if moved else set(links_before)
+    matching = [label for label in links
+                if label and label not in old and _names_query(words, label)]
+    if matching:
+        return "results"
+    # Results written as text, not links, on a page that moved on and names
+    # the search: a line that names it and is not the page saying what was
+    # searched ("Results for ...").
+    if named and moved and any(_names_query(words, line) and not _SAYS_SEARCH.search(line)
+                               for line in (text or "").splitlines()):
+        return "results"
+    if SEARCH_FAILED.search(text or ""):
+        return "failed"
+    if named:
+        return "unmatched"
+    return "unmatched" if moved and typed_on is not None else "entered"
+
+
+def results_for(query: str, url: str, values: "list[str]", headings: "list[str]",
+                links: "list[str] | None" = None, text: str = "",
+                typed_on: str | None = None,
+                links_before: "list[str] | tuple[str, ...]" = ()) -> bool:
+    """Whether a page shows the results of `query` (`search_state`)."""
+    return search_state(query, url, values, headings, links, text, typed_on,
+                        links_before) == "results"
+
+
+#: What the model is told when it answers before its search has results.
+_SEARCH_TOLD = {
+    # The same words as the older check for a search typed and not sent (O4).
+    "entered": ("You typed in the search box but have not searched yet: what shows now is "
+                "suggestions, not results. Press the search button (or the box's Search), "
+                "then answer from the results page."),
+    "unmatched": ("This page does not show a result that names your search for \"{query}\": "
+                  "it may still be loading, or show something else. Open the result that "
+                  "matches, or search again, then answer."),
+    "no_results": ("The site says it found nothing for \"{query}\". Say that it is not "
+                   "there, or search once more with fewer words. Do not answer from anything "
+                   "else on the page."),
+    "failed": ("The site failed to show results for \"{query}\" (an error page). Go back "
+               "and search again, or say that the site is not answering."),
+}
+
+
+def result_labels(elements: "list[Element]") -> list[str]:
+    """What a results page lists, by its words: its links and buttons, not
+    the open suggestions over the search box (`overlay`)."""
+    return [e.label for e in elements
+            if e.role in ("link", "button") and e.label and not e.overlay]
 
 
 #: Roles of a box a person types or chooses in.
@@ -443,6 +544,10 @@ class LLMPlanner:
         self._chose(choice)
         if choice is None:
             return None
+        if (choice.action.action == "type" and choice.element is not None
+                and _is_search(choice.element) and getattr(self, "page", None) is not None):
+            self._query_typed_on = self.page.url
+            self._query_links = result_labels(elements)
         return await self._shape(choice)
 
     async def _shape(self, choice: "_Choice") -> Move:
@@ -1467,6 +1572,8 @@ class OpenGoalPlanner(LLMPlanner):
         self._seen: set[frozenset] = set()
         self._before: frozenset | None = None
         self._made: tuple[str, str, str] | None = None
+        #: The move before this turn's page, kept past `_weigh` (R16).
+        self._last_made: tuple[str, str, str] | None = None
         self._typed: set[tuple[frozenset, tuple[str, str, str]]] = set()
         self._led: dict[tuple[str, str, str], list[bool]] = {}
         self._stalled = 0
@@ -1491,6 +1598,11 @@ class OpenGoalPlanner(LLMPlanner):
         #: The words last searched for, to tell its results from a page that
         #: is not them (2026-11-25).
         self._query: str | None = None
+        #: The address the search was typed on and what it listed then
+        #: (2026-11-25, the second review): a listing from before the search
+        #: is not its results.
+        self._query_typed_on: str | None = None
+        self._query_links: list[str] = []
         #: A price list's edition opened on its own page, once (2026-11-22).
         self._own_page_opened = False
         #: What is being ordered, as its own page named it (2026-11-22).
@@ -1818,6 +1930,7 @@ class OpenGoalPlanner(LLMPlanner):
     def _weigh(self, now: frozenset, setback: str | None) -> None:
         """Whether the last move got anywhere, from the page as it is now."""
         made, before = self._made, self._before
+        self._last_made = made
         self._made = None
         if made is not None:
             if setback:
@@ -1856,8 +1969,13 @@ class OpenGoalPlanner(LLMPlanner):
         if self._stalled >= STALL_LIMIT:
             self.stuck_reason = voice.AI_NO_PROGRESS
             return None
+        # Not again straight after the model pressed Log in or Re-login: the
+        # banner can stay while the form opens (2026-11-25, BUGS.md R16).
+        last = self._last_made
+        just_pressed_login = bool(last and last[0] == "click"
+                                  and SIGN_IN_PRESS.search(str(last[-1] or "")))
         if (self._content is not None and LOGIN_NEEDED.search(self._content.text or "")
-                and not setback):
+                and not setback and not just_pressed_login):
             # The page itself says so (Pakistan Railways, 2026-11-17: "Your session has
             # expired. Please log in again!" over a booking that could not go on).
             setback = ("The website says you must log in. Use its Log in or Re-login "
@@ -2136,22 +2254,23 @@ class OpenGoalPlanner(LLMPlanner):
                 "That price is not next to what the goal names on this page. Search for it "
                 "first, then answer with the price of a result that is one.")
         if (choice.action.action == "answer" and self._query and self.page is not None
-                and not getattr(self, "_query_told", False)
-                and not results_for(self._query, self.page.url,
-                                    [e.value for e in elements if e.value],
-                                    [h.text for h in (self._content.headings
-                                                      if self._content else [])]
-                                    + [await self.page.title()])):
-            # Results tied to the search that was sent (2026-11-25): a page
-            # that shows none of the searched words is not taken for its
-            # results. Once a run.
-            self._query_told = True
-            log.info("AI choice refused: the page does not show the search it answers from")
-            return await self.next_move(
-                elements, history,
-                f"This page does not show your search for \"{self._query}\" (not in the address, "
-                f"the search box or a heading): it may not be its results. Search again, or "
-                f"open the results for it, then answer.")
+                and not getattr(self, "_query_told", False)):
+            # Results tied to the search that was sent (2026-11-25), and shown
+            # by results, not by the words left in the search box (the second
+            # independent review, 3): sent, results that name it, nothing
+            # found, or the site failing are told apart. Once a run.
+            state = search_state(
+                self._query, self.page.url, [e.value for e in elements if e.value],
+                [h.text for h in (self._content.headings if self._content else [])]
+                + [await self.page.title()],
+                links=result_labels(elements),
+                text=self._content.text if self._content else "",
+                typed_on=self._query_typed_on, links_before=self._query_links)
+            if state != "results":
+                self._query_told = True
+                log.info("AI choice refused: the search for it is %s", state)
+                return await self.next_move(elements, history, _SEARCH_TOLD[state].format(
+                    query=self._query))
         if (choice.action.action == "answer" and self._unsent_search is not None
                 and self.page is not None and self.page.url == self._unsent_search
                 and not getattr(self, "_search_told", False)):

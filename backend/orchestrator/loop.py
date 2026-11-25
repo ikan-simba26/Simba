@@ -2918,6 +2918,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     # Pages handed to the person for a check (2026-11-13).
     checks = 0
     signins = 0  # sign-ins handed to the person (2026-11-22)
+    last_press = ""  # the words of the last press that worked (R16)
     # Pages whose "we've sent you an email" was explained (2026-11-14).
     emailed: set[str] = set()
     # An order press and what came of it (2026-11-18, the real Readings order:
@@ -3036,8 +3037,14 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # A sign-in on a live site (2026-11-22): the person's, on the real
         # page, like a check. SIMBA never types or reads the password. Pakistan
         # Railways asks for it once a class is confirmed.
-        if (not on_replica(page.url) and safety.DOING_GOAL.search(task.goal or "") and signins < MOST_CHECKS
-                and await helpme.asks_to_sign_in(page)):
+        # After a press on the site's own Log in or Re-login, its form is
+        # waited for, not pressed for again (2026-11-25, BUGS.md R16).
+        live_doing = (not on_replica(page.url) and safety.DOING_GOAL.search(task.goal or "")
+                      and signins < MOST_CHECKS)
+        signing_in = bool(live_doing and helpme.SIGN_IN_PRESS.search(last_press))
+        last_press = ""
+        if live_doing and (await helpme.wait_for_sign_in(page) if signing_in
+                           else await helpme.asks_to_sign_in(page)):
             signins += 1
             handed = await run.hand_over("check", voice.HELP_SIGN_IN, kind="signin")
             if handed != "done":
@@ -3303,14 +3310,29 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                     # answer changes one (2026-11-25, the independent review, A).
                     wants = intent.chose([f for f in run.facts if f not in run.answered]) \
                         .chose(run.answered, by_person=True)
+                    # Only the page's own lines are evidence (2026-11-25, the
+                    # second independent review, 2): the person's choices as
+                    # SIMBA remembers them, the item's name from an earlier
+                    # page and the review's own check lines are not what the
+                    # page has selected. A requirement the page does not show
+                    # is not met (`contract.material`).
+                    on_page = [d for d in details if d not in run.facts
+                               and d.label not in (voice.FACT_ITEM, voice.CHECKED_ON_PAGE,
+                                                   voice.NOT_ON_PAGE, voice.CHANGED_SINCE)]
+                    behind = ""
+                    try:
+                        behind = await page.evaluate(
+                            "() => document.body ? document.body.innerText : ''") or ""
+                    except PlaywrightError:
+                        pass
                     problems = contract.conflicts(
-                        wants, await review_text(page), details,
+                        wants, await review_text(page), on_page,
                         [e.value for e in review_elements
                          if QUANTITY_WORDS.search(e.label or "") and e.value],
-                        selected=await selected_on_page(page))
+                        selected=await selected_on_page(page), context=behind)
                     if problems:
-                        log.info("the page is not what was asked for: %d difference(s)",
-                                 len(problems))
+                        log.info("the page is not what was asked for: %d difference(s): %s",
+                                 len(problems), " | ".join(problems))
                         await give_up(voice.not_what_you_asked(problems))
                         return
                 item = getattr(planner, "item_name", None) or next(
@@ -3572,6 +3594,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         consecutive_setbacks = 0
         last_failure = None
         ask_next = False
+        last_press = pressed(move) if any(o.kind == "click" for o in move.operations) else ""
         if move.changes:
             awaiting = pressed(move)
             awaiting_unknown = asked_unknown

@@ -89,3 +89,22 @@ def test_a_station_chosen_for_a_named_city_is_that_place_and_a_train_is_a_train(
     assert found["from"] == "Lahore Jn." and found["to"] == "Rawalpindi"
     assert found["ride"] in ("", "waiting")
     assert page.locator("[data-testid=card-row][data-key=ride] dt").inner_text() == "Train"
+
+
+CLASS_ASK = step(6, "Which seat type would you like?", actions=[
+    {"id": "opt:0", "label": "Economy (Seat)", "kind": "primary"},
+    {"id": "opt:1", "label": "AC Business", "kind": "primary"}, STOP])
+CLASS_AFTER = step(7, "Sign in to Pakistan Railways.", actions=[STOP])
+
+
+def test_a_class_chosen_from_the_ai_planners_options_fills_the_seat(
+        page, static_site, backend) -> None:
+    # T5 (2026-11-25): the AI planner's options are "opt:" with no price under
+    # them; the class was chosen and the ticket's Seat stayed empty.
+    goal = "Book a train from Lahore to Karachi on Friday"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", CLASS_ASK), ("step.presented", CLASS_AFTER)],
+          goal=goal)
+    page.get_by_role("button", name="Economy (Seat)").click()
+    page.wait_for_selector("text=Sign in to Pakistan Railways.")
+    assert rows(page)["seat"] == "Economy (Seat)"

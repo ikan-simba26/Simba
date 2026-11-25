@@ -302,8 +302,22 @@ def _formats(text: str) -> set[str]:
     return {_FORMATS[m.group(1).lower()] for m in _all(_FORMAT, text)}
 
 
+@dataclass(frozen=True)
+class Finding:
+    """One requirement against the page (2026-11-25, the second independent
+    review): "match" when the page states the wanted value as the chosen one;
+    "mismatch" when it states another; "ambiguous" when it names several and
+    does not say which is chosen; "missing" when it says nothing either way.
+    Only a match is a verified match: a page silent on a requirement has not
+    shown that it is met."""
+
+    key: str
+    status: str
+    said: str = ""
+
+
 def _one_of(name: str, wanted: str, selected: set[str], anywhere: set[str],
-            shown) -> list[str]:
+            shown) -> Finding:
     """The selected value against the wanted one: what is selected when the
     page says (`selected`); else what the page names at all, and several
     names with the wanted one among them are not taken as right — which one
@@ -311,29 +325,66 @@ def _one_of(name: str, wanted: str, selected: set[str], anywhere: set[str],
     if selected:
         other = sorted(selected - {wanted})
         if other:
-            return [f"The page has {shown(other)} chosen, not {shown([wanted])}."]
-        return []
-    if not anywhere or anywhere == {wanted}:
-        return []
+            return Finding(name, "mismatch",
+                           f"The page has {shown(other)} chosen, not {shown([wanted])}.")
+        return Finding(name, "match")
+    if not anywhere:
+        return Finding(name, "missing", f"The page does not show {shown([wanted])}, so I "
+                                        f"can't check the {name} is the one you asked for.")
+    if anywhere == {wanted}:
+        return Finding(name, "match")
     if wanted not in anywhere:
-        return [f"The page shows {shown(sorted(anywhere))}, not {shown([wanted])} as you asked."]
-    return [f"I can't tell which {name} is chosen: the page shows {shown(sorted(anywhere))}."]
+        return Finding(name, "mismatch", f"The page shows {shown(sorted(anywhere))}, not "
+                                         f"{shown([wanted])} as you asked.")
+    return Finding(name, "ambiguous", f"I can't tell which {name} is chosen: the page shows "
+                                      f"{shown(sorted(anywhere))}.")
 
 
-def conflicts(intent: Intent, text: str, details: list[Detail],
-              quantities: "list[str] | tuple[str, ...]" = (),
-              selected: "list[str] | tuple[str, ...]" = ()) -> list[str]:
-    """Where the page, as it stands before a final screen, shows something
-    other than what was asked for: each as a plain sentence. What is compared
-    is what is *chosen* — a labelled line ("Seat type: AC Business"), a line
-    of the final screen, a ticked choice or a list's value (`selected`) — not
-    every word on the page: a fare table names every class (2026-11-25, the
-    independent review, B). When nothing says which is chosen and the page
-    names several, the wanted one among them, that is not taken as right. A
-    page silent on something is not a conflict. `text` is the review's own
-    text (the open dialog's, when one is on top); `details` the lines the
-    final screen shows; `quantities` what the page's quantity boxes hold."""
-    said: list[str] = []
+def material(intent: Intent) -> tuple[str, ...]:
+    """The requirements a press that books or orders must see met on the page
+    itself, not merely not contradicted (2026-11-25, the second independent
+    review: a review with no class on it passed as "no conflict"). A travel
+    booking: which day, which class, and the train when the goal names one.
+    Not the stations: they are set in the site's own search form, read back to
+    the person and agreed, and a booking's pages name the train chosen from
+    that search's results (the train fixes the route) rather than repeating
+    the stations — Pakistan Railways' passenger and summary pages do; a page
+    that names other stations is still caught (`assess`). An order: the
+    edition and format the goal names, a quantity other than one, and a price
+    limit. One copy is what an order holds when its page does not say
+    otherwise, so a page silent on a quantity of one is not held against it."""
+    if intent.kind == "travel":
+        keys: tuple[str, ...] = ("date", "class", "train")
+    elif intent.kind == "shopping":
+        keys = ("edition", "format", "most") + (
+            ("quantity",) if intent.wanted.get("quantity", "1") != "1" else ())
+    else:
+        keys = ()
+    return tuple(k for k in keys if k in intent.wanted)
+
+
+def _place_named(place: str, text: str) -> bool:
+    words = [w for w in _norm(place).split() if len(w) > 1]
+    plain = set(re.findall(r"[a-z0-9]+", _norm(text)))
+    return bool(words) and words[0] in plain
+
+
+def assess(intent: Intent, text: str, details: list[Detail],
+           quantities: "list[str] | tuple[str, ...]" = (),
+           selected: "list[str] | tuple[str, ...]" = (),
+           context: str = "") -> list[Finding]:
+    """Each requirement the goal (or the person, later) set, against the page
+    as it stands before a final screen. What is compared is what is *chosen*
+    — a labelled line ("Seat type: AC Business"), a line read off the page
+    (`details`, which must be the page's own, never SIMBA's memory of a
+    choice), a ticked choice or a list's value (`selected`) — and, only when
+    none of those says, what the review's text names at all. `text` is the
+    review's own text (the open dialog's when one is on top); `context` is the
+    whole page behind it, read only for where from, where to and which day —
+    a search summary behind a class dialog states those — never for a class,
+    an edition or an amount, which a fare table or a carousel names for
+    everything on offer."""
+    found: list[Finding] = []
     wanted = intent.wanted
     lines = " ".join(f"{d.label}: {d.value}" for d in details)
     seen_text = f"{text or ''} {lines}"
@@ -341,52 +392,107 @@ def conflicts(intent: Intent, text: str, details: list[Detail],
     items = " ".join(d.value for d in details if _ITEM_LABEL.search(d.label or ""))
 
     if "edition" in wanted:
-        said += _one_of("edition", wanted["edition"], _editions(f"{items} {picked}"),
-                        _editions(seen_text),
-                        lambda xs: "the " + ", ".join(xs) + " edition")
+        found.append(_one_of("edition", wanted["edition"], _editions(f"{items} {picked}"),
+                             _editions(seen_text),
+                             lambda xs: "the " + ", ".join(xs) + " edition"))
     if "format" in wanted:
-        said += _one_of("format", wanted["format"], _formats(f"{items} {picked}"),
-                        _formats(seen_text), lambda xs: ", ".join(xs))
+        found.append(_one_of("format", wanted["format"], _formats(f"{items} {picked}"),
+                             _formats(seen_text), lambda xs: ", ".join(xs)))
     if "class" in wanted:
         chosen = {_norm(m.group(1)) for m in _all(_CLASS_LINE, text)}
         chosen |= {_norm(m.group(1)) for d in details if _CLASS_LABEL.search(d.label or "")
                    for m in _all(_CLASS, d.value)}
         chosen |= {_norm(m.group(1)) for m in _all(_CLASS, picked)}
-        said += _one_of("class", wanted["class"], chosen,
-                        {_norm(m.group(1)) for m in _all(_CLASS, seen_text)},
-                        lambda xs: "the class " + ", ".join(xs))
+        found.append(_one_of("class", wanted["class"], chosen,
+                             {_norm(m.group(1)) for m in _all(_CLASS, seen_text)},
+                             lambda xs: "the class " + ", ".join(xs)))
     if "train" in wanted:
         named = [d.value for d in details if _TRAIN_LABEL.search(d.label or "")]
         named += [m.group(1) for m in _all(_TRAIN_LINE, text)]
+        title = wanted["train"].title()
         if named and not any(_names_train(n, wanted["train"]) for n in named):
-            said.append(f"The page has {named[0].strip()} chosen, not the "
-                        f"{wanted['train'].title()} you asked for.")
+            found.append(Finding("train", "mismatch", f"The page has {named[0].strip()} "
+                                                      f"chosen, not the {title} you asked for."))
+        elif named or _names_train(seen_text, wanted["train"]):
+            found.append(Finding("train", "match"))
+        else:
+            found.append(Finding("train", "missing", f"The page does not name the {title}, "
+                                                     f"so I can't check it is the train you "
+                                                     f"asked for."))
     if "date" in wanted:
         want = datetime.date.fromisoformat(wanted["date"])
+        day = f"{want.day} {want.strftime('%B %Y')}"
         stated = [(d.label, d.value) for d in details if _DATE_LABEL.search(d.label or "")]
-        stated += [(m.group(0)[:m.start(1) - m.start(0)].strip(" :-\u2013"), m.group(1))
+        stated += [(m.group(0)[:m.start(1) - m.start(0)].strip(" :-–"), m.group(1))
                    for m in _all(_DATE_LINE, text)
                    if not _NOT_THE_TRIP.search(text[max(0, m.start() - 12):m.start()])]
+        result: Finding | None = None
         for label, value in stated:
             days = dates_in(value, intent.today)
             if days and want not in days:
-                said.append(f"The page says {label} {value.strip()}, not "
-                            f"{want.day} {want.strftime('%B %Y')}.")
+                result = Finding("date", "mismatch",
+                                 f"The page says {label} {value.strip()}, not {day}.")
                 break
+            if days:
+                result = Finding("date", "match")
+        if result is None:
+            result = (Finding("date", "match")
+                      if want in dates_in(f"{seen_text} {context}", intent.today) else
+                      Finding("date", "missing", f"The page does not show the day, {day}, so "
+                                                 f"I can't check it is the one you asked for."))
+        found.append(result)
+    for key, word in (("origin", "from"), ("destination", "to")):
+        if key in wanted:
+            place = wanted[key].title()
+            found.append(Finding(key, "match")
+                         if _place_named(wanted[key], f"{seen_text} {context}") else
+                         Finding(key, "missing", f"The page does not show {place}, so I can't "
+                                                 f"check the journey is {word} it."))
     if "quantity" in wanted:
         counts = [m.group(1) for m in _all(_QUANTITY_SAID, seen_text)]
         counts += [m.group(1) for m in _all(_TIMES_SAID, seen_text)]
         counts += [q.strip() for q in quantities if (q or "").strip().isdigit()]
         other = sorted({str(int(c)) for c in counts} - {wanted["quantity"]})
         if other:
-            said.append(f"The page has {', '.join(other)} where you asked for "
-                        f"{wanted['quantity']}.")
+            found.append(Finding("quantity", "mismatch",
+                                 f"The page has {', '.join(other)} where you asked for "
+                                 f"{wanted['quantity']}."))
+        elif counts:
+            found.append(Finding("quantity", "match"))
+        else:
+            found.append(Finding("quantity", "missing", f"The page does not say how many, so "
+                                                        f"I can't check it is "
+                                                        f"{wanted['quantity']}."))
     if "most" in wanted:
         total = total_of(text)
         if total is not None and float(total) > float(wanted["most"]):
-            said.append(f"The total is {_money(total)}, more than the {_money(wanted['most'])} "
-                        f"you said.")
-    return said
+            found.append(Finding("most", "mismatch",
+                                 f"The total is {_money(total)}, more than the "
+                                 f"{_money(wanted['most'])} you said."))
+        elif total is not None:
+            found.append(Finding("most", "match"))
+        else:
+            found.append(Finding("most", "missing", f"The page does not show one total, so I "
+                                                    f"can't check it is under "
+                                                    f"{_money(wanted['most'])}."))
+    return found
+
+
+def conflicts(intent: Intent, text: str, details: list[Detail],
+              quantities: "list[str] | tuple[str, ...]" = (),
+              selected: "list[str] | tuple[str, ...]" = (),
+              context: str = "", strict: bool = True) -> list[str]:
+    """Where the page, as it stands before a final screen, does not show what
+    was asked for: each as a plain sentence (`assess`). A wrong value, or
+    several with nothing saying which is chosen, always. A requirement the
+    page is silent on, when it is `material` to the press (`strict`, the
+    default since 2026-11-25): a review that does not show the class asked
+    for has not shown it is the class asked for. `strict=False` reads only
+    what the page contradicts."""
+    keep = set(material(intent)) if strict else set()
+    return [f.said for f in assess(intent, text, details, quantities, selected, context)
+            if f.status in ("mismatch", "ambiguous")
+            or (f.status == "missing" and f.key in keep)]
 
 
 def _names_train(text: str, train: str) -> bool:
@@ -521,31 +627,83 @@ class Outcome:
 
 
 NO_PROOF = ("The site said thank you, but gave no order number and did not name what was "
-            "ordered, so I can't be sure this order went through.")
+            "ordered beside it, so I can't be sure this order went through.")
 NO_WORD = "The site did not say that it went through."
+
+#: Where a page goes on to something other than the confirmation: a list of
+#: other products, recommendations, what others bought.
+_ELSEWHERE = re.compile(
+    r"(you (may|might) also (like|need|enjoy)|customers (also|who) (bought|viewed|purchased)|"
+    r"frequently bought|related (products|items|books)|recommended (for you|products|books)?|"
+    r"recently viewed|people also|similar (items|products|books)|best ?sellers?|trending|"
+    r"top picks|new arrivals|more from|continue shopping|featured)", re.IGNORECASE)
+#: How far from the site's confirmation its order number, the item and the
+#: total may be and still be about it (characters): the confirmation's own
+#: panel, not the rest of the page.
+_BEFORE, _AFTER = 200, 450
+
+
+def _regions(before: str, after: str) -> list[str]:
+    """The parts of the page after the press that are a new confirmation and
+    what stands next to it: each confirmation whose surroundings were not on
+    the page before, from a little above it to a little below, and never past
+    a heading for other things (recommendations, bestsellers)."""
+    out: list[str] = []
+    for m in CONFIRMATION.finditer(after or ""):
+        near = (after or "")[max(0, m.start() - 40):m.end() + 40]
+        if near in (before or ""):
+            continue
+        start = max(0, m.start() - _BEFORE)
+        end = min(len(after), m.end() + _AFTER)
+        head = after[start:m.start()]
+        cut = None
+        for other in _ELSEWHERE.finditer(head):
+            cut = other.end()
+        if cut is not None:
+            start += cut
+        tail = _ELSEWHERE.search(after, m.end(), end)
+        if tail is not None:
+            end = tail.start()
+        out.append(after[start:end])
+    return out
 
 
 def judge(before: str, after: str, said: "list[str] | tuple[str, ...]",
           agreed: ActionContract | None = None) -> Outcome:
     """What came of the press, for *this* transaction (2026-11-25, the
-    independent review, E). Confirmed only by a confirmation that is new
-    (not a banner from before the press) **and** tied to this attempt: a
-    reference the page did not have before, or the item agreed to named. A
-    confirmation that states another total than the one agreed is not this
-    order. A bare "Thank you for your order" is uncertain, and says so."""
+    independent review, E; tightened the same day by the second review, 1).
+    Confirmed only by a confirmation that is new (not a banner from before
+    the press) **and** tied to this attempt by what stands beside it, in the
+    confirmation's own panel (`_regions`), never by something elsewhere on
+    the page:
+
+    * a reference the page did not have before (the site's order or booking
+      number), or
+    * the item agreed to, named there, and — when a total was agreed — that
+      total stated there too.
+
+    A confirmation that states another total than the one agreed is not this
+    order. A bare "Thank you for your order", or one with the item named only
+    in a recommendation strip, is uncertain, and says so."""
     new_word = len(CONFIRMATION.findall(after or "")) > len(CONFIRMATION.findall(before or ""))
     if new_word:
+        regions = _regions(before, after) or [after or ""]
         old = set(references(before))
-        fresh = [r for r in references(after) if r not in old]
-        total = total_of(after)
+        fresh = [r for region in regions for r in references(region) if r not in old]
+        totals = {t for t in (total_of(region) for region in regions) if t is not None}
+        total = next(iter(totals)) if len(totals) == 1 else total_of(after)
         if agreed is not None and agreed.total and total and total != agreed.total:
             return Outcome("uncertain", fresh[0] if fresh else None,
                            f"The site's confirmation says {_money(total)}, not the "
                            f"{_money(agreed.total)} you agreed to.")
         if fresh:
             return Outcome("confirmed", fresh[0])
-        if agreed is not None and agreed.item and names_item(after, agreed.item):
-            return Outcome("confirmed")
+        if agreed is not None and agreed.item:
+            for region in regions:
+                if not names_item(region, agreed.item):
+                    continue
+                if agreed.total is None or agreed.total in amounts_in(region):
+                    return Outcome("confirmed")
         return Outcome("uncertain", None, NO_PROOF)
     if said:
         return Outcome("refused", None, " ".join(said))

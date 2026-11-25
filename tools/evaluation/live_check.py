@@ -72,7 +72,10 @@ FINAL_MARK = "Nothing happens until you choose"
 CLOSED = re.compile(r"Back to start|Start again|Try another", re.I)
 #: SIMBA stopping, in its own words (`voice`): a failure, unless the task expects it.
 STOPPED = re.compile(r"I couldn't|didn't take it|has not confirmed|I didn't do it|"
-                     r"Nothing was changed|I ran out of steps|I stopped", re.I)
+                     r"Nothing was changed|I ran out of steps|I stopped|"
+                     # A website whose robots.txt says no (2026-11-25, sbp.org.pk): SIMBA
+                     # refuses before opening it; recorded as a stop, not an empty answer.
+                     r"asks programs like me not to use", re.I)
 #: The overlay's notice for one step that failed and was carried on from
 #: (`copy.ts`, `skipped`): not a stop (2026-11-19).
 CARRIED_ON = re.compile(r"I couldn't do that\. I'm carrying on\.", re.I)
@@ -291,15 +294,30 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
         closed = any(CLOSED.search(b) for b in buttons)
         if final or closed or handoff:
             break
+        # Any answer still to give that is on screen now, its words matched
+        # without case or full stops (2026-11-25): the AI's station question
+        # says "KARACHI CITY", the written plan's "Karachi City."; and SIMBA
+        # may settle an earlier one itself, which must not block the rest.
+        # Named answers come before "@first-card" (2026-11-25, final sprint:
+        # the AI drew the station question as cards, and the first-card branch
+        # kept clicking a hidden copy of one, never reaching "Karachi Cantt").
+        pending = next((i for i, want in enumerate(answers) if want != "@first-card"
+                        and any(_plain(b).startswith(_plain(want)) for b in buttons)), None)
+        if pending is not None:
+            want = next(b for b in buttons if _plain(b).startswith(_plain(answers[pending])))
+            if _press(page, want):
+                answers.pop(pending)
+                changed = time.monotonic()
+                continue
         if "@first-card" in answers:
-            card = page.locator("[data-testid=card]")
-            if card.count():
+            card = _first_shown(page.locator("[data-testid=card]"))
+            if card is not None:
                 # A press right after the cards appear can be ignored by the
                 # overlay's press guard (STATUS.md, Aly): wait, press, and count
                 # it only once the screen has moved on (2026-11-18, live).
                 page.wait_for_timeout(1500)
                 try:
-                    card.first.click(timeout=5000)
+                    card.click(timeout=5000)
                 except PlaywrightError:
                     # Still arriving (disabled, moving) or gone: look again
                     # (2026-11-20: an uncaught timeout here ended the batch).
@@ -307,18 +325,6 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                 page.wait_for_timeout(2500)
                 if not page.locator("[data-testid=card]").count():
                     answers.remove("@first-card")
-                changed = time.monotonic()
-                continue
-        # Any answer still to give that is on screen now, its words matched
-        # without case or full stops (2026-11-25): the AI's station question
-        # says "KARACHI CITY", the written plan's "Karachi City."; and SIMBA
-        # may settle an earlier one itself, which must not block the rest.
-        pending = next((i for i, want in enumerate(answers) if want != "@first-card"
-                        and any(_plain(b).startswith(_plain(want)) for b in buttons)), None)
-        if pending is not None:
-            want = next(b for b in buttons if _plain(b).startswith(_plain(answers[pending])))
-            if _press(page, want):
-                answers.pop(pending)
                 changed = time.monotonic()
                 continue
         # The cookie question is answered No (2026-11-19): the most private

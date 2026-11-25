@@ -14,7 +14,9 @@ here, so nothing typed can be logged, kept or sent to a model.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 from dataclasses import dataclass
 
 from playwright.async_api import Error as PlaywrightError
@@ -186,6 +188,24 @@ async def asks_to_sign_in(page: Page) -> bool:
         }"""))
     except PlaywrightError:
         return False
+
+
+#: A button that opens a website's sign-in (2026-11-25, BUGS.md R16).
+SIGN_IN_PRESS = re.compile(r"\b(re-?login|log ?in|sign ?in)\b", re.IGNORECASE)
+
+
+async def wait_for_sign_in(page: Page, seconds: float = 6.0) -> bool:
+    """After a press on a site's own Log in or Re-login: wait, a little, for
+    the sign-in form it opens (2026-11-25, BUGS.md R16: Pakistan Railways'
+    form takes a moment to draw, and the model pressed "Re-login" three times
+    before it was there). True as soon as a password box shows."""
+    deadline = asyncio.get_running_loop().time() + seconds
+    while True:
+        if await asks_to_sign_in(page):
+            return True
+        if asyncio.get_running_loop().time() >= deadline:
+            return False
+        await asyncio.sleep(0.4)
 
 
 async def kind_of_page(page: Page) -> str:

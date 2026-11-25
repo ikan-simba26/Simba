@@ -7775,3 +7775,45 @@ Settled while fixing A-E and running live; none was specified by the brief.
   numbers the page shows ("Core i5", "2011 edition"); the answer is then shown by itself.
 - **The live checker judges a sign-in handoff on SIMBA's own "So far" lines** and the ticket,
   without the goal's line, since the ticket does not yet show the class (BUGS.md T5).
+
+## The final sprint (25 Nov onward, branch `release/final-2026-12`)
+
+The second independent review (ChatGPT, on `rc-2026-11-25`) found three more defects; each
+fix below settles something the review did not specify.
+
+- **A requirement the page does not show is not a match** (`contract.assess`: match, mismatch,
+  ambiguous, missing). Before a final screen, a *missing* requirement stops the task when it is
+  `contract.material`: for a booking the day, the class, and the train when the goal names
+  one; for an order the edition and format the goal names, a quantity above one, and a price
+  limit. **Not material:**
+  - *the stations* — they are set in the site's own search form and read back to the person,
+    and Pakistan Railways' passenger and summary pages name the train (which fixes the route),
+    not the stations; requiring them would stop every booking there. A page that names other
+    stations is still reported. Option not taken: require stations (blocks Railways).
+  - *a quantity of one* — an order holds one unless its page says otherwise; requiring a "Qty"
+    line would stop checkouts that do not print one. Cost: a cart silently holding two, with no
+    quantity shown anywhere, is not caught by this check (the cart-count check still applies).
+- **The evidence is the page's own**: the person's choices as SIMBA remembers them (`run.facts`),
+  the item's name from an earlier page, and the review's check lines are no longer passed to
+  the check as if the page stated them. The day and stations may also be read from the page
+  behind an open dialog (a class dialog over the search summary); a class, an edition or an
+  amount never are (a fare table names every class).
+- **A confirmation counts only by what stands beside it**: a new order/booking reference within
+  the confirmation's own panel (about 200 characters before, 450 after, cut at "You may also
+  like", "Bestsellers" and similar), or the item named there together with the agreed total
+  when one was agreed. Option not taken: parse the confirmation page's DOM structure (more
+  precise, much more site-specific).
+- **Search results are told apart** (`llm_loop.search_state`): entered, unmatched (sent, but no
+  result names it: loading or something else), results, no_results, failed. The words left in
+  the search box are never evidence. A listing that was on the page when the search was typed
+  is not its results when the page searched in place. Results written as text count on a page
+  that moved on and names the search. Each run still gets one refusal (as before), now with a
+  sentence for the state found.
+- **After SIMBA presses a site's Log in or Re-login, the loop waits up to 6 s for the sign-in
+  form** before reading the page again, and the planner is not told to press it again on the
+  very next turn (BUGS.md R16).
+- **The AI planner's own options fill the ticket** ("opt:", "card:" ids), like the written
+  plans' "choice:" (BUGS.md T5). In Aly's `journey.ts`: for review.
+- **Unfamiliar websites were fixed before their first run** in
+  `tools/evaluation/unfamiliar_tasks.json` (committed before any run); the checker gained
+  `--tasks`, and records a robots.txt refusal as a stop.

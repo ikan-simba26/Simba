@@ -87,16 +87,21 @@ def test_wrong_class_is_a_conflict() -> None:
     intent = contract.intent_of("Book an economy seat from Lahore to Karachi", TODAY)
     said = contract.conflicts(intent, "6DN Green Line  Seat type: AC Business  Rs.11650", [])
     assert said and "class" in said[0].lower()
-    assert not contract.conflicts(intent, "Seat type: Economy (Seat) Rs.5600", [])
-    # A page that names no class at all is not a conflict: nothing to compare.
-    assert not contract.conflicts(intent, "Total Rs.5600", [])
+    assert not contract.conflicts(intent, "Seat type: Economy (Seat) Rs.5600", [], strict=False)
+    # A page that names no class contradicts nothing (strict=False), but it
+    # has not shown the class either: before a booking that is not a match
+    # (2026-11-25, the second independent review).
+    assert not contract.conflicts(intent, "Total Rs.5600", [], strict=False)
+    assert any("class" in s for s in contract.conflicts(intent, "Total Rs.5600", []))
 
 
 def test_wrong_date_is_a_conflict() -> None:
     intent = contract.intent_of("Train from Lahore to Karachi on 28 November, economy", TODAY)
-    said = contract.conflicts(intent, "", [Detail(label="Date", value="29 Nov 2026")])
+    said = contract.conflicts(intent, "", [Detail(label="Date", value="29 Nov 2026")],
+                              strict=False)
     assert said and "28" in said[0]
-    assert not contract.conflicts(intent, "", [Detail(label="Travel date", value="28-11-2026")])
+    assert not contract.conflicts(intent, "", [Detail(label="Travel date", value="28-11-2026")],
+                                  strict=False)
 
 
 def test_wrong_quantity_is_a_conflict() -> None:
@@ -116,7 +121,7 @@ def test_a_choice_the_person_made_is_their_new_word_and_a_site_change_is_not() -
     # requirement the goal stated; see the review tests below.)
     changed = intent.chose([Detail(label="Seat type", value="AC Standard")], by_person=True)
     assert changed.wanted["class"] == "ac standard"
-    assert not contract.conflicts(changed, "Seat type: AC Standard Rs.8700", [])
+    assert not contract.conflicts(changed, "Seat type: AC Standard Rs.8700", [], strict=False)
     # And the site then showing Economy is the changed choice: refused.
     assert contract.conflicts(changed, "Seat type: Economy Rs.5600", [])
 
@@ -204,14 +209,15 @@ def test_the_selected_class_is_checked_not_any_class_on_the_page() -> None:
     said = contract.conflicts(intent, text, [])
     assert said and "ac business" in said[0].lower(), said
     assert not contract.conflicts(intent, text.replace("Seat type: AC Business",
-                                                       "Seat type: Economy"), [])
+                                                       "Seat type: Economy"), [],
+                                  strict=False)
 
 
 def test_a_selected_element_says_which_class() -> None:
     intent = contract.intent_of(ECONOMY, TODAY)
     text = "Economy Rs.5600  AC Business Rs.11650"
     assert contract.conflicts(intent, text, [], selected=["AC Business"])
-    assert not contract.conflicts(intent, text, [], selected=["Economy (Seat)"])
+    assert not contract.conflicts(intent, text, [], selected=["Economy (Seat)"], strict=False)
 
 
 def test_several_classes_and_none_selected_is_not_taken_as_right() -> None:
@@ -237,7 +243,8 @@ def test_several_editions_and_none_named_by_the_item_is_not_taken_as_right() -> 
 
 def test_the_selected_date_in_the_page_is_checked() -> None:
     intent = contract.intent_of(ECONOMY, TODAY)
-    said = contract.conflicts(intent, "Departure date: 29-11-2026\nOther days: 28-11-2026", [])
+    said = contract.conflicts(intent, "Departure date: 29-11-2026\nOther days: 28-11-2026", [],
+                              strict=False)
     assert said and "28" in said[0], said
 
 
@@ -247,7 +254,8 @@ def test_a_named_train_must_be_the_selected_one() -> None:
     assert intent.wanted["train"] == "green line"
     text = "6DN Green Line Rs.5600\n8UP Karakoram Express Rs.5100"
     assert contract.conflicts(intent, text, [Detail(label="Train", value="8UP Karakoram Express")])
-    assert not contract.conflicts(intent, text, [Detail(label="Train", value="6DN Green Line")])
+    assert not contract.conflicts(intent, text, [Detail(label="Train", value="6DN Green Line")],
+                                  strict=False)
 
 
 def test_a_price_limit_is_checked_against_the_selected_total() -> None:
@@ -319,3 +327,95 @@ def test_a_confirmation_that_names_the_item_confirms() -> None:
     said = contract.judge("Checkout", "Thank you for your order! The Alchemist is on its way.",
                           [], agreed=agreed(item="The Alchemist"))
     assert said.kind == "confirmed", said
+
+
+# --- the second independent review of 2026-11-25 ------------------------------------------
+# ChatGPT inspected rc-2026-11-25 and found three more ways a wrong outcome could
+# pass. Each test below failed on that tag.
+
+
+def test_a_review_without_the_class_is_not_a_verified_match() -> None:
+    # 2: "Economy" is nowhere on the review; it used to pass as "no conflict".
+    intent = contract.intent_of(ECONOMY, TODAY)
+    review = "Lahore Jn to Karachi Cantt\nDeparture date: 28-11-2026\nTotal: Rs.5600"
+    said = contract.conflicts(intent, review, [])
+    assert said and any("class" in s for s in said), said
+    statuses = {f.key: f.status for f in contract.assess(intent, review, [])}
+    assert statuses == {"class": "missing", "date": "match", "origin": "match",
+                        "destination": "match"}, statuses
+    # With the class shown, every requirement is a verified match.
+    assert contract.conflicts(intent, review + "\nSeat type: Economy", []) == []
+
+
+def test_a_review_without_the_day_is_not_verified() -> None:
+    intent = contract.intent_of(ECONOMY, TODAY)
+    said = contract.conflicts(intent, "Seat type: Economy\nTotal: Rs.5600", [])
+    assert len(said) == 1 and "28 November" in said[0], said
+    # The stations are read, and reported missing, but do not stop a booking
+    # whose pages name the train instead (`contract.material`).
+    statuses = {f.key: f.status for f in contract.assess(intent, "Seat type: Economy", [])}
+    assert statuses["origin"] == statuses["destination"] == "missing"
+
+
+def test_the_stations_and_day_may_come_from_the_page_behind_a_dialog() -> None:
+    # The class dialog shows the class; the search summary behind it the trip.
+    intent = contract.intent_of(ECONOMY, TODAY)
+    behind = "LAHORE JN -> KARACHI CANTT  Sat, 28 Nov 2026  6DN Green Line"
+    assert contract.conflicts(intent, "Seat type: Economy", [], context=behind) == []
+    # But never the class: a fare table behind it names every class.
+    assert contract.conflicts(intent, "Total: Rs.5600", [],
+                              context=behind + " Economy Rs.5600 AC Business Rs.11650")
+
+
+def test_the_quantity_must_be_shown_when_more_than_one_was_asked() -> None:
+    intent = contract.intent_of("Order 2 copies of The Alchemist", TODAY)
+    assert contract.conflicts(intent, "The Alchemist  Total Rs. 4130", [])
+    assert not contract.conflicts(intent, "The Alchemist  Qty: 2  Total Rs. 4130", [])
+    # One copy, a page silent on it: an order holds one unless it says otherwise.
+    one = contract.intent_of("Order The Alchemist", TODAY)
+    assert not contract.conflicts(one, "The Alchemist  Total Rs. 2065", [])
+
+
+def test_a_price_limit_needs_the_total_to_be_shown() -> None:
+    intent = contract.intent_of("Order The Alchemist for under Rs 2000", TODAY)
+    assert contract.conflicts(intent, "The Alchemist  Rs 1,500  Rs 2,450", [])
+
+
+def test_a_confirmation_naming_the_item_only_in_a_recommendation_is_not_proof() -> None:
+    # 1: a new generic "order placed" with the book named only further down,
+    # in "You may also like".
+    after = ("Your order has been placed.\n" + "Free delivery on orders above Rs 2000. " * 12
+             + "\nYou may also like\nThe Alchemist  Rs.2065\nVeronika Decides to Die  Rs.1595")
+    said = contract.judge("Checkout  The Alchemist  Total: Rs.2065", after, [],
+                          agreed=agreed(item="The Alchemist", total="2065.00"))
+    assert said.kind == "uncertain", said
+
+
+def test_a_confirmation_far_from_the_item_is_not_proof() -> None:
+    after = ("Thank you for your order!\n" + "Lorem ipsum dolor sit amet. " * 40
+             + "\nBestsellers: The Alchemist")
+    said = contract.judge("Checkout", after, [], agreed=agreed(item="The Alchemist"))
+    assert said.kind == "uncertain", said
+
+
+def test_a_reference_far_from_the_confirmation_is_not_this_order() -> None:
+    after = ("Thank you for your order!\n" + "Lorem ipsum dolor sit amet. " * 40
+             + "\nCall us, ticket no. 88123 for complaints")
+    said = contract.judge("Checkout", after, [])
+    assert said.kind == "uncertain", said
+
+
+def test_the_item_and_total_beside_the_confirmation_confirm() -> None:
+    after = "Thank you for your order! The Alchemist x 1. Order total: Rs.2,065"
+    said = contract.judge("Checkout  Total: Rs.2065", after, [],
+                          agreed=agreed(item="The Alchemist", total="2065.00"))
+    assert said.kind == "confirmed", said
+
+
+def test_the_item_beside_the_confirmation_without_the_agreed_total_is_uncertain() -> None:
+    # The total was agreed; a confirmation that names the book but states
+    # another amount, or none where one was agreed, does not tie to it.
+    after = "Thank you for your order! The Alchemist is on its way. Order total: Rs.4,130"
+    said = contract.judge("Checkout  Total: Rs.2065", after, [],
+                          agreed=agreed(item="The Alchemist", total="2065.00"))
+    assert said.kind == "uncertain", said

@@ -185,6 +185,16 @@ function endingOf(reference: string): string {
 /* ------------------------------------------------------------- the steps */
 
 /**
+ * A press on one of a question's options: the written plans' ("choice:") and
+ * the AI planner's own ("opt:", "card:"), with or without a price under it
+ * (BUGS.md T5, 2026-11-25: "Economy (Seat)" was chosen and confirmed, and the
+ * ticket's Seat stayed empty, because the AI's options are "opt:").
+ */
+function isChoiceId(actionId: string): boolean {
+  return /^(choice|opt|card):/.test(actionId);
+}
+
+/**
  * What the person's answer told SIMBA: the boxes they filled in (never a
  * secret), and the choice they pressed. A plain "go ahead" teaches nothing.
  */
@@ -205,7 +215,7 @@ export function factsFromAnswer(step: StepPresented, actionId: string,
   // "Yes, that's right" to a read-back agrees; it is not a place, a date or an
   // item (2026-11-20: it filled the ticket's To).
   if (action && agrees(action.label)) return facts;
-  if (action && (action.sub || action.picture || actionId.startsWith("choice:"))) {
+  if (action && (action.sub || action.picture || isChoiceId(actionId))) {
     const sort = whatIsAsked(step);
     const priced = MONEY.exec(`${action.sub ?? ""} ${action.label}`);
     facts.push({ label: sort ?? "You chose", value: action.label, from: "chosen",
@@ -250,7 +260,7 @@ export function chipForAnswer(step: StepPresented, actionId: string,
   const action = step.actions.find((candidate) => candidate.id === actionId);
   // Agreeing to a read-back: the chip is what was agreed, not "Yes".
   if (action && agrees(action.label)) return brief(firstLine(step.instruction), 50);
-  if (action && (action.sub || action.picture || actionId.startsWith("choice:"))) {
+  if (action && (action.sub || action.picture || isChoiceId(actionId))) {
     const price = MONEY.exec(`${action.sub ?? ""}`);
     return brief(price ? `${action.label} · ${price[0]}` : action.label, 40);
   }
