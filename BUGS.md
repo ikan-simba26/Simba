@@ -483,6 +483,8 @@ Each test named below failed on the code of 24 Nov before its fix.
 - **R20 — the cart's "-" lowered a quantity with no final screen (14:28).** A button whose only words are "+" or "-" next to a number box was not read as a change. **Fix:** `safety.steps_a_quantity`. **Proof:** `test_safety.py::test_a_plus_or_minus_beside_a_quantity_box_is_a_change`.
 - **Live after (14:36):** with two copies in the cart, SIMBA stopped before checkout: "The page has 2 where you asked for 1." Correct; the extra copy is from test runs, and the cart is the account owner's to clear.
 
+- **P1 — a fresh install with no AI said "I don't know how to do that on dgip.gov.pk yet"** (packaged app, no key, welcome skipped, 25 Nov). The reason was that no AI helper was set up. **Fix:** with `ai.configured` false the reply says so and offers "Set up my AI helper" (the welcome's AI question) beside "Show me once" (`App.tsx`, `copy.ts`; Aly's area, for review). **Proof:** `frontend/test_sites.py::test_not_yet_with_no_ai_set_up_says_so_and_offers_the_setup`.
+
 ### S3 (regression, found the same day) — the book's own page refused as not the search's results
 - **Steps:** the packaged app, "Find the price of the book The Alchemist on Readings"; the person chose the book from "Which one?".
 - **Actual:** on the book's page the answer was refused ("the page does not show the search it answers from"): only a model's click cleared the search, not a card chosen, and Readings names the book in the page title, not a heading. The model searched again and the run stopped (181 s).

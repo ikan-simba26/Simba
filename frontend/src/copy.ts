@@ -483,6 +483,10 @@ export const REPLY = {
   /** A goal on a website SIMBA has no way to do yet (2026-11-13). */
   notYet: (where: string) => `I don't know how to do that on ${where} yet.`,
   notYetDetail: "A helper can show me once. Then I can do it on my own.",
+  /** A website goal with no AI set up (2026-11-25): the real reason. */
+  noAi: "My AI helper isn't set up yet, so I can't work on websites.",
+  noAiDetail: "Set it up once in my settings, or a helper can show me this task once.",
+  setUpAi: "Set up my AI helper",
   showMeOnce: "Ask a helper to show me once",
   /** A website whose robots.txt asks programs not to use that page
    *  (2026-11-13). */

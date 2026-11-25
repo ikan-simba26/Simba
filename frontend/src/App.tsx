@@ -458,12 +458,16 @@ function AskBox({ lead, autoFocus, leadWhenShort = true }:
  * they typed.
  */
 function Reply() {
-  const { reply, startTask, sites, setTeachOpen, startOver } = useStore();
+  const { reply, startTask, sites, setTeachOpen, startOver, ai, openWelcome } = useStore();
   if (!reply) return null;
+  // No AI set up (2026-11-25, a fresh install whose welcome was skipped): the
+  // reason a website goal cannot run, said as it is, with the way to fix it.
+  const noAi = reply.kind === "not_yet" && ai !== null && ai !== undefined && !ai.configured;
 
   const heading =
     reply.kind === "greeting" ? REPLY.greeting
     : reply.kind === "unsupported" ? REPLY.unsupported
+    : noAi ? REPLY.noAi
     : reply.kind === "not_yet" ? REPLY.notYet(hostOf(reply.site ?? ""))
     : reply.kind === "not_allowed" ? REPLY.notAllowed(hostOf(reply.site ?? ""))
     : REPLY.clarify;
@@ -513,10 +517,17 @@ function Reply() {
         // A website with no way to do it yet (2026-11-13): AI first, then a
         // helper. "Show me once" opens on this website's address.
         <div className="flex flex-col gap-4" data-testid="not-yet">
-          <p className="text-lead text-ink short:text-body">{REPLY.notYetDetail}</p>
+          <p className="text-lead text-ink short:text-body">
+            {noAi ? REPLY.noAiDetail : REPLY.notYetDetail}</p>
           <div className="flex flex-wrap items-center gap-4">
-            <Button size="md" wide={false} data-testid="show-me-once"
-                    onClick={() => setTeachOpen(true, reply.site)}>
+            {noAi && (
+              <Button size="md" wide={false} data-testid="set-up-ai"
+                      onClick={() => { startOver(); openWelcome(); }}>
+                {REPLY.setUpAi}
+              </Button>
+            )}
+            <Button size="md" wide={false} variant={noAi ? "secondary" : undefined}
+                    data-testid="show-me-once" onClick={() => setTeachOpen(true, reply.site)}>
               {REPLY.showMeOnce}
             </Button>
             <Button variant="secondary" size="md" wide={false} onClick={startOver}>

@@ -683,3 +683,20 @@ def test_the_home_says_any_website_works_counts_the_list_and_badges_the_tested_o
     card = page.get_by_test_id("site").filter(has=page.locator(f"[aria-label='{untried}']")) \
         if False else page.locator(f"[data-testid=site][aria-label='{untried}']")
     assert card.get_by_test_id("badge-tested").count() == 0
+
+
+def test_not_yet_with_no_ai_set_up_says_so_and_offers_the_setup(
+        browser, overlay, offer, pages):  # noqa: F811
+    # A fresh install whose welcome was skipped (packaged app, 2026-11-25): a
+    # website goal said "I don't know how to do that on dgip.gov.pk yet", when
+    # the reason was that no AI helper was set up.
+    no_ai = Backend({**offer, "ai": {"configured": False, "check": "not_checked"}})
+    page = home(browser, overlay, no_ai, "150%", pages)
+    another(page, "https://dgip.gov.pk/")
+    page.get_by_role("textbox", name=BOX).fill("Track my passport application")
+    page.get_by_role("button", name="Start", exact=True).click()
+    page.get_by_test_id("not-yet").wait_for(timeout=10000)
+    assert page.get_by_text("My AI helper isn't set up yet").is_visible()
+    assert page.get_by_test_id("show-me-once").is_visible()
+    page.get_by_test_id("set-up-ai").click()
+    page.get_by_test_id("welcome").wait_for(timeout=5000)
