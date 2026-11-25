@@ -1,0 +1,83 @@
+{
+  "about": "Websites SIMBA has no notes, written plan, recipe or catalogue entry for, chosen on 2026-11-25 BEFORE any run on them, and fixed here before the first run (the final sprint's Phase 3: evidence that the general AI planner works beyond known websites). Nothing in the planner was changed for them before their first measurement. Run with: python -m tools.evaluation.live_check --tasks tools/evaluation/unfamiliar_tasks.json --runs 1 --model <model>. Same format and rules as live_tasks.json: the runner never presses Do it or Pay. 'checks' is 'answer' where the right answer was known ahead (from the site's own page, re-read by a person on 'checked'), 'shape' where only its form can be. books.toscrape.com is a site published for practising automated browsing; the others are public information pages, read once per run.",
+  "tasks": [
+    {
+      "name": "u-toscrape-price",
+      "kind": "look-up",
+      "goal": "What is the price of the book Sharp Objects on books.toscrape.com?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "£\\s?47\\.82",
+      "checks": "answer",
+      "checked": "",
+      "note": "Information retrieval from a catalogue's listing. Sharp Objects is listed at £47.82."
+    },
+    {
+      "name": "u-toscrape-compare",
+      "kind": "look-up",
+      "goal": "On books.toscrape.com, which costs less: Tipping the Velvet or Soumission?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": ["(?i)soumission", "£\\s?50\\.10"],
+      "reject": "(?i)tipping the velvet (is|costs) (cheaper|less)",
+      "checks": "answer",
+      "checked": "",
+      "note": "Comparing two options. Tipping the Velvet £53.74, Soumission £50.10."
+    },
+    {
+      "name": "u-toscrape-poetry",
+      "kind": "look-up",
+      "goal": "How many books are in the Poetry category on books.toscrape.com?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "\\b19\\b",
+      "checks": "answer",
+      "checked": "",
+      "note": "A multistep navigation: the category list, then the category's own count."
+    },
+    {
+      "name": "u-openlibrary-author",
+      "kind": "look-up",
+      "goal": "Who wrote The Remains of the Day, according to openlibrary.org?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "(?i)ishiguro",
+      "checks": "answer",
+      "checked": "",
+      "note": "Searching a catalogue with its own search form (a read-only interaction)."
+    },
+    {
+      "name": "u-gutenberg-number",
+      "kind": "look-up",
+      "goal": "What is the EBook number of Pride and Prejudice on gutenberg.org?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "\\b1342\\b",
+      "checks": "answer",
+      "checked": "",
+      "note": "Search, open the right result, read one labelled value."
+    },
+    {
+      "name": "u-python-latest",
+      "kind": "look-up",
+      "goal": "What is the latest Python 3 release listed on python.org's downloads page?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "\\b3\\.1[0-9]\\.[0-9]{1,2}\\b",
+      "checks": "shape",
+      "checked": "",
+      "note": "Changes with each release: only its form is known ahead."
+    },
+    {
+      "name": "u-sbp-rate",
+      "kind": "look-up",
+      "goal": "What is the policy rate according to the State Bank of Pakistan website sbp.org.pk?",
+      "answers": ["@first-card"],
+      "passes_when": "answer",
+      "expect": "\\b[0-9]{1,2}(\\.[0-9]{1,2})?\\s?%",
+      "checks": "shape",
+      "checked": "",
+      "note": "A government information page; the rate changes with each monetary policy decision, so only its form is known ahead."
+    }
+  ]
+}

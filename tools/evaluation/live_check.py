@@ -390,13 +390,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="the window's debugging address, when not 9222 (the packaged app "
                              "picks a port each launch)")
     parser.add_argument("--only", nargs="*", help="task names to run")
+    parser.add_argument("--tasks", type=Path, default=TASKS,
+                        help="a tasks file other than live_tasks.json (2026-11-25: the "
+                             "unfamiliar websites, fixed before their first run)")
     parser.add_argument("--model", required=True, help="the model the stack is using")
     parser.add_argument("--restarted", action="store_true",
                         help="say the stack was restarted before this batch")
     args = parser.parse_args(argv)
     from playwright.sync_api import sync_playwright
 
-    tasks = [t for t in load() if not args.only or t.name in args.only]
+    tasks = [t for t in load(args.tasks) if not args.only or t.name in args.only]
     OUT.mkdir(parents=True, exist_ok=True)
     log = OUT / f"{dt.date.today().isoformat()}.jsonl"
     results: list[Result] = []
