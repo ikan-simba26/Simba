@@ -764,6 +764,18 @@ OPTION_ID_PREFIX = "opt:"
 LOGIN_NEEDED = re.compile(
     r"(session (has )?expired|log ?in again|sign ?in again|please (log ?in|sign ?in)|"
     r"you (must|need to) (be )?(logged|signed) ?in|login required)", re.IGNORECASE)
+#: A page that is the website saying it is down (2026-11-25, gutenberg.org's
+#: maintenance notice). Whole phrases only: "car maintenance" is not one.
+SITE_DOWN = re.compile(
+    r"(down for (scheduled )?maintenance|under (scheduled )?maintenance|scheduled maintenance|"
+    r"maintenance (mode|notice|in progress)|(site|website|service) is (temporarily |currently )?"
+    r"(unavailable|down|offline)|temporarily unavailable|503 service unavailable|"
+    r"we('| a)?ll be back (soon|shortly))", re.IGNORECASE)
+#: At most this many usable elements on a "down" page: a real page that
+#: mentions maintenance somewhere has far more.
+SITE_DOWN_MOST = 30
+
+
 #: A box that holds a date, by its words, and the shape a box shows for one.
 DATE_BOX = re.compile(r"(\bdate\b|birth|\bdob\b|dd.?mm.?yy|mm.?dd.?yy|yyyy.?mm)", re.IGNORECASE)
 DATE_SHAPE = re.compile(r"(dd.?mm.?yy|mm.?dd.?yy|yyyy.?mm.?dd)", re.IGNORECASE)
@@ -1966,6 +1978,13 @@ class OpenGoalPlanner(LLMPlanner):
                             and not self._was_on_top and not setback)
         self._was_on_top = on_top
         self._weigh(page_signature(elements), setback)
+        if (self._content is not None and SITE_DOWN.search(self._content.text or "")
+                and len(usable(elements)) <= SITE_DOWN_MOST):
+            # The website says it is down: its reason, said plainly, and no
+            # model calls spent going round it (2026-11-25, gutenberg.org).
+            log.info("the website says it is down or under maintenance")
+            self.stuck_reason = voice.SITE_DOWN
+            return None
         if self._stalled >= STALL_LIMIT:
             self.stuck_reason = voice.AI_NO_PROGRESS
             return None
@@ -2405,8 +2424,15 @@ class OpenGoalPlanner(LLMPlanner):
         said = f"{el.label} {name} {el.name or ''}"
         birth = profilelib.kind_of(name or el.label, el.name) == "dob"
         # A press on a date box, or any move on a date of birth, is the person's to
-        # type; a date the goal gave, typed by the model, is left alone.
-        if not (birth or (DATE_BOX.search(said) and choice.action.action == "click")):
+        # type; a date the goal gave, typed by the model, is left alone. And a
+        # date box the model "typed" in with nothing to type (2026-11-25, live
+        # Railways: "Please type the Departure Date ... since I can't tell
+        # today's date") is the same as a press on it: the goal's date if it
+        # names one, else the person's.
+        empty_type = (choice.action.action == "type"
+                      and not (choice.action.value or "").strip())
+        if not (birth or (DATE_BOX.search(said)
+                          and (choice.action.action == "click" or empty_type))):
             return None
         shape = el.label if DATE_SHAPE.search(el.label or "") else ""
         label = f"{name or voice.DATE_WORD} ({shape})" if shape else (name or voice.DATE_WORD)

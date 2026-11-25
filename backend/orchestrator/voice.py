@@ -805,6 +805,10 @@ AI_THEN_TEACH = "A helper can show me once. Then I can do it on my own."
 #: (2026-11-14): the same press again, or three moves that changed nothing.
 #: It stops rather than wander, and the stuck screen offers a helper.
 AI_NO_PROGRESS = "I couldn't do this on this website. Nothing was changed."
+#: `task.failed.reason` when the website itself says it is down (2026-11-25,
+#: gutenberg.org under maintenance): its reason, not "I couldn't".
+SITE_DOWN = ("The website says it is down or under maintenance right now, so I stopped. "
+             "Nothing was changed. Please try again later.")
 #: `task.failed.reason` when a website would not open at all (2026-11-16).
 COULD_NOT_OPEN = "I couldn't open that website. I didn't change anything."
 #: `help.requested.reason` when no AI service answered in time (2026-11-14).

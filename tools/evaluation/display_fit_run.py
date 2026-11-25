@@ -179,7 +179,10 @@ HOME_JS = """(label) => {
     const box = document.querySelector(`[aria-label="${label}"]`)
         || [...document.querySelectorAll('textarea,input')][0];
     const r = box.getBoundingClientRect();
-    const entry = document.querySelector('[data-testid=teach-entry]');
+    // The way in for a helper: in the side bar since the 18-19 Nov redesign
+    // ('teach-a-task'); 'teach-entry' was the old top-right one.
+    const entry = document.querySelector('[data-testid=teach-a-task]')
+        || document.querySelector('[data-testid=teach-entry]');
     const teach = entry ? entry.getBoundingClientRect() : null;
     const greeting = document.querySelector('[data-testid=greeting]').getBoundingClientRect();
     // The smallest text a person can see: every element that
@@ -205,7 +208,8 @@ HOME_JS = """(label) => {
         // wholly in the window, and above the person's column.
         teach_in_viewport: teach !== null && teach.top >= 0 && teach.bottom <= innerHeight
                            && teach.right <= innerWidth,
-        teach_clear: teach !== null && teach.bottom <= greeting.top,
+        // Clear of the person's column: left of it (the side bar), or above it.
+        teach_clear: teach !== null && (teach.right <= r.left || teach.bottom <= greeting.top),
         // Every tile's picture (2026-11-10), and whether each is wholly
         // inside its tile.
         pictures: [...document.querySelectorAll(

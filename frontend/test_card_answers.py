@@ -108,3 +108,31 @@ def test_a_class_chosen_from_the_ai_planners_options_fills_the_seat(
     page.get_by_role("button", name="Economy (Seat)").click()
     page.wait_for_selector("text=Sign in to Pakistan Railways.")
     assert rows(page)["seat"] == "Economy (Seat)"
+
+
+KARACHI_ASK = step(3, "Which Karachi station do you want, KARACHI CANTT or KARACHI CITY?",
+                   actions=[{"id": "opt:0", "label": "KARACHI CANTT", "kind": "primary"},
+                            {"id": "opt:1", "label": "KARACHI CITY", "kind": "primary"}, STOP])
+TRAIN_CARDS = step(8, "Which one?", actions=[
+    {"id": "card:6", "label": "16DN LAHORE JN. KARACHI CANTT 18:00 13:35 (next day) 19 h 35 min",
+     "kind": "primary", "sub": "from Rs.4900"},
+    {"id": "card:7", "label": "8UP KARAKORAM EXP 15:00 11:00 (next day)", "kind": "primary",
+     "sub": "from Rs.5100"}, STOP])
+AFTER_TRAIN = step(9, "Which class would you like?", actions=[STOP])
+
+
+def test_a_train_chosen_from_cards_is_the_train_not_the_destination(
+        page, static_site, backend) -> None:
+    # Live Railways, 2026-11-25 (final sprint): the chosen train "16DN LAHORE JN.
+    # KARACHI CANTT ..." showed under the ticket's To, and its Train stayed empty.
+    goal = "Book me a train from Lahore to Karachi next Friday on Pakistan Railways"
+    start(page, static_site, backend,
+          [*started(goal), ("step.presented", TRAIN_CARDS), ("step.presented", AFTER_TRAIN)],
+          goal=goal)
+    page.wait_for_selector("[data-testid=card]")
+    page.wait_for_timeout(1500)
+    page.locator("[data-testid=card]").first.click()
+    page.wait_for_selector("text=Which class would you like?")
+    found = rows(page)
+    assert "16DN" not in found["to"], found
+    assert found["ride"].startswith("16DN"), found

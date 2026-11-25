@@ -49,19 +49,18 @@ def test_the_window_fits_and_the_site_view_does_not_change(scale: str) -> None:
     # The text box is on screen with nothing to scroll.
     assert result["overlay"]["box_in_viewport"], result["overlay"]
     assert not result["overlay"]["scrolls"], result["overlay"]
-    # And the way in for a helper (2026-11-10): "Teach a task" in the top
-    # right corner, wholly in the window and above the person's column.
+    # And the way in for a helper (2026-11-10): "Teach a task", wholly in the
+    # window and clear of the person's column (in the side bar since 18-19 Nov).
     assert result["overlay"]["teach_in_viewport"], result["overlay"]
     assert result["overlay"]["teach_clear"], result["overlay"]
-    # And for someone with history: the three tiles and two remembered goals
-    # under them, as long as a line holds. Not measured until 2026-09-30, when
-    # six cards had put the box below the bottom of the window at every scale.
-    # Since 2026-10-18 with the person's own three tiles above them too: the
-    # fullest the home screen gets.
+    # And for someone with history: the three tiles and the person's own three
+    # tiles, the fullest the home screen gets. Not measured until 2026-09-30,
+    # when six cards had put the box below the bottom of the window at every
+    # scale. The remembered goals under them were removed in the 18-19 Nov
+    # redesign (this test then waited for one and timed out, BUGS.md H2).
     history = result["overlay_with_history"]
     assert history["cards"] == 3, history
     assert history["own_tiles"] == 3, history
-    assert history["remembered"] == 2, history
     assert history["box_in_viewport"], history
     assert not history["scrolls"], history
     assert history["smallest_text_px"] >= 20, history
