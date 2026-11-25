@@ -138,3 +138,37 @@ def test_the_host_survives_the_backend_detaching(replica: str) -> None:
     asyncio.run(go())
 
     assert _host_is_up(), "the host died when the backend disconnected"
+
+
+def test_a_web_page_in_the_site_view_cannot_reach_the_debugging_port(replica: str) -> None:
+    """CDP drives the whole window (2026-11-25, the independent review: "incomplete
+    CDP security"). It listens on 127.0.0.1 only, and Chromium refuses a
+    debugging socket opened from a web page (no `--remote-allow-origins`), so
+    the website in the hidden view cannot read the port's targets nor open a
+    socket to it, even knowing its address."""
+    import json
+
+    with urllib.request.urlopen(cdp_url() + "/json/version", timeout=2) as answer:
+        socket_url = json.loads(answer.read())["webSocketDebuggerUrl"]
+
+    async def go():
+        async with open_page(replica) as page:
+            await page.goto(replica)
+            return await page.evaluate(
+                """async ([base, socket]) => {
+                  let read = 'read';
+                  try { await (await fetch(base + '/json/version')).text(); }
+                  catch (e) { read = 'refused'; }
+                  const opened = await new Promise((done) => {
+                    const ws = new WebSocket(socket);
+                    ws.onopen = () => { ws.close(); done('opened'); };
+                    ws.onerror = () => done('refused');
+                    setTimeout(() => done('timeout'), 4000);
+                  });
+                  return [read, opened];
+                }""", [cdp_url(), socket_url])
+
+    read, opened = asyncio.run(go())
+    assert read == "refused", "a web page could read the debugging port's targets"
+    assert opened != "opened", "a web page could open the debugging socket"
+

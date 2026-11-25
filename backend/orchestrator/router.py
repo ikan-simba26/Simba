@@ -41,6 +41,8 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from backend.orchestrator.privacy import kept_details, redact_goal
+
 #: The flows a person can reach by asking. `stubborn` is a measurement rig and
 #: deliberately not here: nothing a person types should land on a page built
 #: to fail.
@@ -278,7 +280,8 @@ async def route(goal: str, model: Classifier | None = None) -> Route:
     if model is not None:
         try:
             choice = await asyncio.wait_for(
-                model.choose_route(SYSTEM_PROMPT, goal.strip()), MODEL_TIMEOUT_S
+                model.choose_route(SYSTEM_PROMPT, redact_goal(goal.strip(), kept_details())),
+                MODEL_TIMEOUT_S
             )
             decided = _from_model(choice)
             if decided is not None:

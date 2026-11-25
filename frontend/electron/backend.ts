@@ -24,12 +24,19 @@
  *            to uvicorn. The overlay is told it with `?ws=` on its own URL,
  *            which `src/connection.ts` already reads — no contract change.
  *
+ * The socket (2026-11-24). A token made fresh for each launch is given to the
+ * backend (`SIMBA_WS_TOKEN`) and put in the overlay's `?ws=` address; the
+ * backend accepts `/ws` only with it, and only from the overlay's own origin
+ * (`app.ws_refusal`). A web page in the person's browser, or the website in
+ * the hidden view, cannot drive SIMBA. Never logged.
+ *
  * Writable data. The install folder is the program, not a place to keep a
  * person's things, so every file the backend writes goes under the profile
  * folder instead (`dataEnvironment` below lists them all).
  */
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -143,6 +150,7 @@ export function startBundled(options: {
 
   // The backend's own console, for when it dies before its log is set up.
   const out = fs.openSync(path.join(logs, "backend-console.log"), "a");
+  const token = randomBytes(32).toString("hex");
   const child = spawn(
     python,
     ["-m", "uvicorn", "backend.orchestrator.app:app",
@@ -160,6 +168,12 @@ export function startBundled(options: {
         // The backend ends itself when this process does, however it ends —
         // a crash stops nothing here (`backend/orchestrator/host_watch.py`).
         SIMBA_HOST_PID: String(process.pid),
+        SIMBA_WS_TOKEN: token,
+        // The written plans for the flows that have one (railways, the bill,
+        // the course), as `run.ps1` runs them (2026-11-25). Unset, the backend
+        // used the benchmark's model planner for them, which asks the person
+        // to type every field: live, Railways' "Fill in From" waited, empty.
+        SIMBA_USE_HARDCODED_PLAN: process.env.SIMBA_USE_HARDCODED_PLAN ?? "1",
         PYTHONUTF8: "1",
       },
     },
@@ -171,7 +185,7 @@ export function startBundled(options: {
     pid: child.pid,
     port: options.port,
     cdpPort: options.cdpPort,
-    ws: `ws://127.0.0.1:${options.port}/ws`,
+    ws: `ws://127.0.0.1:${options.port}/ws?token=${token}`,
   };
 }
 

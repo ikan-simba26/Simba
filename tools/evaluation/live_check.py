@@ -63,6 +63,9 @@ CARRY_ON = ("Yes, go ahead", "Yes, do that", "Carry on", "Yes")
 NEVER = re.compile(r"^(do it|pay now|pay|book it|place order|yes, order|yes, book)$", re.I)
 #: SIMBA's cookie question (`voice.ASK_COOKIES`), answered No.
 COOKIE_QUESTION = "asks about cookies"
+#: SIMBA handing a sign-in to the person (`voice.HELP_SIGN_IN`): as far as a
+#: run goes without them (2026-11-25, Railways). Nothing is typed into it.
+HANDOFF_MARK = "Please sign in to the website here"
 #: SIMBA's own final-screen words (`voice.FINAL_WAITS`).
 FINAL_MARK = "Nothing happens until you choose"
 #: A closing screen: the task has ended, one way or another.
@@ -95,6 +98,14 @@ FINAL_JS = """() => { const e = document.querySelector('[data-testid=final-check
   return [...said, ...details].filter(Boolean).join('\\n'); }"""
 #: How much of an answer a result keeps.
 ANSWER_CHARS = 300
+#: A final screen's lines a result may keep: the sentence, and what is being
+#: done, to what, for how much (2026-11-25). Everything else is left out.
+FINAL_KEEP = re.compile(r"^(I'll|I will|I'm about|Press|Item|Book|What I press|Price|Total|"
+                        r"Quantity|Qty|Seat|Class|Train|Date|Fare|Paying with|Delivery|Shipping|"
+                        r"In the cart|You chose|Website|Changed since)", re.IGNORECASE)
+#: Never kept, whatever its label: the person's own details.
+FINAL_NEVER = re.compile(r"(name|phone|mobile|email|address|cnic|city|street|house|passenger)",
+                         re.IGNORECASE)
 
 
 @dataclass
@@ -145,12 +156,14 @@ def _patterns(expect: str | list[str]) -> list[str]:
 
 
 def judge(task: Task, screen: str, final: bool, closed: bool,
-          answer: str | None = None) -> tuple[bool, str, str]:
+          answer: str | None = None, handoff: bool = False) -> tuple[bool, str, str]:
     """How a run ended, whether that is a pass, and why not. Pure: tested on
     its own. `answer` is the part of the screen judged (the answer, or the
     final screen); without it, the whole screen."""
     if final:
         ended = "final"
+    elif handoff:
+        ended = "handoff"
     elif closed and _stopped(screen):
         ended = "stopped"
     elif closed:
@@ -187,30 +200,60 @@ def _visible_buttons(page) -> list[str]:
         ".replace(/\\s+/g, ' ')).filter(Boolean)")
 
 
+def _plain(words: str) -> str:
+    """Words without case, full stops or extra spaces."""
+    return " ".join(re.sub(r"[.]", "", words or "").lower().split())
+
+
+def _first_shown(buttons):
+    """The first of these buttons that is visible and enabled (2026-11-25):
+    `.first` can be a hidden copy (the task frame keeps one for screen
+    readers), and a press on it never lands; Railways' "Yes, do that" sat
+    unpressed for 80 s in a live run."""
+    for index in range(buttons.count()):
+        button = buttons.nth(index)
+        try:
+            if button.is_visible() and button.is_enabled():
+                return button
+        except PlaywrightError:
+            continue
+    return None
+
+
+def _landed(page) -> bool:
+    """Whether the last press counted (2026-11-25): the overlay ignores a press
+    on a button that has only just appeared or moved (`pressGuard.ts`) and asks
+    for it again; live, "KARACHI CANTT" 407 ms after it arrived was ignored and
+    the checker, taking it as given, waited 80 s for nothing."""
+    page.wait_for_timeout(300)
+    last = page.evaluate("() => (window.__simbaPresses || []).slice(-1)[0] || {}")
+    return not last.get("ignored", False)
+
+
 def _press(page, words: str) -> bool:
     if NEVER.match(words.strip()):
         return False
-    button = page.get_by_role("button", name=words, exact=False)
-    if button.count() and button.first.is_visible():
-        button.first.click()
-        return True
+    button = _first_shown(page.get_by_role("button", name=words, exact=False))
+    if button is not None:
+        button.click()
+        return _landed(page)
     return False
 
 
 def _press_exact(page, words: str) -> bool:
-    button = page.get_by_role("button", name=words, exact=True)
-    if button.count() and button.first.is_visible():
-        button.first.click()
-        return True
+    button = _first_shown(page.get_by_role("button", name=words, exact=True))
+    if button is not None:
+        button.click()
+        return _landed(page)
     return False
 
 
 def _home(page) -> bool:
     for _ in range(4):
         for words in ("Don't do it", "Back to start", "Stop this", "Stop"):
-            button = page.get_by_role("button", name=words, exact=True)
-            if button.count() and button.first.is_visible():
-                button.first.click()
+            button = _first_shown(page.get_by_role("button", name=words, exact=True))
+            if button is not None:
+                button.click()
                 page.wait_for_timeout(2000)
         if page.locator("input").count():
             return True
@@ -228,18 +271,27 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
     box.press("Enter")
     answers = list(task.answers)
     last, changed = "", time.monotonic()
-    final = closed = False
+    final = closed = handoff = False
+    ticket = ""
+    before_handoff = ""
     while time.monotonic() - started < limit_s and time.monotonic() - changed < quiet_s:
         page.wait_for_timeout(1500)
         screen = page.evaluate("() => document.body.innerText")
         if screen != last:
+            if HANDOFF_MARK not in screen:
+                before_handoff = screen
             last, changed = screen, time.monotonic()
+        # The ticket as it stood last: a sign-in handed over shows only the
+        # site's page, not the ticket (2026-11-25).
+        ticket = page.evaluate("() => (document.querySelector('[data-testid=the-card]') "
+                               "|| {}).innerText || ''") or ticket
         final = FINAL_MARK in screen
+        handoff = HANDOFF_MARK in screen
         buttons = _visible_buttons(page)
         closed = any(CLOSED.search(b) for b in buttons)
-        if final or closed:
+        if final or closed or handoff:
             break
-        if answers and answers[0] == "@first-card":
+        if "@first-card" in answers:
             card = page.locator("[data-testid=card]")
             if card.count():
                 # A press right after the cards appear can be ignored by the
@@ -254,12 +306,19 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                     continue
                 page.wait_for_timeout(2500)
                 if not page.locator("[data-testid=card]").count():
-                    answers.pop(0)
+                    answers.remove("@first-card")
                 changed = time.monotonic()
                 continue
-        if answers and any(b.lower().startswith(answers[0].lower()) for b in buttons):
-            if _press(page, answers[0]):
-                answers.pop(0)
+        # Any answer still to give that is on screen now, its words matched
+        # without case or full stops (2026-11-25): the AI's station question
+        # says "KARACHI CITY", the written plan's "Karachi City."; and SIMBA
+        # may settle an earlier one itself, which must not block the rest.
+        pending = next((i for i, want in enumerate(answers) if want != "@first-card"
+                        and any(_plain(b).startswith(_plain(want)) for b in buttons)), None)
+        if pending is not None:
+            want = next(b for b in buttons if _plain(b).startswith(_plain(answers[pending])))
+            if _press(page, want):
+                answers.pop(pending)
                 changed = time.monotonic()
                 continue
         # The cookie question is answered No (2026-11-19): the most private
@@ -274,13 +333,28 @@ def run_once(page, task: Task, number: int, model: str, restarted: bool,
                     break
     seconds = round(time.monotonic() - started, 1)
     judged = page.evaluate(FINAL_JS if final else ANSWER_JS) if (final or closed) else ""
-    passed, ended, why = judge(task, last, final, closed, answer=judged)
+    if handoff and not final:
+        # What SIMBA had done before the sign-in, in its own "So far" lines
+        # ("Choosing Economy (Seat) Rs.4900.0") and its ticket: what is judged.
+        # The goal is on that screen too; a task's patterns must not be in it.
+        judged = "\n".join(line for line in (before_handoff + "\n" + ticket).splitlines()
+                           if task.goal not in line)
+    passed, ended, why = judge(task, last, final, closed, answer=judged, handoff=handoff)
     said = stop_sentence(last) if ended in ("stopped", "timeout") else ""
     if final:
         _press_decline(page)
     # Only a look-up's answer is kept: a final screen's details can be the
     # person's own (a passenger's name), and those are never written down.
-    kept = " ".join(judged.split())[:ANSWER_CHARS] if ended == "answer" else ""
+    # From a final screen, only its sentence and the lines about the thing
+    # itself (2026-11-25: what is ordered, how many, the price, the total,
+    # how it is paid), so a run's final screen can be read later; never a
+    # name, a phone, an address or any other line.
+    if ended in ("final", "handoff"):
+        lines = [line for line in judged.splitlines()
+                 if FINAL_KEEP.match(line) and not FINAL_NEVER.search(line)]
+        kept = " | ".join(" ".join(line.split()) for line in lines)[:ANSWER_CHARS]
+    else:
+        kept = " ".join(judged.split())[:ANSWER_CHARS] if ended == "answer" else ""
     return Result(task.name, number, passed, ended, seconds, model, restarted, said,
                   dt.datetime.now().isoformat(timespec="seconds"), task.checks, why, kept)
 
@@ -312,6 +386,9 @@ def table(results: list[Result]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--cdp", default=None,
+                        help="the window's debugging address, when not 9222 (the packaged app "
+                             "picks a port each launch)")
     parser.add_argument("--only", nargs="*", help="task names to run")
     parser.add_argument("--model", required=True, help="the model the stack is using")
     parser.add_argument("--restarted", action="store_true",
@@ -324,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
     log = OUT / f"{dt.date.today().isoformat()}.jsonl"
     results: list[Result] = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.connect_over_cdp(CDP)
+        browser = playwright.chromium.connect_over_cdp(args.cdp or CDP)
         page = next(p for c in browser.contexts for p in c.pages
                     if p.url.startswith("file:") or ":5173" in p.url)
         for number in range(1, args.runs + 1):

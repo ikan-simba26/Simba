@@ -193,3 +193,141 @@ def test_attempt_move_still_types_an_ordinary_box() -> None:
         assert await page.evaluate("document.getElementById('name').value") == "Ali"
 
     asyncio.run(_on_shop(check))
+
+
+# --- what a press would do, beyond its words (2026-11-24, Mission 2) ------------
+#
+# The gate read only a button's words: a "Continue" or an unnamed icon that
+# sends a checkout form passed as "not a change". Now a press whose words say
+# nothing (an icon, "Next", "Continue", "OK") is of unknown effect when it
+# sends a form by POST, or sits on a page that is a checkout, payment or
+# booking stage; such a press needs its final screen, and the lock refuses it
+# uncleared. Words that do say something ("Search", "Next page") are read as
+# before, and a written plan is still trusted with its own moves.
+
+from backend.perception.serializer import Element as _Element  # noqa: E402
+
+
+def element(label: str, form: str | None = None, role: str = "button") -> _Element:
+    return _Element(id=1, role=role, label=label, type="click", tag="button",
+                    input_type=None, form=form)
+
+
+def test_a_press_with_no_words_that_sends_a_post_form_is_of_unknown_effect() -> None:
+    for label in ("", "arrow", "chevron right", "→", "›", ">", "»"):
+        assert safety.unknown_effect(element(label, form="post"), stage=False), label
+    assert not safety.unknown_effect(element("", form="get"), stage=False)
+    assert not safety.unknown_effect(element("", form=None), stage=False)
+
+
+def test_next_or_continue_is_of_unknown_effect_on_a_form_or_a_checkout_page() -> None:
+    for label in ("Next", "Continue", "Proceed", "OK", "Done", "Finish", "Save", "I agree"):
+        assert safety.unknown_effect(element(label, form="post"), stage=False), label
+        assert safety.unknown_effect(element(label), stage=True), label
+        assert not safety.unknown_effect(element(label), stage=False), label
+
+
+def test_words_that_say_what_they_do_are_not_of_unknown_effect() -> None:
+    for label in ("Search", "Next page", "Show trains", "Log in", "Read more", "Close"):
+        assert not safety.unknown_effect(element(label, form="post"), stage=True), label
+
+
+def test_a_checkout_payment_or_booking_page_is_a_transaction_stage() -> None:
+    assert safety.transaction_stage("https://shop.pk/checkout", [])
+    assert safety.transaction_stage("https://shop.pk/onepage/", ["Review your order"])
+    assert safety.transaction_stage("https://rail.pk/x", ["Booking summary"])
+    assert safety.transaction_stage("https://rail.pk/x", ["Payment"])
+    assert not safety.transaction_stage("https://shop.pk/books/the-alchemist", ["The Alchemist"])
+    assert not safety.transaction_stage("https://fccu.edu.pk/admissions", ["Admissions"])
+
+
+def test_the_gate_asks_for_a_final_screen_for_a_press_of_unknown_effect() -> None:
+    move = press("Continue")
+    page = [element("Continue", form="post")]
+    assert safety.needs_final_screen(move, UNMARKED, elements=page)
+    assert safety.needs_final_screen(press("Next"), UNMARKED, elements=[element("Next")],
+                                     stage=True)
+    # Not on an ordinary page with no form, and never for a written plan.
+    assert not safety.needs_final_screen(press("Next"), UNMARKED, elements=[element("Next")])
+    assert not safety.needs_final_screen(move, MARKED, elements=page)
+    # Without the elements the gate reads words, as before.
+    assert not safety.needs_final_screen(move, UNMARKED)
+
+
+def test_a_look_up_s_next_page_in_a_post_form_is_not_asked_about() -> None:
+    # Raham, 2026-11-24: live capability is kept. ASP.NET sites wrap the whole
+    # page in one POST form; on a look-up its "Next" is a page of results.
+    page = [element("Next", form="post")]
+    assert not safety.needs_final_screen(press("Next"), UNMARKED, elements=page, doing=False)
+    assert safety.needs_final_screen(press("Next"), UNMARKED, elements=page, doing=True)
+    # On a checkout or booking page, even a look-up asks.
+    assert safety.needs_final_screen(press("Next"), UNMARKED, elements=page, stage=True,
+                                     doing=False)
+
+
+def test_the_gate_finds_an_unnamed_icon_by_its_element() -> None:
+    icon = Move(instruction="i", detail="", operations=[
+        Operation("click", Target("button", ""), element_id=1)],
+        expect=Expectation(), fields=[], actions=voice.actions("Go"))
+    assert safety.needs_final_screen(icon, UNMARKED, elements=[element("", form="post")])
+
+
+def test_the_lock_refuses_a_press_of_unknown_effect_it_did_not_clear() -> None:
+    # Nobody asked the gate: every rule.
+    said = safety.refuses_element("click", "Continue", None, live=True,
+                                  element=element("Continue", form="post"))
+    assert said is not None
+    # The gate weighed the form with the goal and found nothing to ask (a
+    # look-up's "Next" page): it stands, unless the page is now a checkout.
+    assert safety.refuses_element("click", "Next", safety.CLEARED_NOT_A_CHANGE, live=True,
+                                  element=element("Next", form="post")) is None
+    assert safety.refuses_element("click", "", None, live=True,
+                                  element=element("", form="post")) is not None
+    assert safety.refuses_element("click", "Next", safety.CLEARED_NOT_A_CHANGE, live=True,
+                                  element=element("Next"), stage=True) is not None
+    assert safety.refuses_element("click", "Continue", safety.CLEARED_BY_FINAL_SCREEN,
+                                  live=True, element=element("Continue", form="post")) is None
+    assert safety.refuses_element("click", "Next", safety.CLEARED_NOT_A_CHANGE, live=True,
+                                  element=element("Next")) is None
+
+
+POST_FORM = """<!doctype html><title>Checkout</title>
+<h1>Checkout</h1><p>Total: Rs. 1450</p>
+<form method="post" action="/order">
+  <button aria-label="" id="go"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg></button>
+  <button id="cont">Continue</button>
+</form>
+"""
+
+
+def test_attempt_move_will_not_send_a_checkout_form_by_an_icon_or_continue() -> None:
+    async def go() -> tuple[list[str | None], int]:
+        posted: list[str] = []
+
+        async def serve(route) -> None:
+            if route.request.method == "POST":
+                posted.append(route.request.url)
+            await route.fulfill(status=200, content_type="text/html", body=POST_FORM)
+
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page(viewport={"width": 1280, "height": 800})
+            await page.route("https://shop.example/**", serve)
+            await page.goto("https://shop.example/checkout")
+            try:
+                failures = []
+                for label in ("", "Continue"):
+                    elements, before, _ = await perceive(page)
+                    target = next(e for e in elements if e.role == "button" and e.label == label)
+                    move = Move(instruction="i", detail="", operations=[
+                        Operation("click", Target("button", label), element_id=target.id)],
+                        expect=Expectation(), fields=[], actions=voice.actions("Go"),
+                        cleared=safety.CLEARED_NOT_A_CHANGE)
+                    failures.append(await attempt_move(page, move, {}, 0, before))
+                return failures, len(posted)
+            finally:
+                await browser.close()
+
+    failures, posted = asyncio.run(go())
+    assert all(f is not None for f in failures), failures
+    assert posted == 0

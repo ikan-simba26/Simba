@@ -1,0 +1,321 @@
+"""The task's contract and the action's contract (2026-11-24, the reliability
+sprint, Missions 1 and 2).
+
+* **What the person asked for** (`contract.intent_of`): the mandatory
+  constraints a goal states — how many, which class, which day, which edition,
+  from where to where — kept apart from what it leaves open. Checked against
+  what the site's own page shows before any final screen
+  (`contract.conflicts`): a page that shows a different class, day, edition
+  or quantity is not offered as the thing asked for. A choice the person made
+  later in the run is their new word on it (`Intent.chose`).
+
+* **What the person agreed to** (`contract.ActionContract`): the website, the
+  press, and the amounts and choices the final screen showed, as the page
+  stated them. Read again straight after "Do it"; any difference
+  (`contract.drift`) and the old yes does not stand.
+
+* **What came of it** (`contract.outcome`): confirmed only by the site's own
+  confirmation appearing *after* the press; refused when the site complains;
+  anything else uncertain.
+
+Pure: no browser, no planner.
+"""
+
+import datetime
+
+from backend.orchestrator import contract
+from shared.schema import Detail
+
+TODAY = datetime.date(2026, 11, 24)
+
+
+# --- what the person asked for ---------------------------------------------------
+
+
+def test_a_shopping_goal_asks_for_one_unless_it_says_how_many() -> None:
+    assert contract.intent_of("Order The Alchemist, cash on delivery", TODAY).wanted["quantity"] == "1"
+    assert contract.intent_of("Order 2 copies of The Alchemist", TODAY).wanted["quantity"] == "2"
+    assert contract.intent_of("Buy three notebooks", TODAY).wanted["quantity"] == "3"
+    assert contract.intent_of("Order The Alchemist", TODAY).kind == "shopping"
+
+
+def test_a_travel_goal_keeps_its_stations_class_and_day() -> None:
+    intent = contract.intent_of(
+        "Book an economy seat on a train from Lahore to Karachi on 28 November", TODAY)
+    assert intent.kind == "travel"
+    assert intent.wanted["class"] == "economy"
+    assert intent.wanted["date"] == "2026-11-28"
+    assert intent.wanted["origin"] == "lahore"
+    assert intent.wanted["destination"] == "karachi"
+    assert "quantity" not in intent.wanted   # tickets: the site asks for passengers
+
+
+def test_what_a_goal_leaves_open_is_unresolved_not_guessed() -> None:
+    intent = contract.intent_of("Book a train from Lahore to Karachi", TODAY)
+    assert "date" in intent.unresolved and "class" in intent.unresolved
+    assert "date" not in intent.wanted and "class" not in intent.wanted
+
+
+def test_an_edition_or_format_is_a_constraint() -> None:
+    assert contract.intent_of("Order the 2nd edition of Clean Code", TODAY).wanted["edition"] == "2nd"
+    assert contract.intent_of("Buy The Alchemist hardcover", TODAY).wanted["format"] == "hardcover"
+
+
+def test_a_look_up_has_its_field() -> None:
+    intent = contract.intent_of("Find the price of the book The Alchemist", TODAY)
+    assert intent.kind == "lookup"
+    assert intent.wanted["field"] == "price"
+
+
+# --- the page against it ---------------------------------------------------------
+
+
+def test_wrong_edition_is_a_conflict() -> None:
+    intent = contract.intent_of("Order the 2nd edition of Clean Code", TODAY)
+    said = contract.conflicts(intent, "Clean Code, 3rd Edition  Rs. 4,195  Qty 1", [])
+    assert said and "edition" in said[0].lower()
+    assert contract.conflicts(intent, "Clean Code, 2nd Edition  Rs. 4,195  Qty 1", []) == []
+
+
+def test_wrong_format_is_a_conflict() -> None:
+    intent = contract.intent_of("Buy The Alchemist hardcover", TODAY)
+    assert contract.conflicts(intent, "The Alchemist (Paperback) Rs.2065", [])
+    assert not contract.conflicts(intent, "The Alchemist (Hardcover) Rs.3065", [])
+
+
+def test_wrong_class_is_a_conflict() -> None:
+    intent = contract.intent_of("Book an economy seat from Lahore to Karachi", TODAY)
+    said = contract.conflicts(intent, "6DN Green Line  Seat type: AC Business  Rs.11650", [])
+    assert said and "class" in said[0].lower()
+    assert not contract.conflicts(intent, "Seat type: Economy (Seat) Rs.5600", [])
+    # A page that names no class at all is not a conflict: nothing to compare.
+    assert not contract.conflicts(intent, "Total Rs.5600", [])
+
+
+def test_wrong_date_is_a_conflict() -> None:
+    intent = contract.intent_of("Train from Lahore to Karachi on 28 November, economy", TODAY)
+    said = contract.conflicts(intent, "", [Detail(label="Date", value="29 Nov 2026")])
+    assert said and "28" in said[0]
+    assert not contract.conflicts(intent, "", [Detail(label="Travel date", value="28-11-2026")])
+
+
+def test_wrong_quantity_is_a_conflict() -> None:
+    intent = contract.intent_of("Order The Alchemist, cash on delivery", TODAY)
+    said = contract.conflicts(intent, "The Alchemist  Qty: 2  Total Rs. 4130", [])
+    assert said and "2" in said[0]
+    assert contract.conflicts(intent, "", [], quantities=["3"])
+    assert not contract.conflicts(intent, "The Alchemist x 1  Total Rs. 2065", [], quantities=["1"])
+
+
+def test_a_choice_the_person_made_is_their_new_word_and_a_site_change_is_not() -> None:
+    intent = contract.intent_of("Book an economy seat from Lahore to Karachi", TODAY)
+    # The site shows AC Standard although the goal said economy: refused.
+    assert contract.conflicts(intent, "Seat type: AC Standard Rs.8700", [])
+    # The person chose AC Standard when asked: that is what they want now.
+    # (`by_person` since 2026-11-25: only the person's own answer changes a
+    # requirement the goal stated; see the review tests below.)
+    changed = intent.chose([Detail(label="Seat type", value="AC Standard")], by_person=True)
+    assert changed.wanted["class"] == "ac standard"
+    assert not contract.conflicts(changed, "Seat type: AC Standard Rs.8700", [])
+    # And the site then showing Economy is the changed choice: refused.
+    assert contract.conflicts(changed, "Seat type: Economy Rs.5600", [])
+
+
+# --- what the person agreed to -----------------------------------------------------
+
+
+def agreed(**extra) -> contract.ActionContract:
+    base = dict(host="shop.example", target="Place order", node=42,
+                amounts=frozenset({"1450.00"}), choices=frozenset({("Seat type", "Economy")}))
+    base.update(extra)
+    return contract.ActionContract(**base)
+
+
+def test_the_same_page_keeps_the_yes() -> None:
+    assert contract.drift(agreed(), agreed()) == []
+    # More amounts on the page (a delivery line appeared) with the agreed ones
+    # still there: the yes stands.
+    assert contract.drift(agreed(), agreed(amounts=frozenset({"1450.00", "0.00"}))) == []
+
+
+def test_a_changed_price_loses_the_yes() -> None:
+    said = contract.drift(agreed(), agreed(amounts=frozenset({"1650.00"})))
+    assert said and "1,450" in said[0]
+
+
+def test_a_changed_selection_loses_the_yes() -> None:
+    said = contract.drift(agreed(), agreed(choices=frozenset()))
+    assert said and "Economy" in said[0]
+
+
+def test_another_website_or_a_missing_button_loses_the_yes() -> None:
+    assert contract.drift(agreed(), agreed(host="pay.other.example"))
+    assert contract.drift(agreed(), agreed(target=None, node=None))
+    assert contract.drift(agreed(), agreed(target="Place order and pay"))
+
+
+# --- what came of it -----------------------------------------------------------------
+
+
+def test_confirmed_only_by_a_confirmation_that_is_new() -> None:
+    assert contract.outcome("Checkout Total Rs 1450",
+                            "Thank you for your order. Your order no. is 4711", []) == "confirmed"
+    # A banner that said it before the press proves nothing.
+    banner = "Thank you for your order! 10% off your next one. Checkout Total Rs 1450"
+    assert contract.outcome(banner, banner + " Please wait", []) == "uncertain"
+
+
+def test_refused_when_the_site_says_why() -> None:
+    assert contract.outcome("Checkout", "Checkout",
+                            ["Please add a delivery address."]) == "refused"
+
+
+def test_a_page_that_moved_on_without_saying_is_uncertain() -> None:
+    assert contract.outcome("Checkout", "Loading...", []) == "uncertain"
+
+
+# --- the independent review of 2026-11-25 ------------------------------------------------
+# ChatGPT ran these functions and found five ways a wrong action could pass. Each
+# test below failed on the code of 2026-11-24 before its fix.
+
+
+ECONOMY = "Book an economy seat on a train from Lahore to Karachi on 28 November"
+
+
+def test_a_page_fact_cannot_override_the_goals_class() -> None:
+    # A: the model picked AC Business, or the page showed it; the goal said economy.
+    intent = contract.intent_of(ECONOMY, TODAY)
+    later = intent.chose([Detail(label="Class", value="AC Business")])
+    assert later.wanted["class"] == "economy"
+    assert contract.conflicts(later, "Seat type: AC Business  Total: Rs.11650", [])
+
+
+def test_a_page_fact_fills_only_what_the_goal_left_open() -> None:
+    intent = contract.intent_of("Book a train from Lahore to Karachi on 28 November", TODAY)
+    assert intent.chose([Detail(label="Class", value="Economy")]).wanted["class"] == "economy"
+    # The goal's day stays the goal's.
+    assert intent.chose([Detail(label="Date", value="29 Nov 2026")]).wanted["date"] == "2026-11-28"
+
+
+def test_the_selected_class_is_checked_not_any_class_on_the_page() -> None:
+    # B: both classes are on the page; the one selected is AC Business.
+    intent = contract.intent_of(ECONOMY, TODAY)
+    text = "Fares  Economy Rs.5600  AC Business Rs.11650\nSeat type: AC Business\nTotal: Rs.11650"
+    said = contract.conflicts(intent, text, [])
+    assert said and "ac business" in said[0].lower(), said
+    assert not contract.conflicts(intent, text.replace("Seat type: AC Business",
+                                                       "Seat type: Economy"), [])
+
+
+def test_a_selected_element_says_which_class() -> None:
+    intent = contract.intent_of(ECONOMY, TODAY)
+    text = "Economy Rs.5600  AC Business Rs.11650"
+    assert contract.conflicts(intent, text, [], selected=["AC Business"])
+    assert not contract.conflicts(intent, text, [], selected=["Economy (Seat)"])
+
+
+def test_several_classes_and_none_selected_is_not_taken_as_right() -> None:
+    intent = contract.intent_of(ECONOMY, TODAY)
+    said = contract.conflicts(intent, "Economy Rs.5600  AC Business Rs.11650  Total: Rs.11650", [])
+    assert said and "which" in said[0].lower(), said
+
+
+def test_the_selected_edition_is_the_items_own() -> None:
+    intent = contract.intent_of("Order the 2nd edition of Clean Code", TODAY)
+    text = "Clean Code, 3rd Edition x 1  Rs. 4,195\nYou may also like: Clean Code, 2nd Edition"
+    assert contract.conflicts(intent, text, [Detail(label="Item", value="Clean Code, 3rd Edition")])
+    assert not contract.conflicts(
+        intent, text.replace("3rd Edition x 1", "2nd Edition x 1"),
+        [Detail(label="Item", value="Clean Code, 2nd Edition")])
+
+
+def test_several_editions_and_none_named_by_the_item_is_not_taken_as_right() -> None:
+    intent = contract.intent_of("Order the 2nd edition of Clean Code", TODAY)
+    said = contract.conflicts(intent, "Clean Code 3rd Edition x 1\nAlso: Clean Code 2nd Edition", [])
+    assert said and "which" in said[0].lower(), said
+
+
+def test_the_selected_date_in_the_page_is_checked() -> None:
+    intent = contract.intent_of(ECONOMY, TODAY)
+    said = contract.conflicts(intent, "Departure date: 29-11-2026\nOther days: 28-11-2026", [])
+    assert said and "28" in said[0], said
+
+
+def test_a_named_train_must_be_the_selected_one() -> None:
+    intent = contract.intent_of(
+        "Book an economy seat on the Green Line from Lahore to Karachi on 28 November", TODAY)
+    assert intent.wanted["train"] == "green line"
+    text = "6DN Green Line Rs.5600\n8UP Karakoram Express Rs.5100"
+    assert contract.conflicts(intent, text, [Detail(label="Train", value="8UP Karakoram Express")])
+    assert not contract.conflicts(intent, text, [Detail(label="Train", value="6DN Green Line")])
+
+
+def test_a_price_limit_is_checked_against_the_selected_total() -> None:
+    intent = contract.intent_of("Order The Alchemist for under Rs 2000", TODAY)
+    assert intent.wanted["most"] == "2000.00"
+    text = "You may also like Rs 1,500\nThe Alchemist x 1\nOrder total: Rs 2,450"
+    said = contract.conflicts(intent, text, [])
+    assert said and "2,450" in said[0], said
+    assert not contract.conflicts(intent, text.replace("2,450", "1,950"), [])
+
+
+def test_the_total_is_the_labelled_one_not_any_amount() -> None:
+    assert contract.total_of("You may also like Rs 999\nOrder total: Rs 1,450") == "1450.00"
+    assert contract.total_of("Subtotal Rs. 1,300\nDelivery Rs. 150\nGrand Total Rs. 1,450") \
+        == "1450.00"
+    assert contract.total_of("Economy Rs.5600 AC Business Rs.11650") is None
+
+
+def test_a_changed_total_loses_the_yes_though_the_old_amount_is_still_there() -> None:
+    # C: Rs 5,600 is still on the page (another train's fare); the total is now 5,900.
+    before = agreed(amounts=frozenset({"5600.00"}), total="5600.00")
+    now = agreed(amounts=frozenset({"5600.00", "5900.00"}), total="5900.00")
+    said = contract.drift(before, now)
+    assert said and "5,900" in " ".join(said), said
+    # A total that can no longer be read is not the one agreed to either.
+    assert contract.drift(before, agreed(amounts=frozenset({"5600.00"}), total=None))
+
+
+def test_a_changed_item_loses_the_yes() -> None:
+    said = contract.drift(agreed(item="The Alchemist"), agreed(item="The Alchemist (Deluxe)"))
+    assert said
+
+
+def test_another_target_with_the_same_words_loses_the_yes() -> None:
+    # D: the same words, a different form or destination.
+    place = ("button", "submit", "post", "https://shop.example/order")
+    other = ("button", "submit", "post", "https://shop.example/subscribe")
+    assert contract.drift(agreed(effect=place), agreed(effect=other))
+    # The page drew the same button again (a new node, the same effect): it stands.
+    assert contract.drift(agreed(effect=place, node=42), agreed(effect=place, node=97)) == []
+
+
+def test_a_bare_thank_you_is_not_proof_of_this_order() -> None:
+    # E: a new "Thank you for your order" with no number and no item.
+    said = contract.judge("Checkout Total: Rs 1450", "Thank you for your order.", [])
+    assert said.kind == "uncertain" and said.why, said
+
+
+def test_a_new_reference_confirms_and_is_kept() -> None:
+    said = contract.judge("Checkout Total: Rs 1450",
+                          "Thank you for your order. Your order no. is 4711", [])
+    assert said.kind == "confirmed" and said.reference == "4711", said
+
+
+def test_an_old_reference_on_the_page_is_not_this_attempt() -> None:
+    before = "Your last order no. is 4711. Checkout Total: Rs 1450"
+    said = contract.judge(before, before + " Thank you for your order.", [])
+    assert said.kind == "uncertain", said
+
+
+def test_a_confirmation_for_another_total_is_not_this_order() -> None:
+    said = contract.judge("Checkout Total: Rs 1450",
+                          "Thank you for your order. Order no. 4712. Order total: Rs 2,900", [],
+                          agreed=agreed(total="1450.00"))
+    assert said.kind == "uncertain" and "2,900" in said.why, said
+
+
+def test_a_confirmation_that_names_the_item_confirms() -> None:
+    said = contract.judge("Checkout", "Thank you for your order! The Alchemist is on its way.",
+                          [], agreed=agreed(item="The Alchemist"))
+    assert said.kind == "confirmed", said

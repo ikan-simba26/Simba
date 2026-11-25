@@ -1109,6 +1109,41 @@ def final_press(label: str) -> str:
     return f"I'll press “{label}” on the site. This makes a change there."
 
 
+def another_website(host: str) -> str:
+    """When a press has taken the run to another website (2026-11-24)."""
+    return f"This has taken us to another website, {host}. Shall I carry on there?"
+
+
+ANOTHER_WEBSITE_DETAIL = ("It isn't the website you started on. If you didn't expect it, "
+                          "stop here: nothing has been done on it.")
+
+
+#: A final screen shown again because the page changed after "Do it"
+#: (2026-11-24): its first line, above the updated details.
+CHANGED_SINCE = "Changed since you said yes"
+
+
+def kept_changing(changes: list[str]) -> str:
+    """When the page kept changing between a final screen and "Do it"."""
+    return ("The website kept changing after you said yes, so I didn't press anything. "
+            + " ".join(changes[:3]) + " Please check the website.")
+
+
+def not_what_you_asked(problems: list[str]) -> str:
+    """When the page before a final screen shows something other than what
+    the person asked for (2026-11-24, `contract.conflicts`). Nothing pressed."""
+    return ("The website shows something different from what you asked for, so I "
+            "stopped before pressing anything. " + " ".join(problems[:3]))
+
+
+def final_press_unknown(label: str) -> str:
+    """A final screen for a press whose words do not say what it does, on a
+    form or a checkout page (2026-11-24, `safety.unknown_effect`)."""
+    name = label or "the button with no name"
+    return (f"I'll press “{name}” on the site. I can't tell from the page whether this "
+            "only goes on or makes a change, so I'm asking you first.")
+
+
 #: `help.requested.reason` when a move that would book, pay or change
 #: something comes up on a site that is not one of ours. Never done.
 NOT_ON_A_REAL_SITE = ("That would book, pay or change something on the real site, and I "
@@ -1659,3 +1694,11 @@ PAID_CAVEAT_CARD_FINISHED = ("I typed what I could of your card after you said y
                              "finished on the page. The AI never saw your card.")
 #: After a decline the page states, so a second try is the person's call.
 NOT_RETRIED = "I didn't try again."
+
+
+def not_sure_it_went_through(action: str, why: str) -> str:
+    """A change pressed once whose outcome the site never made clear
+    (2026-11-25): said plainly, never "done", never pressed again."""
+    return (f"I pressed “{action}” once, but I can't confirm it went through. "
+            f"{why + ' ' if why else ''}Please check the website or your email before "
+            f"trying again, so it isn't done twice.")

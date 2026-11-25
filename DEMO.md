@@ -1,5 +1,31 @@
 # Showing SIMBA in eight minutes
 
+## The five-minute defense demo (build of 25 November, `rc-2026-11-25`)
+
+**Run it.** In PowerShell, in `D:\simba`: `.\run.ps1` (nothing else set: the written plans for
+Railways, the AI planner for every other website). Wait for "ready - type a goal in the SIMBA
+window". If the window was minimised, bring it back. Stop: Ctrl+C. Never press "Do it" on a
+real order or "Pay" unless you mean it: those are real.
+
+Every step below was run live on 25 November in this build's code (EVALUATION.md, 2026-11-25),
+except where it says otherwise. Say only what the "Say" column says.
+
+| # | Time | Do | Say (and nothing stronger) |
+|---|---|---|---|
+| 1 | 0:00 | Type **How much does a normal 36-page passport valid for 10 years cost on the passports website?** → Yes, go ahead | "An official question, answered off the official page. The answer is **Rs.13,500/-**, and the picture rings where the page says it." (Live 25 Nov: 40 s, and in the packaged app 43 s.) |
+| 2 | 1:00 | Type **Order me Gitanjali Song Offerings on Readings, cash on delivery** → Yes, go ahead; first card | "SIMBA finds the book, adds one copy, and stops at a screen that says what will happen — the item and the total as Readings states them — with Do it and Don't. No default, no timer." **Press Don't** (nothing is ordered). (Live 25 Nov: 3 of 3 to this screen, 58-124 s; Item "Gitnajali (Song Offerings) (Readings Classics)", Total Rs.465.) |
+| 3 | 2:15 | Type **Book me a train from Lahore to Karachi next Friday on Pakistan Railways** → Yes, go ahead; LAHORE JN.; KARACHI CANTT; a train card; Economy | "The real timetable: eight trains with times and fares. The class is asked with the site's own fares. SIMBA confirms the class, then hands the sign-in to the person: it never sees the password." **Stop at the sign-in.** (Live 25 Nov: reached the sign-in 2 of 2 after the fix of the repeated class question.) |
+| 4 | 3:30 | Type **How high is K2, according to Wikipedia?** → Yes, go ahead | "A website SIMBA has no plan and no notes for: the AI planner, and the answer checked against the page — **8,611 metres**." (Live 25 Nov: 42 s.) |
+| 5 | 4:15 | On the home screen, **Your tasks** → a taught task | "A helper showed SIMBA this once; it replays it with no AI calls." **Verified on 20 November on our practice sites (0 model calls), not re-run on 25 November.** |
+| 6 | 4:45 | Point at "This website is busy, so I'm showing you less" when it appears (it did, live, on Railways) | "The screen simplifies itself when the page is heavy. **We have not measured whether this helps people**; that needs a study." |
+
+**Do not claim:** a completed live booking or payment (none was made), that SIMBA works on every
+website (one unfamiliar site was checked), or any measured benefit for people with cognitive
+disabilities (no study was run).
+
+**If something fails** (it can: live sites change): say what SIMBA said, show that nothing was
+changed, and move to the next row.
+
 ## Run it (the build of 22 November, evening)
 
 1. In PowerShell, in `D:\simba`: `.\run.ps1`. Wait for "ready - type a goal in the SIMBA window".

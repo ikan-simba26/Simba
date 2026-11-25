@@ -578,3 +578,17 @@ def test_a_goal_that_asks_for_the_job_finished_says_so(flow, goal, wanted) -> No
 
     assert wants(flow, goal) == wanted
     assert read(flow, goal).wants == wanted
+
+
+def test_a_day_the_person_names_is_read_from_their_words_not_the_model() -> None:
+    # Live, 2026-11-25: "next Friday" was 27 November in one run and, from the
+    # model, 4 December in the next; trains for 4 December were searched. The
+    # person's own words are read the same way every time; the model fills a
+    # day only when they name none.
+    model = FakeReader({"origin": "Lahore", "destination": "Karachi",
+                        "date": "2026-10-09", "reference": None, "course": None})
+    known = read("railways", "Find trains from Lahore to Karachi next Friday", model)
+    assert known.day == date(2026, 10, 2)
+    silent = FakeReader({"origin": "Lahore", "destination": "Karachi",
+                         "date": "2026-10-09", "reference": None, "course": None})
+    assert read("railways", "Find trains from Lahore to Karachi", silent).day == date(2026, 10, 9)

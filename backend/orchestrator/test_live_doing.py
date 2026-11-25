@@ -158,8 +158,13 @@ def test_an_order_is_placed_behind_the_final_screen_and_finishes_with_its_number
     run(site, provider, person, ORDER)
     steps = person.of("step.presented")
     finals = [s for s in steps if s.get("final")]
-    assert len(finals) == 1, [s["instruction"] for s in steps]
-    assert "Place order" in finals[0]["instruction"]
+    # "Continue" on a page headed "Checkout" says nothing of what it does: it
+    # is asked first, and said so (2026-11-24, `safety.unknown_effect`). Until
+    # then it was pressed as a plain step.
+    assert len(finals) == 2, [s["instruction"] for s in steps]
+    assert "Continue" in finals[0]["instruction"]
+    assert "can't tell" in finals[0]["instruction"]
+    assert "Place order" in finals[1]["instruction"]
     # The value under the page's own name for it (2026-11-22), and the
     # booking card still finds the number by that name.
     found = person.payload_of("task.completed")["findings"][0]

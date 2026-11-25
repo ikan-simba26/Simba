@@ -508,7 +508,11 @@ async def understand(
         destination=read.destination or known.destination,
         # A day the words show cannot be travelled on stays that way: asked
         # "31 February", a model will happily answer 3 March.
-        day=None if known.day_problem else (read.day or known.day),
+        # A day the person's own words name is read from them, the same way
+        # every time; the model only fills a day they do not name (2026-11-25,
+        # live: "next Friday" was 27 November in one run and 4 December in the
+        # next, from the model, and trains for 4 December were searched).
+        day=None if known.day_problem else (known.day or read.day),
         reference=read.reference or known.reference,
         course=read.course or known.course,
         day_problem=known.day_problem,

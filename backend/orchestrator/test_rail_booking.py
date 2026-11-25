@@ -123,7 +123,11 @@ class Person(FakeConnection):
         payload = response["payload"]
         payload["input_values"] = {f["id"]: DETAILS.get(f["id"], "x") for f in step.get("fields", [])}
         actions = step.get("actions", [])
-        if step.get("final"):
+        if step.get("final") and "can't tell" in step.get("instruction", ""):
+            # The passenger form's "Continue" sends it by POST (2026-11-24):
+            # asked first; here the person agrees.
+            payload["action_id"] = actions[0]["id"]
+        elif step.get("final"):
             payload["action_id"] = actions[1]["id"]  # "Don't"
         elif self.wanted:
             pick = next((a["id"] for a in actions if a["label"].startswith(self.wanted[0])), None)
@@ -162,10 +166,14 @@ def test_a_booking_reaches_the_summary_with_the_class_s_own_fare(railways) -> No
     # The class Confirm is a choice: no final screen for it.
     finals = [s for s in steps if s.get("final")]
     assert not any("Confirm" in s["instruction"] for s in finals), [s["instruction"] for s in finals]
-    # The one final screen is the summary's Proceed to Payment.
-    assert len(finals) == 1 and "Proceed to Payment" in finals[0]["instruction"]
-    review = {d["label"]: d["value"] for d in finals[0]["final"]}
-    words = " | ".join(f"{d['label']}: {d['value']}" for d in finals[0]["final"])
+    # Two final screens (2026-11-24): the passenger form's "Continue", which
+    # sends it by POST and whose words say nothing of what it does, then the
+    # summary's Proceed to Payment.
+    assert len(finals) == 2, [s["instruction"] for s in finals]
+    assert "Continue" in finals[0]["instruction"] and "can't tell" in finals[0]["instruction"]
+    assert "Proceed to Payment" in finals[1]["instruction"]
+    review = {d["label"]: d["value"] for d in finals[1]["final"]}
+    words = " | ".join(f"{d['label']}: {d['value']}" for d in finals[1]["final"])
     # R10: the class's own fare, never AC's.
     assert "Rs.5600" in words and "11650" not in words, words
     # Named as the question names it ("Which seat type ...?").
@@ -194,6 +202,7 @@ def test_a_summary_with_another_fare_is_said_on_the_final_screen(changed_fare) -
     the final screen says the chosen fare is not on the page. The person still
     decides; here they say "Don't"."""
     person, _ = _book(changed_fare)
-    final = next(s for s in person.of("step.presented") if s.get("final"))
+    final = next(s for s in person.of("step.presented") if s.get("final")
+                 and "Proceed to Payment" in s["instruction"])
     review = {d["label"]: d["value"] for d in final["final"]}
     assert "Price: Rs.5600.0" in review.get(voice.NOT_ON_PAGE, ""), review

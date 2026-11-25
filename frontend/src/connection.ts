@@ -86,9 +86,12 @@ export class BackendConnection {
       this.pending = [];
       for (const send of queued) send();
     };
+    // Said without its query (2026-11-24): the installed app's address
+    // carries the launch token, which is never shown or logged.
+    const shown = url.split("?")[0];
     socket.onclose = () =>
-      this.handlers.onStatus(opened ? "closed" : "error", opened ? undefined : `could not reach ${url}`);
-    socket.onerror = () => this.handlers.onStatus("error", `could not reach ${url}`);
+      this.handlers.onStatus(opened ? "closed" : "error", opened ? undefined : `could not reach ${shown}`);
+    socket.onerror = () => this.handlers.onStatus("error", `could not reach ${shown}`);
     socket.onmessage = (event) => this.receive(event.data);
   }
 

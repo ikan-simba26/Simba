@@ -36,6 +36,7 @@ from backend.orchestrator import payment
 
 if TYPE_CHECKING:
     from backend.orchestrator.loop import Move
+    from backend.perception.serializer import Element
 
 
 # --- where a page is ---------------------------------------------------------
@@ -47,6 +48,24 @@ REPLICA_HOSTS = ("127.0.0.1", "localhost")
 def on_replica(url: str) -> bool:
     """Whether a page is one of our replicas: served from this machine."""
     return (urlparse(url).hostname or "") in REPLICA_HOSTS
+
+
+#: Second-level labels under a country's domain: "com.pk", "edu.pk", "co.uk".
+_SECOND_LEVEL = {"com", "org", "net", "edu", "gov", "ac", "co", "gob", "nic", "web", "biz"}
+
+
+def site_of(url: str) -> str:
+    """The website a page belongs to, by its registrable domain, so a site's
+    own subdomains are the same website (2026-11-24): "www.readings.com.pk"
+    and "admissions.fccollege.edu.pk" are readings.com.pk and
+    fccollege.edu.pk. Empty for an address with no host."""
+    host = (urlparse(url or "").hostname or "").lower().rstrip(".")
+    if not host or host.replace(".", "").isdigit() or ":" in host:
+        return host
+    labels = host.split(".")
+    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _SECOND_LEVEL:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
 
 
 # --- words ---------------------------------------------------------------------
@@ -162,10 +181,100 @@ def pressed(move: "Move") -> str:
     return re.sub(rf"^{ICON_NAMES}\s+(?=[A-Z])", "", label)
 
 
+# --- a press whose words do not say what it does (2026-11-24) --------------------
+#
+# The reliability sprint, Mission 2. The gate read only words: a "Continue", an
+# "OK" or an unnamed icon that sends the page's checkout form passed it as "not
+# a change". Such a press is now of *unknown effect* when either the markup
+# says it sends a form by POST (`Element.form`, read by perception, never by
+# pressing to see), or the page is a checkout, payment or booking stage. A
+# press of unknown effect is treated as a change: its final screen first, and
+# the lock refuses it uncleared. Words that say what a press does ("Search",
+# "Next page", "Log in") are read as before.
+
+#: The whole label of a press that says only "go on", or nothing at all.
+GENERIC_PRESS = re.compile(
+    r"^(?:next|continue|proceed|ok|okay|done|finish|go on|save|yes|accept|agree|i agree|"
+    r"confirm and continue|continue anyway|"
+    r"[>›»→➜➤▶➔]+)$", re.IGNORECASE)
+
+#: A page's address that says it is a stage of a purchase or a booking.
+STAGE_PATH = re.compile(
+    r"(check-?out|payment|/pay\b|place-?order|order-?review|review-?order|booking|"
+    r"/confirm|billing|onepage)", re.IGNORECASE)
+
+#: A page's heading that says the same.
+STAGE_HEADING = re.compile(
+    r"\b(check ?out|payment|pay now|review (your )?order|order (summary|review)|"
+    r"booking (summary|details|review)|confirm (your )?(order|booking|purchase)|"
+    r"place (your )?order|billing|shipping (details|address)|passenger details)\b",
+    re.IGNORECASE)
+
+
+def _bare(label: str) -> str:
+    """A label without the names of direction icons and punctuation round it:
+    "chevron right" and "arrow" are nothing; "→" stays, as the only thing
+    said; "Close" or "cart" say what they do."""
+    words = re.sub(r"\b(arrow|chevron|caret|angle|right|left|forward|icon|svg)\b", " ",
+                   label or "", flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", words).strip(" .!:-")
+
+
+def says_nothing(label: str) -> bool:
+    """Whether a press's words say nothing of what it does: none, an icon's
+    name, an arrow, or only "Next", "Continue", "OK" and the like."""
+    bare = _bare(label)
+    return not bare or bool(GENERIC_PRESS.match(bare))
+
+
+def transaction_stage(url: str, headings: "list[str] | tuple[str, ...]") -> bool:
+    """Whether a page is a stage of a purchase or a booking: by its address,
+    or by a heading. Never by its running text, where a footer lists the ways
+    to pay on every page."""
+    path = urlparse(url or "").path or ""
+    return bool(STAGE_PATH.search(path)) or any(STAGE_HEADING.search(h or "")
+                                                for h in headings)
+
+
+def unknown_effect(element: "Element", stage: bool, doing: bool = True) -> bool:
+    """Whether a press on this element may send something whose effect its
+    words do not say: words that say nothing, anywhere on a transaction stage,
+    or, for a task that does something (`doing`), on an element that sends a
+    form by POST. Not the POST rule on a look-up (2026-11-24, Raham: live
+    capability is kept): an ASP.NET site wraps the whole page in one POST form,
+    and its "Next" page of results is not a change."""
+    if element.type not in ("click", "") and element.role not in ("button", "link"):
+        return False
+    if not says_nothing(element.label or ""):
+        return False
+    return stage or (doing and element.form == "post")
+
+
+def _element_for(operation, elements: "list[Element]") -> "Element | None":
+    """The element an operation means in this reading, without the loop: by
+    the browser's own identity for it, then by its number while its words
+    still match, then by its role and words."""
+    target = operation.target
+    node = getattr(operation, "node", None)
+    if node is not None and node >= 0:
+        found = next((e for e in elements if e.backend_node_id == node), None)
+        if found is not None:
+            return found
+    number = getattr(operation, "element_id", None)
+    if number is not None:
+        found = next((e for e in elements if e.id == number), None)
+        if found is not None and (found.label or "") == (target.label or ""):
+            return found
+    return next((e for e in elements if e.role == target.role
+                 and (e.label or "") == (target.label or "")), None)
+
+
 # --- the gate ------------------------------------------------------------------
 
 
-def needs_final_screen(move: "Move", planner: object) -> bool:
+def needs_final_screen(move: "Move", planner: object,
+                       elements: "list[Element] | None" = None, stage: bool = False,
+                       doing: bool = True) -> bool:
     """Whether a move books, pays, registers or changes a record, and so is
     made only after its final screen.
 
@@ -174,7 +283,11 @@ def needs_final_screen(move: "Move", planner: object) -> bool:
     author checked every page it runs on. For any other planner (the model,
     replay, a routine) its words decide: a press that commits, a press that
     changes a cart, a quantity typed or chosen (2026-11-18). A question is
-    never a change: it is shown and acted on by nobody."""
+    never a change: it is shown and acted on by nobody.
+
+    With the page's `elements` (2026-11-24), a press whose words say nothing
+    is a change too when its element sends a form by POST, or when the page
+    is a transaction `stage` (`unknown_effect`)."""
     if move.changes:
         return True
     if move.question or getattr(planner, "marks_changes", False):
@@ -185,6 +298,10 @@ def needs_final_screen(move: "Move", planner: object) -> bool:
             return True
         if operation.kind in ("fill", "select") and QUANTITY_WORDS.search(label):
             return True
+        if operation.kind == "click" and elements is not None:
+            found = _element_for(operation, elements)
+            if found is not None and unknown_effect(found, stage, doing):
+                return True
     return False
 
 
@@ -268,15 +385,26 @@ def refusal(move: "Move", live: bool) -> str | None:
     return None
 
 
-def refuses_element(kind: str, label: str, cleared: str | None, live: bool) -> str | None:
+def refuses_element(kind: str, label: str, cleared: str | None, live: bool,
+                    element: "Element | None" = None, stage: bool = False) -> str | None:
     """The lock again, on the element the page actually holds, found afresh
     before every operation (`loop.fresh_id`): a move the gate passed because
     it was called "Next" cannot press the site's "Place order" with it. On a
-    live site only; a written plan's own moves are its author's."""
+    live site only; a written plan's own moves are its author's.
+
+    With the `element` (2026-11-24): nor a press of unknown effect, one whose
+    words say nothing and which sends a form by POST or sits on a transaction
+    stage, unless its final screen was answered."""
     if not live or cleared in LETS_A_CHANGE_THROUGH:
         return None
     if kind == "click" and commits(label):
         return _not_without_yes(label)
+    # Without the gate (`cleared` None), every rule; after the gate found
+    # nothing to ask, only a transaction stage the page has become since: the
+    # gate weighed the form with the goal in mind.
+    if kind == "click" and element is not None and unknown_effect(
+            element, stage, doing=cleared is None):
+        return _not_without_yes(label or "the button with no name")
     return None
 
 

@@ -38,7 +38,7 @@ from backend.estimator.page_features import PageFeatures
 from backend.estimator.page_features import features as page_features
 from backend.estimator.pairing import Recorder
 from backend.estimator.rules import Decision, LevelRules
-from backend.orchestrator import bookings, helpme, payment, profile, safety, voice
+from backend.orchestrator import bookings, contract, helpme, payment, profile, safety, voice
 from backend.orchestrator.safety import (  # noqa: F401 - named here too
     BLOCKED_BOX_WORDS,
     BLOCKED_WORDS,
@@ -49,6 +49,7 @@ from backend.orchestrator.safety import (  # noqa: F401 - named here too
     ONE_CLICK_WORDS,
     PAY_WORDS,
     PAYMENT_WORDS,
+    QUANTITY_WORDS,
     REPLICA_HOSTS,
     STEPPING_WORDS,
     is_stepping,
@@ -182,6 +183,14 @@ class Connection:
         wanted = (message_type,) if isinstance(message_type, str) else message_type
         while True:
             message = json.loads(await self._websocket.receive_text())
+            if (message.get("type") == "task.cancel" and "task.cancel" not in wanted
+                    and "step.response" in wanted):
+                # Stop pressed while a step waits for its answer (2026-11-24,
+                # BUGS.md B3's note): that is the answer. Every caller reads
+                # it as the person stopping; a final screen as not "Do it".
+                return {"type": "step.response", "payload": {
+                    "step_index": step_index, "action_id": voice.CANCEL_ID,
+                    "input_values": {}}}
             if message.get("type") not in wanted:
                 # Not what we are waiting for, but not necessarily noise: the
                 # user can ask what is happening while a step is on screen.
@@ -228,10 +237,29 @@ SETTLE_POLL_S = 0.3
 #: How many looks running must find it the same: about a second of quiet. Two
 #: was not enough for a page that fills itself in a moment after it loads.
 SETTLE_SAME = 3
-#: What is counted to tell: the things a person could use, and the text.
-SETTLE_JS = """() => [document.readyState,
-  document.querySelectorAll('a,button,input,select,textarea,[role=button]').length,
-  (document.body ? document.body.innerText.length : 0)]"""
+#: What is counted to tell: the things a person could use, the text, the
+#: requests that have finished, and whether the page shows that it is still
+#: busy (2026-11-25, the independent review, "semantic readiness": Readings'
+#: results were read at 44 of their 133 elements while its own spinner
+#: turned, BUGS.md). A page busy by its own account is not settled, however
+#: still it looks.
+SETTLE_JS = """() => {
+  const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width >= 8 && r.height >= 8 && s.visibility !== 'hidden' && s.display !== 'none'
+      && Number(s.opacity) > 0.05; };
+  const busyWords = /^(spinner|loader|loading|is-loading|skeleton|shimmer|preloader)$/i;
+  let busy = false;
+  for (const e of document.querySelectorAll('[aria-busy=true], [role=progressbar], [class]')) {
+    if (e.tagName === 'IMG' || e === document.body || e === document.documentElement) continue;
+    const marked = e.matches('[aria-busy=true], [role=progressbar]')
+      || [...e.classList].some((c) => busyWords.test(c));
+    if (marked && shown(e)) { busy = true; break; }
+  }
+  return [document.readyState,
+    document.querySelectorAll('a,button,input,select,textarea,[role=button]').length,
+    (document.body ? document.body.innerText.length : 0),
+    performance.getEntriesByType('resource').length, busy];
+}"""
 
 
 async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
@@ -254,7 +282,7 @@ async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
             now = await page.evaluate(SETTLE_JS)
         except PlaywrightError:
             now = None  # between two pages: look again
-        if now is not None and now[0] == "complete" and now == last:
+        if now is not None and now[0] == "complete" and not now[-1] and now == last:
             same += 1
             if same >= SETTLE_SAME:
                 break
@@ -990,7 +1018,7 @@ async def amounts_on_page(page: Page, most: int = 3, goal: str = "") -> list[Det
 
 
 #: An order's confirmation in a page's running text, where `done_words` does
-#: not look: Readings says "Thank you for your Order. Your Order No. is 329308."
+#: not look: Readings says "Thank you for your Order. Your Order No. is <number>."
 #: in a paragraph (2026-11-18).
 ORDER_DONE_TEXT = re.compile(
     r"(thank you for your (order|purchase|booking)|your order (no\.?|number|#|id)|"
@@ -1302,6 +1330,189 @@ def read_final(content: Content, read: FinalRead) -> str | None:
     if not value or not value.strip():
         return None
     return read.plain(value.strip()) if read.plain else value.strip()
+
+
+#: How many times a final screen is shown again because the page changed
+#: between it and "Do it", before the run stops (2026-11-24).
+MOST_REVIEWS = 3
+
+
+async def review_text(page: Page) -> str:
+    """The text a review reads: the open dialog's when one is on top, without
+    its choices that are not ticked; else the page's (`_REVIEW_TEXT_JS`)."""
+    try:
+        return await page.evaluate(_REVIEW_TEXT_JS) or ""
+    except PlaywrightError:
+        return ""
+
+
+async def review_details(page: Page, planner: object, task: "Task", run: "_Run",
+                         move: "Move", first: list[Detail], live: bool) -> list[Detail]:
+    """A final screen's lines, read from the page as it is now: what the plan
+    wrote (`first`), what the person chose and gave in this run, the page's
+    own amounts on a live site, what is being ordered, and which choices the
+    page states. Read again for each showing of the screen."""
+    # What the person chose and gave in this run (2026-11-17), then the
+    # page's own amounts.
+    details = first + run.facts
+    if live and not move.final:
+        # Nobody wrote which details matter: the page's own amounts.
+        said = {_amount_key(d.value) for d in details}
+        details = details + [d for d in await amounts_on_page(page, goal=task.goal)
+                             if _amount_key(d.value) not in said
+                             or _names_the_goal(d.label, task.goal)]
+    # What is being ordered, by the name its own page gave it, when nothing
+    # in the review names it yet (2026-11-22, Readings).
+    item = getattr(planner, "item_name", None)
+    if item and not any(_names_the_goal(f"{d.label} {d.value}", item) for d in details):
+        details = [Detail(label=voice.FACT_ITEM, value=item)] + details
+    # What the person chose, checked against what the site's page now says
+    # (2026-11-22): a review that only repeats the choices cannot catch a site
+    # that changed the class or the fare on the way.
+    return details + await checked_on_page(page, run.facts)
+
+
+#: A way of paying, as a checkout's choice names it.
+PAYING_WITH = re.compile(r"\b(cash on delivery|cod\b|pay on delivery|card|credit|debit|bank transfer|"
+                         r"easypaisa|jazzcash|wallet|pay at)", re.IGNORECASE)
+# A charge, by its own label: never "Cash On Delivery Rs.465", a way of paying
+# that states the order's total (live Readings, 2026-11-25).
+_DELIVERY_LINE = re.compile(r"\b(shipping(?:\s+(?:charges?|fee|cost))?|delivery\s+(?:charges?|fee|cost))"
+                            r"\s*[:\-\u2013]?\s*(?P<amount>" + contract.MONEY.pattern + r")",
+                            re.IGNORECASE)
+
+
+async def order_lines(page: Page, details: list[Detail],
+                      elements: list[Element]) -> list[Detail]:
+    """What a final screen for an order must also say, read off the site's own
+    page (2026-11-25, the live Readings order: the screen said the item and the
+    total, not how many, how it is paid or what delivery costs): the quantity
+    the page holds, the way of paying the page has chosen, and its delivery
+    charge. Only what the page states, once each, and only lines not there
+    already."""
+    have = {(d.label or "").strip().lower() for d in details}
+    text = await review_text(page)
+    lines: list[Detail] = []
+    held = {e.value.strip() for e in elements
+            if QUANTITY_WORDS.search(e.label or "") and (e.value or "").strip().isdigit()}
+    said = {m.group(1) for m in re.finditer(r"\b(?:qty|quantity)\s*[:=]?\s*(\d{1,3})\b", text,
+                                            re.IGNORECASE)}
+    counts = held or said
+    if len(counts) == 1 and "quantity" not in have:
+        lines.append(Detail(label="Quantity", value=next(iter(counts))))
+    paying = [words for words in await selected_on_page(page) if PAYING_WITH.search(words)]
+    if paying and voice.FACT_PAYING.lower() not in have:
+        lines.append(Detail(label=voice.FACT_PAYING, value=paying[0]))
+    delivery = _DELIVERY_LINE.search(text)
+    if delivery and "delivery" not in have:
+        lines.append(Detail(label="Delivery", value=delivery.group("amount").strip()))
+    return lines
+
+
+async def agreement(page: Page, move: "Move", facts: list[Detail],
+                    shown: list[Detail] | None,
+                    item: str | None = None) -> contract.ActionContract:
+    """What a final screen is about, read from the page now (2026-11-24): the
+    website, the button the move presses (its words and the browser's own
+    identity for it), the amounts and the person's choices the page states.
+    With `shown`, the screen's own lines: only the amounts it showed that the
+    page states are kept, so a carousel's prices are not part of the yes."""
+    text = await review_text(page)
+    elements, _, _ = await perceive(page)
+    click = next((o for o in move.operations if o.kind == "click"), None)
+    target = safety._element_for(click, elements) if click is not None else None
+    on_page = contract.amounts_in(text)
+    amounts = (on_page & contract.amounts_in(" ".join(d.value for d in shown))
+               if shown is not None else on_page)
+    chosen = [f for f in facts if CHECKED_LABELS.match(f.label.strip())
+              and not f.value.lower().startswith("from ") and _on_page(f.value, text)]
+    # The transaction's own total, the item by name, and what the press would
+    # really do (2026-11-25, the independent review, C and D): an amount left
+    # on the page elsewhere is not the total, and a button with the same
+    # words in another form is not the one agreed to.
+    node = target.backend_node_id if target is not None else None
+    return contract.ActionContract(
+        host=urlsplit(page.url).hostname or "",
+        target=(target.label or "") if target is not None else None,
+        node=node,
+        amounts=amounts, choices=frozenset((f.label, f.value) for f in chosen),
+        total=contract.total_of(text),
+        item=item if item and contract.names_item(text, item) else None,
+        effect=await target_effect(page, node))
+
+
+_EFFECT_JS = r"""function () {
+  const e = this, f = e.form || (e.closest ? e.closest('form') : null);
+  const attr = (n) => (e.getAttribute && e.getAttribute(n)) || '';
+  return [
+    (e.tagName || '').toLowerCase(), attr('type').toLowerCase(),
+    (attr('formmethod') || (f && f.getAttribute('method')) || '').toLowerCase(),
+    attr('formaction') || (f && f.getAttribute('action')) || attr('href') || '',
+    (f && (f.id || f.getAttribute('name'))) || '',
+    attr('onclick') ? 'onclick:' + attr('onclick').replace(/\s+/g, ' ').trim() : '',
+  ];
+}"""
+
+
+async def target_effect(page: Page, node: int | None) -> tuple[str, ...] | None:
+    """What a press on the element the browser knows as `node` would do, read
+    from the element and its form: tag, type, method, where it sends, which
+    form, its own handler. Nothing is pressed. None when it cannot be read."""
+    if node is None or node < 0:
+        return None
+    try:
+        session = await page.context.new_cdp_session(page)
+    except PlaywrightError:
+        return None
+    try:
+        resolved = await session.send("DOM.resolveNode", {"backendNodeId": node})
+        result = await session.send("Runtime.callFunctionOn", {
+            "objectId": resolved["object"]["objectId"],
+            "functionDeclaration": _EFFECT_JS, "returnByValue": True})
+        value = result.get("result", {}).get("value")
+        return tuple(str(v) for v in value) if isinstance(value, list) else None
+    except Exception:  # noqa: BLE001 - a node gone or a page navigating: unread
+        return None
+    finally:
+        try:
+            await session.detach()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_SELECTED_JS = r"""() => {
+  const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const dialogs = [...document.querySelectorAll(
+    '[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open], .el-dialog, .modal.show')]
+    .filter(shown).filter(d => (d.innerText || '').trim().length > 0);
+  const scope = dialogs.length ? dialogs[dialogs.length - 1] : document;
+  const out = [];
+  const words = (e) => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  for (const box of scope.querySelectorAll('input[type=radio]:checked')) {
+    const label = box.labels && box.labels[0] ? words(box.labels[0])
+      : words(box.closest('label') || box.parentElement);
+    if (label) out.push(label);
+  }
+  for (const list of scope.querySelectorAll('select')) {
+    const o = list.options[list.selectedIndex];
+    if (o && list.selectedIndex > 0) out.push(words(o));
+  }
+  for (const e of scope.querySelectorAll('[role=radio][aria-checked=true], [role=option][aria-selected=true]')) {
+    out.push(words(e));
+  }
+  return out.filter(t => t && t.length <= 80);
+}"""
+
+
+async def selected_on_page(page: Page) -> list[str]:
+    """What the page has chosen, in its own words: ticked radios, a list's
+    chosen option, an option marked selected — in the open dialog when one is
+    on top (2026-11-25, the independent review, B). Read, never pressed."""
+    try:
+        return list(await page.evaluate(_SELECTED_JS) or [])
+    except PlaywrightError:
+        return []
 
 
 def final_screen(move: "Move", content: Content) -> "tuple[Move, list[Detail]] | None":
@@ -1766,6 +1977,9 @@ class _Run:
         #: shows it before anything is done (2026-11-17): "Chose: …", "Name:
         #: …", "Paying with: cash on delivery". Theirs to see, never a model's.
         self.facts: list[Detail] = []
+        #: Of those, the ones the person gave as an answer to a question
+        #: (2026-11-25): only these may change what the goal itself said.
+        self.answered: list[Detail] = []
         #: The password given or made in this run, so a "confirm password" box
         #: on the same form gets the same one by itself (2026-11-17): a second
         #: strong password for the confirm box made Daewoo's sign-up say the two
@@ -2674,6 +2888,9 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     rules = run.rules
     set_state, give_up = run.set_state, run.give_up
     history: list[str] = []
+    # What the person asked for (2026-11-24): the goal's mandatory
+    # constraints, checked against the page before any final screen.
+    intent = contract.intent_of(task.goal)
     setback: str | None = None
     consecutive_setbacks = 0
     # A planner that asks the page things (the cards of a list, a cart) gets it
@@ -2709,6 +2926,26 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     # looked at on the next reading; `refused` is one the site did not take,
     # with its own words; `not_taken` counts them by label.
     awaiting: str | None = None
+    # Whether that change was asked only because its words say nothing of what
+    # it does (2026-11-24, `safety.unknown_effect`): such a press is not
+    # expected to bring an order's confirmation, only no complaint.
+    awaiting_unknown = False
+    # The page as it was just before that press, to tell a new confirmation
+    # from one that was already there (2026-11-24).
+    awaiting_from: Snapshot = Snapshot(url="", title="", labels=())
+    # Changes pressed whose outcome was uncertain: never pressed again.
+    uncertain: set[str] = set()
+    # And why each is uncertain, with the page before it and what was agreed,
+    # looked at again on every later page (a slow confirmation page), and said
+    # instead of "done" if it never turns into a confirmation (2026-11-25).
+    unsure: dict[str, tuple[Snapshot, contract.ActionContract | None, str]] = {}
+    # What the person agreed to for the change just made, if a final screen
+    # was shown for it.
+    awaiting_agreed: contract.ActionContract | None = None
+    agreed: contract.ActionContract | None = None
+    # The websites the person has agreed the run may act on: the one it
+    # started on, and any they said "carry on" to (2026-11-24).
+    sites: set[str] = set()
     refused: tuple[str, list[str]] | None = None
     not_taken: dict[str, int] = {}
 
@@ -2756,6 +2993,30 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         if lapsed is not None:
             await give_up(lapsed)
             return
+
+        # Another website (2026-11-24, the reliability sprint): a press, a
+        # redirect or a script took the run off the website the task started
+        # on. Nothing is done there until the person says to carry on there:
+        # a sign-in or a bank's payment page on another domain is still
+        # reachable, never silently. Live sites only.
+        # Only for a task that does something (2026-11-24, Raham: live
+        # capability is kept): a look-up may follow a link to another website
+        # without a question (W4), and the lock still refuses any change there.
+        here = safety.site_of(page.url)
+        if not on_replica(page.url) and here and not sites:
+            sites.add(here)
+        elif (not on_replica(page.url) and here and here not in sites
+              and safety.DOING_GOAL.search(task.goal or "")):
+            log.info("the page is on another website than the task's")
+            elsewhere = Move(instruction=voice.another_website(urlsplit(page.url).hostname or here),
+                             detail=voice.ANOTHER_WEBSITE_DETAIL, operations=[],
+                             expect=Expectation(), fields=[], actions=voice.actions(voice.CARRY_ON),
+                             question=True, kind="confirm")
+            payload = await run.present(elsewhere, goal=task.goal, findings=findings, view=view)
+            if payload.get("action_id") != voice.CONFIRM_ID:
+                await run.stopped()
+                return
+            sites.add(here)
 
         # A bot check, a CAPTCHA, a one-time code or a refusal (2026-11-13):
         # never got past, never read as the website. The person's to do, on
@@ -2811,19 +3072,62 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # confirmation, or its own words about what is wrong — told to the
         # planner, so it does what the site asks rather than pressing again.
         # A written plan reads its own confirmation (`task.confirms`).
+        for label_, (from_, agreed_, _) in list(unsure.items()):
+            if contract.judge(from_.content.text, before.content.text, [],
+                              agreed_).kind == "confirmed":
+                log.info("a slow confirmation arrived")
+                del unsure[label_]
+                uncertain.discard(label_)
         if awaiting is not None:
             label, awaiting = awaiting, None
             # "We have sent a verification link to your email" is the site
             # taking a sign-up (2026-11-22: `test_sign_up` read it as refused).
-            if (task.confirms is None and done_words(before) is None
-                    and not ORDER_DONE_TEXT.search(before.content.text or "")
-                    and not EMAIL_SENT.search(before.content.text or "")):
+            # Only a confirmation that is new counts (2026-11-24): a "Thank you
+            # for your order" banner that was there before the press is not
+            # the site taking it (`contract.outcome`).
+            # And only one tied to this attempt (2026-11-25, the independent
+            # review, E): a new reference, or the item agreed to, and not
+            # another total. A bare "Thank you" is uncertain, and said so.
+            verdict = contract.judge(awaiting_from.content.text, before.content.text, [],
+                                     awaiting_agreed)
+            # A task's own written success check, met, is the site's
+            # authoritative status for it (a replica's "Registration
+            # Confirmed" page): proof of this attempt as much as a reference.
+            confirmed_now = (verdict.kind == "confirmed"
+                             or (task.success is not None
+                                 and unmet(before, task, seen) is None)
+                             or (bool(EMAIL_SENT.search(before.content.text or ""))
+                                 and not EMAIL_SENT.search(awaiting_from.content.text or "")))
+            if confirmed_now:
+                log.info("the site confirmed it%s", " with a reference" if verdict.reference
+                         else "")
+            if task.confirms is None and confirmed_now:
+                # The site took it: an earlier press it did not confirm is
+                # not this run's last word any more (2026-11-24).
+                refused = None
+            elif task.confirms is None and awaiting_unknown:
+                # Only its complaint, if any, counts against it.
+                said = await site_messages(page)
+                if said:
+                    refused = (label, said)
+                    not_taken[label] = not_taken.get(label, 0) + 1
+                    setback = told_to_fix(label, said)
+                else:
+                    refused = None
+            elif task.confirms is None:
                 said = await site_messages(page)
                 refused = (label, said)
                 not_taken[label] = not_taken.get(label, 0) + 1
                 log.info("change not taken by the site: %d message(s)", len(said))
                 if said:
                     setback = told_to_fix(label, said)
+                else:
+                    # Neither confirmed nor refused: uncertain. Never pressed
+                    # again in this run (2026-11-24): a second press could
+                    # make the change twice.
+                    uncertain.add(label)
+                    unsure[label] = (awaiting_from, awaiting_agreed, verdict.why)
+                    log.info("outcome uncertain: %s", verdict.why)
 
         # Only a task with a success expectation can finish early. `holds`
         # alone is not a finish line: a filled form nobody has searched with
@@ -2850,6 +3154,13 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         setback = None
 
         if move is None:
+            if unsure and not (refused is not None and refused[1]):
+                # A change whose outcome stayed uncertain, said with why
+                # (2026-11-25, the independent review, E).
+                unsure_label, (_, _, why) = next(iter(unsure.items()))
+                await give_up(voice.not_sure_it_went_through(unsure_label, why),
+                              unconfirmed=True)
+                return
             if refused is not None:
                 # The site did not take a change, and the planner has nothing
                 # more: its own words say why (2026-11-18).
@@ -2877,6 +3188,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                 for fact in take():
                     run.facts[:] = [f for f in run.facts if f.label != fact.label]
                     run.facts.append(fact)
+                    run.answered[:] = [f for f in run.answered if f.label != fact.label]
+                    run.answered.append(fact)
             continue
 
         input_values: dict[str, str] = {}
@@ -2917,9 +3230,20 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # nothing done in between; and never a third time (2026-11-18).
         # The gate (`safety.py`, 2026-11-19), asked once for this move.
         live = not on_replica(page.url)
-        changing = safety.needs_final_screen(move, planner)
+        # With the page's elements and stage (2026-11-24): a "Continue" or an
+        # unnamed icon that sends a form by POST, or any such press on a
+        # checkout, payment or booking page, is not taken for a plain press.
+        stage = safety.transaction_stage(page.url, [h.text for h in before.content.headings])
+        changing = safety.needs_final_screen(move, planner, elements=elements, stage=stage,
+                                             doing=bool(safety.DOING_GOAL.search(task.goal or "")))
+        # Asked for what its element and page are, not for its words.
+        asked_unknown = changing and not safety.needs_final_screen(move, planner)
         if changing:
             label = pressed(move)
+            if label in uncertain and not asked_unknown:
+                await give_up(voice.not_sure_it_went_through(
+                    label, unsure.get(label, (None, None, ""))[2]), unconfirmed=True)
+                return
             if refused is not None and refused[0] == label and refused[1]:
                 await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
                 return
@@ -2944,41 +3268,79 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             cleared = safety.CLEARED_LOOKS
         elif changing:
             paying = live and bool(PAY_WORDS.search(pressed(move)))
+            move_asked = move
             screen = final_screen(move, before.content)
             if screen is None:
                 await give_up(voice.NO_FINAL_SCREEN)
                 return
-            move, details = screen
-            # What the person chose and gave in this run (2026-11-17), then the
-            # page's own amounts.
-            details = details + run.facts
-            if live and not move.final:
-                # Nobody wrote which details matter: the page's own amounts.
-                said = {_amount_key(d.value) for d in details}
-                details = details + [d for d in await amounts_on_page(page, goal=task.goal)
-                                     if _amount_key(d.value) not in said
-                                     or _names_the_goal(d.label, task.goal)]
-            # What is being ordered, by the name its own page gave it, when
-            # nothing in the review names it yet (2026-11-22, Readings).
-            item = getattr(planner, "item_name", None)
-            if item and not any(_names_the_goal(f"{d.label} {d.value}", item) for d in details):
-                details = [Detail(label=voice.FACT_ITEM, value=item)] + details
-            # What the person chose, checked against what the site's page now
-            # says (2026-11-22): a review that only repeats the choices cannot
-            # catch a site that changed the class or the fare on the way.
-            details = details + await checked_on_page(page, run.facts)
-            steps_taken += 1
-            payload = await run.present(move, goal=task.goal, findings=findings, view=view,
-                                        final=details)
-            action = payload.get("action_id")
-            if action == voice.DECLINE_ID:
-                # "Don't": the task ends, and nothing was changed.
-                await connection.send("task.failed", TaskFailed(
-                    reason=voice.NOTHING_CHANGED, recoverable=True))
-                return
-            if action != voice.CONFIRM_ID:
-                await run.stopped()
-                return
+            move, first_details = screen
+            if not move.final and not safety.needs_final_screen(move_asked, planner):
+                # Asked only for what its element and page are, not its words
+                # (2026-11-24): said so, not "this makes a change".
+                move = replace(move, instruction=voice.final_press_unknown(pressed(move_asked)))
+            # The final screen, and the page read again straight after "Do it"
+            # (2026-11-24, the Verified Action Contract): a yes is to what the
+            # screen showed. If the amounts, the choices, the website or the
+            # button are not the same when the press is about to be made, the
+            # old yes does not stand: the screen is shown again, updated, with
+            # what changed. At most `MOST_REVIEWS` times, then the run stops.
+            changed_since: list[str] = []
+            reviewed = 0
+            agreed = None
+            while True:
+                review_elements = elements if reviewed == 0 else (await perceive(page))[0]
+                details = await review_details(page, planner, task, run, move, first_details,
+                                               live)
+                if intent.kind == "shopping" and not CART_EDIT_WORDS.search(pressed(move_asked)):
+                    details = details + await order_lines(page, details, review_elements)
+                # What the person asked for (2026-11-24, the task's contract):
+                # a page that shows another class, day, edition or quantity is
+                # not offered for "Do it". Not for a press that edits the cart:
+                # that may be what puts it right.
+                if intent.kind in ("shopping", "travel") \
+                        and not CART_EDIT_WORDS.search(pressed(move_asked)):
+                    # The goal's own requirements stand; only the person's
+                    # answer changes one (2026-11-25, the independent review, A).
+                    wants = intent.chose([f for f in run.facts if f not in run.answered]) \
+                        .chose(run.answered, by_person=True)
+                    problems = contract.conflicts(
+                        wants, await review_text(page), details,
+                        [e.value for e in review_elements
+                         if QUANTITY_WORDS.search(e.label or "") and e.value],
+                        selected=await selected_on_page(page))
+                    if problems:
+                        log.info("the page is not what was asked for: %d difference(s)",
+                                 len(problems))
+                        await give_up(voice.not_what_you_asked(problems))
+                        return
+                item = getattr(planner, "item_name", None) or next(
+                    (d.value for d in details if d.label == voice.FACT_ITEM), None)
+                agreed = await agreement(page, move_asked, run.facts, details, item)
+                if changed_since:
+                    details = [Detail(label=voice.CHANGED_SINCE,
+                                      value=" ".join(changed_since))] + details
+                steps_taken += 1
+                payload = await run.present(move, goal=task.goal, findings=findings, view=view,
+                                            final=details)
+                action = payload.get("action_id")
+                if action == voice.DECLINE_ID:
+                    # "Don't": the task ends, and nothing was changed.
+                    await connection.send("task.failed", TaskFailed(
+                        reason=voice.NOTHING_CHANGED, recoverable=True))
+                    return
+                if action != voice.CONFIRM_ID:
+                    await run.stopped()
+                    return
+                changed_since = contract.drift(agreed, await agreement(page, move_asked,
+                                                                       run.facts, None, item))
+                if not changed_since:
+                    break
+                reviewed += 1
+                log.info("the page changed after Do it (%d difference(s)): asked again",
+                         len(changed_since))
+                if reviewed >= MOST_REVIEWS:
+                    await give_up(voice.kept_changing(changed_since))
+                    return
             # "Do it" to a press that pays (2026-11-17): SIMBA presses it, as for
             # any change. The card form that follows is `run.pay`'s: the person
             # types the card in the help-me step, a pay screen follows, and
@@ -3151,6 +3513,24 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             await run.stopped()
             return
 
+        if failure is not None and move.changes and task.confirms is None:
+            # The press's own check failed, but the site may still have taken
+            # it: what the page says now decides, for this transaction
+            # (2026-11-25, the independent review, E), never the check alone.
+            _, now, _ = await perceive(page)
+            verdict = contract.judge(before.content.text, now.content.text,
+                                     await site_messages(page),
+                                     agreed if move.cleared == safety.CLEARED_BY_FINAL_SCREEN
+                                     else None)
+            log.info("change's check failed (%s); the site's word: %s", failure, verdict.kind)
+            if verdict.kind == "confirmed":
+                failure = None
+            else:
+                await give_up(voice.not_sure_it_went_through(pressed(move), verdict.why)
+                              if verdict.kind == "uncertain"
+                              else voice.site_did_not_take(pressed(move), [verdict.why]),
+                              unconfirmed=True)
+                return
         if failure is not None and move.changes:
             # Not done, and not "stuck": tried, and not confirmed. Said so,
             # naming the site's own button, not the final screen's answer.
@@ -3194,6 +3574,9 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         ask_next = False
         if move.changes:
             awaiting = pressed(move)
+            awaiting_unknown = asked_unknown
+            awaiting_from = before
+            awaiting_agreed = agreed if move.cleared == safety.CLEARED_BY_FINAL_SCREEN else None
         else:
             refused = None  # something was done since: it may be what the site asked
         if by_itself:
@@ -3221,6 +3604,13 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     settle = getattr(planner, "settled", None)
     if settle is not None:
         task = settle(task)
+
+    # A change whose outcome stayed uncertain is not "done", whatever the model
+    # answered (2026-11-25, the independent review, E).
+    if task.confirms is None and unsure:
+        label, (_, _, why) = next(iter(unsure.items()))
+        await give_up(voice.not_sure_it_went_through(label, why), unconfirmed=True)
+        return
 
     # What was read before this last look, to compare it with (2026-10-16).
     read_before = {name: list(values) for name, values in found.items()}
@@ -3546,7 +3936,11 @@ async def attempt_move(
                 return "there is no page before this one"
             continue
         # Perceive fresh each time: the previous operation may have navigated.
-        elements, _, _ = await perceive(page)
+        elements, now, _ = await perceive(page)
+        # A checkout, payment or booking stage, by the address or a heading
+        # (2026-11-24): there a press whose words say nothing is not taken
+        # for a plain one (`safety.unknown_effect`).
+        stage = safety.transaction_stage(page.url, [h.text for h in now.content.headings])
 
         # The element chosen, found again in this reading: never the number
         # alone, which names something else once the page has moved.
@@ -3558,7 +3952,8 @@ async def attempt_move(
         # The lock again, on what the page holds now, not on what the move
         # calls it; and never a card or bank box, whatever cleared the move.
         locked = safety.refuses_element(operation.kind, element.label or "", move.cleared,
-                                        live=not on_replica(page.url))
+                                        live=not on_replica(page.url), element=element,
+                                        stage=stage)
         if locked is None and operation.kind == "fill":
             try:
                 completes = await resolve(page, elements, element_id).get_attribute(

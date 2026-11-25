@@ -93,8 +93,12 @@ def press(label: str, **extra) -> PlanStep:
 ORDER = page("<h1>Your order</h1><p>Total: <b>Rs 450</b></p>"
              "<p>Pay on delivery</p>"
              "<button onclick=\"window.__clicked=1;document.title='Order placed';"
-             "document.body.innerHTML='<h1>Thank you, your order is placed</h1>'\">"
+             "document.body.innerHTML='<h1>Thank you, your order is placed</h1>"
+             "<p>Order no. 5521</p>'\">"
              "Place order</button>")
+# The confirmation names its order (2026-11-25): a bare "your order is placed"
+# is no longer proof of *this* order (`contract.judge`, the independent
+# review, E; that case: test_verified_action.py, a bare thank-you).
 
 
 # --- a change on a live site: the final screen, then SIMBA presses ---------------------

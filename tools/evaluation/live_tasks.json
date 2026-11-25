@@ -93,9 +93,16 @@
      "note": "5 working days, from the same tables (BUGS.md W2)."},
     {"name": "railways-book", "kind": "order",
      "goal": "Book me a train from Lahore to Karachi next Friday on Pakistan Railways",
-     "answers": ["Lahore Jn.", "Karachi City", "Yes, that's right", "@first-card"],
-     "passes_when": "final", "expect": "(?i)fare|total|rs\\.?\\s?[0-9]|book",
+     "answers": ["Lahore Jn.", "Karachi Cantt", "Yes, that's right", "@first-card", "Economy"],
+     "passes_when": "handoff", "expect": ["(?i)economy", "(?i)rs\\.?\\s?[0-9]"],
      "checks": "shape",
-     "note": "Fares and trains change; ends at the final screen."}
+     "note": "Fares and trains change. Ends at the site's sign-in, which SIMBA hands to the person (2026-11-25; the ticket must hold the class asked and its fare). Past it needs Raham signed in."},
+    {"name": "wikipedia-k2", "kind": "look-up",
+     "goal": "How high is K2, according to Wikipedia?",
+     "answers": ["@first-card"], "passes_when": "answer",
+     "expect": "(?i)8,?611\\s?(m|metres|meters)",
+     "reject": "(?i)8,?848|everest",
+     "checks": "answer", "checked": "2026-11-25",
+     "note": "A site with no site notes and no written plan: the AI planner alone (2026-11-25, the independent review's 'unfamiliar website'). K2's article gives 8,611 m (28,251 ft); Everest's 8,848 is another mountain."}
   ]
 }

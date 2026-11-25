@@ -63,6 +63,7 @@ __all__ = [
     "blockers_for_target_async",
     "build_elements",
     "index_dom",
+    "index_forms",
     "is_dead_link",
     "overlay_detection_enabled",
 ]
@@ -140,6 +141,11 @@ class Element:
     # elements `get_by_role` cannot reach. Internal: never crosses to a
     # planner, never leaves the process.
     locator_hint: str | None = None
+    # Which form a press on this element would send, and how: "post" or
+    # "get", or None for an element that submits no form (2026-11-24). Read
+    # from the markup, never by pressing: the safety gate does not take a
+    # "Next" or an icon that sends a checkout form for a plain press.
+    form: str | None = None
 
     @property
     def is_password(self) -> bool:
@@ -280,7 +286,8 @@ def _assemble(
     parsed = parse(snapshot, device_pixel_ratio) if snapshot else None
     overlays = analyse(parsed, viewport) if parsed and overlay_detection_enabled() else None
 
-    elements = build_elements(ax_nodes, index_dom(document), overlays, parsed)
+    elements = build_elements(ax_nodes, index_dom(document), overlays, parsed,
+                              forms=index_forms(document))
     content = extract(parsed) if parsed else Content()
     return PageView(elements=elements, content=content, document=parsed)
 
@@ -290,6 +297,7 @@ def build_elements(
     dom: dict[int, tuple[str, dict[str, str]]],
     overlays: OverlayReport | None = None,
     parsed: Document | None = None,
+    forms: dict[int, str] | None = None,
 ) -> list[Element]:
     """Turn AX nodes, a DOM index and a parsed snapshot into numbered elements.
 
@@ -338,6 +346,7 @@ def build_elements(
                     value=_value(parsed, node_index, attributes),
                     rect=parsed.bounds.get(node_index) if parsed else None,
                     backend_node_id=backend_id,
+                    form=(forms or {}).get(backend_id),
                 ),
             )
         )
@@ -445,6 +454,66 @@ def index_dom(root: dict[str, Any]) -> dict[int, tuple[str, dict[str, str]]]:
             )
         stack.extend(node.get("children", []))
     return index
+
+
+#: The `type` of an `<input>` that sends its form when pressed.
+_SUBMIT_INPUTS = {"submit", "image"}
+
+
+def index_forms(root: dict[str, Any]) -> dict[int, str]:
+    """For each element that sends a form when pressed, how: "post" or "get"
+    (2026-11-24). A `<button>` with no `type` or `type=submit`, and an
+    `<input type=submit|image>`, inside a form or tied to one by its `form`
+    attribute. A button's own `formmethod` wins over the form's `method`; a
+    form with no method sends by GET, as the browser does. Elements that send
+    nothing are left out. Read from the DOM alone: nothing is pressed."""
+    by_id: dict[str, str] = {}
+
+    def attrs(node: dict[str, Any]) -> dict[str, str]:
+        flat = node.get("attributes") or []
+        return dict(zip(flat[::2], flat[1::2]))
+
+    def method(attributes: dict[str, str]) -> str:
+        said = (attributes.get("method") or "get").strip().lower()
+        return said if said in ("post", "get", "dialog") else "get"
+
+    stack: list[dict[str, Any]] = [root]
+    while stack:
+        node = stack.pop()
+        if (node.get("nodeName") or "").lower() == "form":
+            found = attrs(node)
+            if found.get("id"):
+                by_id[found["id"]] = method(found)
+        stack.extend(node.get("children", []))
+        stack.extend(node.get("shadowRoots", []) or [])
+        if node.get("contentDocument"):
+            stack.append(node["contentDocument"])
+
+    out: dict[int, str] = {}
+    walk: list[tuple[dict[str, Any], str | None]] = [(root, None)]
+    while walk:
+        node, inside = walk.pop()
+        name = (node.get("nodeName") or "").lower()
+        attributes = attrs(node)
+        if name == "form":
+            inside = method(attributes)
+        elif name in ("button", "input"):
+            kind = (attributes.get("type") or "").strip().lower()
+            submits = (kind in ("", "submit") if name == "button"
+                       else kind in _SUBMIT_INPUTS)
+            owner = (by_id.get(attributes["form"]) if attributes.get("form")
+                     else inside)
+            backend_id = node.get("backendNodeId")
+            if submits and owner is not None and backend_id is not None:
+                override = (attributes.get("formmethod") or "").strip().lower()
+                out[backend_id] = override if override in ("post", "get", "dialog") else owner
+        for child in node.get("children", []):
+            walk.append((child, inside))
+        for shadow in node.get("shadowRoots", []) or []:
+            walk.append((shadow, inside))
+        if node.get("contentDocument"):
+            walk.append((node["contentDocument"], None))
+    return out
 
 
 def _property(node: dict[str, Any], name: str) -> Any:

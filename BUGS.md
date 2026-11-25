@@ -316,3 +316,153 @@ Status: **open** · **reproduced** (seen live, not fixed) · **fixed** (proved l
 backspace character where its regular expression's word boundary should be (in the last
 commit, not new), so "Yes", "OK", "Go ahead" alone are never read as agreeing. One-character
 fix; it changes which buttons the card treats as agreeing, so it wants a frontend test first.
+
+## The reliability sprint (24 Nov, `fix/reliability-sprint`)
+
+Reproduced on replicas and adversarial fixtures served under live-looking addresses (nothing
+left this machine); each test below failed on the old code before its fix unless it says
+otherwise. Live sites were not used.
+
+### V1 — A "Continue" or an unnamed icon that sends a checkout form was pressed as a plain step
+- **Steps:** a checkout page with a POST form whose buttons are an icon with no name and "Continue"; a move pressing either, cleared as "not a change".
+- **Expected:** a press whose words say nothing, that sends a form by POST or sits on a checkout, payment or booking page, has its final screen; the lock refuses it otherwise.
+- **Actual (old code):** both pressed; the form's POST reached the site (`test_safety.py::test_attempt_move_will_not_send_a_checkout_form_by_an_icon_or_continue` failed; 8 new safety tests failed).
+- **Fix:** `Element.form` (perception reads which form a press sends, never by pressing); `safety.unknown_effect`, `transaction_stage`; the gate and the lock use them; the final screen says it cannot tell. **Side effect found:** the Railways replica's passenger "Continue" (`POST /booking`) and a checkout's "Continue" now ask once.
+- **Proof:** `backend/perception/test_submits.py` 4, `test_safety.py` +9, 0 POSTs reach the site. **Narrowed (Raham, same evening):** the POST rule is for tasks that order, book or register; a look-up's POST-form "Next" is not asked about, unless the page is a checkout, payment or booking stage.
+- **Status:** fixed on replicas; not run live.
+
+### V2 — "Do it" was not checked against the page before the press
+- **Steps:** a final screen for Place order at Rs. 1450; the page changes the total to Rs. 1650 (or the button's words) before the person answers "Do it".
+- **Expected:** the old yes does not stand; the screen is shown again, updated, saying what changed; nothing pressed meanwhile.
+- **Actual (old code):** pressed at once on the first yes (adversarial `stale-price`, `changed-button`).
+- **Fix:** `contract.ActionContract` read when the screen is shown and again after "Do it"; `contract.drift`; up to 3 showings, then stop.
+- **Proof:** `test_verified_action.py` (price, button, a page that keeps changing, "Don't" on the updated screen).
+- **Status:** fixed on replicas.
+
+### V3 — A page showing another quantity, edition or class than asked was offered for "Do it"
+- **Steps:** goal "Order The Alchemist…" with the cart at Qty 2; goal "the 2nd edition" with the 3rd in the cart; goal "economy" with "AC Business" on the summary.
+- **Expected:** stopped before any final screen, saying what differs.
+- **Actual (old code):** the final screen was shown and, on "Do it", the order was placed (adversarial `wrong-quantity`, `wrong-edition`, `wrong-class`).
+- **Fix:** `contract.intent_of`, `contract.conflicts`, checked in `carry_out` before each final screen (not for a cart edit).
+- **Proof:** `test_contract.py` 18; `test_verified_action.py` quantity and edition.
+- **Status:** fixed on replicas.
+
+### V4 — A "Thank you for your order" banner counted as the site confirming; an uncertain order press could be made twice
+- **Steps:** a checkout with a promotional "Thank you for your order!" line; Place order does nothing visible; the model keeps pressing it.
+- **Expected:** not confirmed; never pressed a second time.
+- **Actual (old code):** the banner read as confirmation, so the press was "taken"; a second final screen and a second press followed (`test_a_thank_you_banner…` failed: 2 presses).
+- **Fix:** only a confirmation new since the press counts (`contract.outcome`); an uncertain change is never pressed again in the run. **Found alongside:** a later confirmed change did not clear an earlier unconfirmed press, so a run that ordered ended "not confirmed".
+- **Status:** fixed on replicas.
+
+### V5 — The person's goal went to the model unredacted
+- **Steps:** `LLMPlanner._decide`, the read-back and the router with a goal holding a phone number, a CNIC, an email, a card number or a kept address.
+- **Expected:** none of them in anything sent to a model or its transcript.
+- **Actual (old code):** `self._task.goal` was passed as typed (confirmed in the source at `9f25824`, `llm_loop.py:357`; `router.py:281`; the read-back).
+- **Fix:** `privacy.redact_goal` in all three. **Proof:** `test_privacy.py` 5. **Status:** fixed.
+
+### V6 — Any web page could drive SIMBA over `/ws`
+- **Steps:** a WebSocket to `/ws` with `Origin: https://evil.example`.
+- **Expected:** refused (1008) before a word; the overlay still connects.
+- **Actual (old code):** accepted, and sent the home screen's goals (`test_ws_boundary.py` 2 of 3 failed).
+- **Fix:** `app.ws_refusal` (overlay origins only; the installed app's launch token, `backend.ts`); the overlay never shows the token. **Status:** fixed; the installed app not rebuilt or run with it.
+
+### V7 — A press could take the run to another website without anyone noticing
+- **Steps:** a look-up on shop.example; the model follows "Special offer" to evil.example, then presses "Claim" there.
+- **Expected:** "This has taken us to another website… carry on there?" before anything is done there.
+- **Actual (old code):** the run went on and pressed on the other site (`test_other_website.py` failed).
+- **Fix:** `safety.site_of` (registrable domain) and the question at the top of each turn, live sites only, for tasks that order, book or register; a look-up keeps W4 (Raham's clarification). **Status:** fixed on replicas.
+
+### R7 (continued) — A recipe kept from a wrong run replayed the wrong edition
+- **Fix (24 Nov):** recipes carry a version, their start path, the item opened and the day; an old-format recipe is not replayed; a press on a variant of the goal's item is never learned nor replayed (`recipes.entity_mismatch`). `test_recipes.py` +5 (all failed before). **Status:** fixed on replicas; the live replay check not run.
+
+### B3 (note) — Stop was ignored while a step was on screen
+- **Fix (24 Nov):** a `task.cancel` while an answer is awaited is that step's Stop (`Connection.receive`). `test_cancel_while_asked.py` 3 (1 failed before). **Status:** fixed.
+
+## The independent review and the live sprint (25 Nov, `fix/reliability-sprint`)
+
+ChatGPT ran `contract.py` on 24 Nov and found five ways a wrong action could pass (A-E).
+Each test named below failed on the code of 24 Nov before its fix.
+
+### A — A later fact could overwrite the goal's own requirement
+- **Steps:** goal "Book an economy seat …"; a model's pick or a page fact "Class: AC Business" in the run's facts.
+- **Actual (24 Nov):** `Intent.chose` replaced "economy" with "ac business", so the AC Business page passed.
+- **Fix:** `Intent.stated` (what the goal says); a fact fills only what the goal left open; only the person's own answer to a question (`run.answered`, `by_person=True`) changes a stated requirement.
+- **Proof:** `test_contract.py::test_a_page_fact_cannot_override_the_goals_class`, `…fills_only_what_the_goal_left_open`. **Status:** fixed (pure and loop).
+
+### B — The wrong selected item passed when the right word was elsewhere on the page
+- **Steps:** a fare table naming Economy and AC Business, "Seat type: AC Business" selected; the goal says economy.
+- **Actual (24 Nov):** no conflict: "economy" was somewhere on the page.
+- **Fix:** `conflicts` compares what is *selected*: labelled lines ("Seat type: …", "Departure date: …", "Train: …"), the final screen's own lines, ticked radios and a list's chosen option (`loop.selected_on_page`). Several values with none selected → "I can't tell which … is chosen" (fails closed). Also a named train ("Green Line", "6DN") and a price limit ("under Rs 2000") against the labelled total.
+- **Proof:** `test_contract.py` 8 tests (class, element, several classes, edition, several editions, date, train, price limit). **Status:** fixed; live false-stop rate measured on the Readings and Railways runs below.
+
+### C — A changed total could pass because the old amount was still on the page
+- **Steps:** "Price of one: Rs. 1450", "Total: Rs. 1450"; the total becomes Rs. 1650 after "Do it".
+- **Actual (24 Nov):** no drift (the subset check saw 1450 still there).
+- **Fix:** `contract.total_of` (the labelled total, strongest label first; none when several differ) bound into `ActionContract.total`; the item by name (`ActionContract.item`).
+- **Proof:** `test_contract.py` 3; `test_verified_action.py::test_a_changed_total_is_caught_though_the_old_amount_is_still_on_the_page`. **Status:** fixed.
+
+### D — Another button with the same words could replace the agreed one
+- **Steps:** after the final screen, "Place order" is replaced by a "Place order" in a form posting to `/subscribe`.
+- **Actual (24 Nov):** `drift` compared the words only; the yes stood.
+- **Fix:** `ActionContract.effect`: tag, type, form method, where it sends, which form, its handler, read from the element by its node (`loop.target_effect`, nothing pressed). A node re-drawn with the same effect keeps the yes.
+- **Proof:** `test_verified_action.py::test_another_button_with_the_same_words_loses_the_yes`, `…same_button_drawn_again_keeps_the_yes`. **Status:** fixed.
+
+### E — A bare "Thank you for your order" was taken as this order confirmed
+- **Steps:** Place order leads to "Thank you for your order" with no number and no item.
+- **Actual (24 Nov):** confirmed; with the model's answer the run said done.
+- **Fix:** `contract.judge`: confirmed only by a new confirmation tied to this attempt — a reference the page did not have before, or the agreed item named — and not when it states another total. Otherwise "uncertain" with why, re-judged on each later page (a slow confirmation), and the run ends "I pressed … once, but I can't confirm it went through …", never "done". The press's own failed check is judged the same way.
+- **Proof:** `test_contract.py` 5; `test_verified_action.py::test_a_bare_thank_you_is_not_said_to_be_done`. **Side effect:** `test_handover.py`'s replica confirmation had no order number; it now has one, as real sites do. **Status:** fixed.
+
+### V5 (continued) — Redaction removed a value the task needed typed
+- **Fix:** `privacy.mask_goal`: each value gets its own mark ("[your detail 1]"); the model is told to type the mark; the backend types the value (`LLMPlanner._unmask`) and keeps it out of later prompts. **Proof:** `test_privacy.py` +2. **Status:** fixed; not exercised live (no live task carries a personal value in its goal).
+
+### P1 — A page read while its own spinner turned (Readings, BUGS 22 Nov)
+- **Fix:** `loop.settled` counts finished requests and does not settle while the page shows it is busy (a visible spinner, loader, skeleton, `aria-busy`, a progress bar). **Proof:** `test_readiness.py` 2. **Status:** fixed for pages that mark themselves busy.
+
+### S3 — An answer from a page that is not the search's results
+- **Fix:** `llm_loop.results_for`: after a search is sent, an answer is taken only from a page whose address, a box or a heading shows the searched words; once a run, the model is told to search again. Opening a result clears it. **Proof:** `test_search_results.py` 3.
+
+### O5 — OLX: the price without what it was the price of (live, 25 Nov)
+- **Steps:** "Find the price of a used laptop on OLX", live.
+- **Actual:** "Rs 29,000" alone; the model's sentence ("The Lenovo ThinkPad Core i5 laptop … Rs 29,000") was dropped for its "5".
+- **Fix:** `answer_sentence` also allows a number the page itself shows. **Proof:** `test_labelled_answer.py::test_a_sentence_may_carry_a_number_the_page_shows`.
+
+### R13 — The installed app ran Railways with the benchmark's model planner (live, 25 Nov)
+- **Steps:** the backend started without `SIMBA_USE_HARDCODED_PLAN` (the installed app sets none; `run.ps1` sets 1); "Find trains from Lahore to Karachi next Friday", live.
+- **Actual:** the stations were chosen, then "Fill in From" showed an empty box and a disabled "Yes, do that": the model had said to type "LAHORE JN.", but that planner always asks the person to type. The run waited until the checker gave up (115 s).
+- **Fix:** the packaged app's backend gets `SIMBA_USE_HARDCODED_PLAN=1` unless set (`frontend/electron/backend.ts`, Aly's area): the written plans, as `run.ps1` runs them.
+- **Status:** fixed in the launcher; live Railways re-run in the product configuration below.
+
+### L1 — The live checker pressed a hidden copy of a button
+- `live_check._press` clicked `.first`, which can be the task frame's hidden copy; now the first visible, enabled match (`_first_shown`). A checker defect, not SIMBA's; it had cost one OLX-era run on 22 Nov.
+
+### F3 — An order's final screen did not say how many, how it is paid, or delivery (live Readings, 25 Nov)
+- **Actual:** "Item: Gitnajali (Song Offerings) (Readings Classics)", "Total: Rs.465", and nothing on quantity, payment or delivery.
+- **Fix:** `loop.order_lines`: the quantity the page holds, the way of paying it has ticked, its delivery charge, read off the page, on every shopping final screen. **Proof:** `test_verified_action.py::test_an_orders_final_screen_says_how_many_how_paid_and_delivery`.
+
+### R14 — "Next Friday" read differently from run to run (live, 25 Nov)
+- **Steps:** "Find trains from Lahore to Karachi next Friday" (Wednesday 25 Nov), live, twice.
+- **Actual:** 27 November in one run, 4 December in the next; the second searched 4 December (the read-back said so; the checker agreed). The day came from the model (`details.understand` preferred the model's date).
+- **Fix:** a day the person's own words name is read from them by `details.find_day`, the same every time; the model only fills a day they do not name. **Proof:** `test_details.py::test_a_day_the_person_names_is_read_from_their_words_not_the_model`. **Status:** fixed; not re-run live.
+
+### R15 — The class asked twice (live, 25 Nov)
+- **Actual:** Economy chosen and ticked; the model pressed it again and asked again; the guard that refuses a repeated ask shared its two tries with an unrelated refusal earlier in the run, so the person was asked a second time.
+- **Fix:** its own budget (three), and the model is told which buttons go on (the dialog's "Confirm"). **Live after:** asked once, then Confirm, then the site's sign-in (2 runs).
+
+### L1 (continued) — the live checker
+- It now matches answers without case or full stops and in any order (the AI's "KARACHI CANTT", the plan's "Karachi City."), confirms each press landed (the overlay ignored "KARACHI CANTT" 407 ms after it appeared and asked for it again), and ends at SIMBA's sign-in handoff, judged on the last ticket seen.
+
+### O6 — An answer sentence carried a second price (live Readings, 25 Nov)
+- **Actual:** "The Alchemist … is listed at Our Price: Rs.2065, down from Rs.2295": right, but it put the crossed-out price beside the price; it rode in on the O5 fix, which let numbers the page shows into a sentence.
+- **Fix:** a number the page shows may ride in, an amount of money may not unless it is the value's or the goal's own; then the answer is shown by itself. **Proof:** `test_labelled_answer.py::test_a_sentence_never_carries_another_amount_of_money`. **Live after:** "Rs.2065 The Alchemist".
+
+### Open after 25 Nov
+- **T5 (Aly):** in the AI planner's Railways booking the ticket's Seat stays empty after the class is chosen and confirmed (the backend has "Class: Economy (Seat)" and its price as facts); the class shows only in "So far".
+- **R16:** before handing over the site's sign-in, the model pressed the site's "Re-login" three times (nothing typed; the handover then came).
+- **H2:** `frontend/test_window_fit.py` (3) measures the home screen of before the 18-19 Nov redesign (remembered goals, three tiles with pictures, the teach entry); the wait for a remembered goal was removed, and it now fails at the first home screen of a fresh profile. Not reworked.
+- **No live transaction confirmed on this code:** orders, the application and the booking stop at their final screen or the site's sign-in.
+
+### S3 (regression, found the same day) — the book's own page refused as not the search's results
+- **Steps:** the packaged app, "Find the price of the book The Alchemist on Readings"; the person chose the book from "Which one?".
+- **Actual:** on the book's page the answer was refused ("the page does not show the search it answers from"): only a model's click cleared the search, not a card chosen, and Readings names the book in the page title, not a heading. The model searched again and the run stopped (181 s).
+- **Fix:** a card chosen clears the search; the page title counts. **Proof:** `test_search_results.py::test_a_result_opened_from_which_one_is_not_held_to_the_search`.

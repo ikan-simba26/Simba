@@ -52,6 +52,7 @@ The switches, all environment variables:
 import logging
 import os
 import re
+import secrets
 import sqlite3
 from dataclasses import replace
 from logging.handlers import RotatingFileHandler
@@ -577,8 +578,36 @@ async def share_routine(connection: Connection, message: dict, tiles: TileStore,
     return True
 
 
+#: Where the overlay's page comes from (2026-11-24): a file the app loaded
+#: (Chromium says "null" or "file://"), or this machine's development server.
+_OVERLAY_ORIGIN = re.compile(r"^(null|file://.*|https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?)$",
+                             re.IGNORECASE)
+
+
+def ws_refusal(origin: str | None, token: str | None) -> str | None:
+    """Why a connection to `/ws` is not accepted, or None (2026-11-24, the
+    reliability sprint, Mission 4). WebSockets are not held by the browser's
+    same-origin rule, so any page in the person's browser, or the website in
+    the hidden view, could otherwise drive SIMBA. A connection with an
+    `Origin` is accepted only from the overlay; with a launch token set
+    (`SIMBA_WS_TOKEN`, made by `frontend/electron/backend.ts`), only one that
+    brings it."""
+    if origin is not None and not _OVERLAY_ORIGIN.match(origin.strip()):
+        return "origin"
+    expected = os.environ.get("SIMBA_WS_TOKEN") or ""
+    if expected and not secrets.compare_digest((token or "").encode(), expected.encode()):
+        return "token"
+    return None
+
+
 @app.websocket("/ws")
 async def ws_endpoint(websocket: WebSocket) -> None:
+    refused = ws_refusal(websocket.headers.get("origin"), websocket.query_params.get("token"))
+    if refused is not None:
+        # Never the token or the origin itself in the log: only which check.
+        log.warning("a connection to /ws was refused: wrong %s", refused)
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     connection = Connection(websocket, task_id="t_skeleton")
     tiles = TileStore()

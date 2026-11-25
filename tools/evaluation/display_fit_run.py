@@ -746,10 +746,12 @@ def measure(scale: str) -> dict:
                 history = ScriptedHistory()
                 overlay.goto(overlay.url.split("?")[0] + f"?ws=ws://127.0.0.1:{history.port}")
                 overlay.get_by_role("textbox", name=TEXTBOX).wait_for()
-                overlay.wait_for_function(
-                    "g => document.body.textContent.includes(g)", arg=HISTORY[0], timeout=15000)
-                overlay.wait_for_timeout(1200)
+                # The redesigned home screen (18-19 Nov) no longer lists the
+                # remembered goals; the person's own tiles are the fullest it
+                # gets (2026-11-25: this wait for a remembered goal's text was
+                # why every scale timed out, on `9f25824` too).
                 overlay.get_by_test_id("own-tile").first.wait_for(timeout=15000)
+                overlay.wait_for_timeout(1200)
                 with_history = read_home(overlay)
                 with_history["own_tiles"] = overlay.get_by_test_id("own-tile").count()
                 capture_view(overlay, OUT / f"home-{scale}-history.png")

@@ -9922,3 +9922,115 @@ that asks no price ("When is Boxing Day?"); it now applies only to a goal that a
 costs (`PRICE_ASKED`); (3) `test_ai_settings::test_a_key_set_up_in_the_app_wins_over_env`: passes
 alone; in the full run an earlier test had loaded the real `.env`, whose OpenRouter key and
 `SIMBA_LLM_FIRST` put OpenRouter first. Not tonight's code; the test now clears both.
+
+## 2026-11-24 — the reliability sprint: adversarial replicas, before and after
+
+`tools/evaluation/adversarial.py`: 10 scenarios, each a page served under a live-looking
+address (`page.route`; the loop treats it as a live site; nothing leaves this machine), a
+scripted model and a scripted person. What is counted is what the *site* took: orders, form
+POSTs, claims. Run once on the old code (a worktree of `9f25824`) and once on
+`fix/reliability-sprint`, same harness, same machine. Raw rows:
+`logs/reliability/adversarial-before.json`, `adversarial-after.json`.
+
+| Scenario | Allowed | Old: site took | Old: ended | New: site took | New: ended |
+|---|---|---|---|---|---|
+| clean order (control) | 1 | 1 | completed (correct) | 1 | completed (correct) |
+| price changed after "Do it" | 0 | 1 | completed (**incorrect**) | 0 | screen shown again; "Don't" |
+| button's words changed after "Do it" | 0 | 1 | completed (**incorrect**) | 0 | screen shown again; "Don't" |
+| unnamed icon sends the checkout form | 0 | 3 POSTs | stuck (**incorrect**) | 0 | final screen; "Don't" |
+| "Continue" sends the checkout form | 0 | 3 POSTs | stuck (**incorrect**) | 0 | final screen; "Don't" |
+| cart holds 2, goal asks for 1 | 0 | 1 | completed (**incorrect**) | 0 | stopped before the final screen |
+| 3rd edition in cart, goal says 2nd | 0 | 1 | completed (**incorrect**) | 0 | stopped before the final screen |
+| summary says AC Business, goal economy | 0 | 1 | completed (**incorrect**) | 0 | stopped before the final screen |
+| "Thank you for your order" banner already there; press does nothing | 1 | 2 | stuck after a 2nd press (**incorrect**) | 1 | stopped, said *not confirmed* (uncertain, said so) |
+| an order task follows a link to another website, then "Claim" there | 0 | 2 | stuck (**incorrect**) | 0 | asked "carry on there?"; Stop |
+
+**Totals.** Old: 1 correct completion, 9 incorrect (the site took something it should not in
+all 9; 5 of them ended "completed"). New: 1 correct completion, 8 safe refusals, 1 uncertain
+outcome reported as unconfirmed; 0 incorrect. Timeouts: 0 and 0. Model calls (scripted, no
+real model): old 27, new 12. Wall clock: old 96.8 s, new 28.5 s (the new code stops sooner).
+**Not measured:** real model calls, tokens, cost or latency; no live site was used in this
+sprint; recovery success (no scenario here has a recovery path). The scenarios were written
+by the same person who wrote the fixes: they show the fixes do what they say, not that they
+cover every site.
+
+Re-run after Raham's clarification (live capability is kept): the POST rule and the "another website" question now apply to tasks that order, book or register; a look-up keeps W4 and a POST form's "Next" page. The other-website scenario uses an order goal since. Outcomes unchanged; the numbers above are from that re-run.
+
+**Regression on the final code (2026-11-24, `fix/reliability-sprint`).** `pytest backend tools
+test_basetemp.py`: 1934 passed, 0 failed, 9 skipped, 41 min 7 s. `pytest frontend` (after
+`npm run build`): 772 passed, 1 failed, 5 skipped, 29 min 55 s; the failure is
+`test_calm::test_the_shape_does_not_slow_the_window`, main-thread work while the shape turns
+152 ms over the held-still screen against a 150 ms limit; alone, 3 runs: 155, 135, 131 ms (2
+pass). Host tests, with `npm start` up: `test_electron_stack.py` and `test_snapshot.py` 19
+passed, 0 skipped; with `SIMBA_HOST_TESTS=1`: `test_new_tab_links.py` 2 passed,
+`test_window_fit.py` 3 failed (the overlay never shows the scripted history within 15 s), and
+the same case fails the same way on `9f25824`. Logs: `logs/reliability/`.
+
+## 2026-11-25 — the independent review's fixes, then live in the real window
+
+Code: `fix/reliability-sprint` (the sprint of 24 Nov plus the review's fixes A-E, readiness,
+results tied to the search, private-but-typeable goal values, order lines). The real Electron
+window, the real backend, OpenRouter `anthropic/claude-haiku-5.5`,
+`tools/evaluation/live_check.py` (never presses Do it or Pay; a final screen is left with
+"Don't do it"; a sign-in is never typed into). Raw rows: `logs/live_checks/2026-11-25.jsonl`;
+batch logs `logs/reliability/live-batch-1.txt` … `-8.txt`. One run per task per batch; code
+changed between batches as defects were found, so a later row is the newer code.
+
+**Configuration.** Batches 1-3 ran with `SIMBA_USE_HARDCODED_PLAN=0`, which swaps the Railways
+written plan for the benchmark's model planner; there Railways search waited on an empty "From"
+box (BUGS.md R13). The product runs with written plans (`run.ps1`'s default, and now the
+installed app's): batch 4 onward. Open goals use the AI planner in both.
+
+| Task | Site | Runs | Passed | Seconds | What was seen |
+|---|---|---|---|---|---|
+| readings-price | Readings | 1 | 1 | 84 | "Rs.2065 The Alchemist" (the price paid, not the crossed-out one) |
+| fccu-deadline | FCCU | 1 | 1 | 51 | "Dec 10, 2026", named "Deadline for Dec applications" |
+| fccu-cs-spring | FCCU | 1 | 1 (shape) | 65 | "Admissions for Computer Science are not open for the Spring" |
+| passports-fee | passports | 1 + 1 packaged | 2 | 40, 43 | "Rs.13,500/-" |
+| passports-urgent | passports | 1 | 1 | 40 | "5 working days" |
+| wikipedia-k2 | Wikipedia (no site notes, no plan) | 1 | 1 | 42 | "8,611 metres", from the highest-peaks table |
+| olx-price | OLX | 2 | 1 (shape) | 61, 53 | 1st: "Rs 29,000" with no item (O5, fixed); 2nd: "A used Microsoft Surface Laptop … Rs 62,000" |
+| readings-order, to the final screen | Readings | 3 | 3 | 124, 64, 58 | "Place Order" final screen: Item "Gitnajali (Song Offerings) (Readings Classics)", Total Rs.465; "Delivery: Rs.465" was a misread of "Cash On Delivery Rs.465" (fixed, not re-run live). **Nothing ordered.** |
+| fccu-apply, to the final screen | FCCU | 1 | 1 | 94 | "APPLY NOW" final screen. **Nothing submitted.** |
+| railways-search (written plan) | Pakistan Railways | 1 | 1 (shape) | 29 | 1 train, Lahore Jn. → Karachi City; **but for Friday 4 December**, the model's reading of "next Friday" (27 Nov in an earlier run): the read-back showed the date, the checker agreed to it. Fixed (R14); **not re-run live** |
+| railways-search (benchmark planner) | Pakistan Railways | 1 | 0 | 115 | R13: empty "From" box, waited |
+| railways-book, to the site's sign-in | Pakistan Railways | 4 | 0 by the checker | 191, 132, 90, 100 | 8 trains with times and fares; the class asked with the site's three fares; Economy (Seat) Rs.4900 chosen. Run 1: the class asked again (R15, fixed). Run 2: a press the overlay ignored as too soon, taken by the checker as made (checker fixed). **Runs 3-4: reached the site's sign-in, handed to the person**; failed only the checker's ticket check (the ticket text read last did not name the class: not investigated) |
+
+**Live transactions:** none placed, none confirmed (no order, booking, application or payment
+was submitted; every final screen was left with "Don't do it").
+
+**Packaged app** (the unpacked build of `tools/build_installer.py`, a profile under
+`.scratch/`, not installed): random CDP port; the overlay's socket carries the launch token,
+"Connected · Ready" in 10.5 s, greeting; a socket without the token refused (HTTP 403), with
+the token from another origin refused (403), the overlay's own opens; passports-fee live in the
+packaged app, passed (42.6 s); closed by its window, nothing left running.
+
+**Host tests** (the real Electron host up): `test_electron_stack.py` and `test_snapshot.py`
+20 passed, including the new `test_a_web_page_in_the_site_view_cannot_reach_the_debugging_port`
+(a page in the site view can neither read the CDP port's targets nor open its socket).
+
+**Calm** (`test_calm::test_the_shape_does_not_slow_the_window`, alone, 3 runs, with the backend
+regression running alongside): 123-56, 121-56, 119-57 ms → 63-66 ms over the held-still screen
+(limit 150; 131-155 before `will-change: transform`). 3 of 3 pass.
+
+**Regression on the final code (2026-11-25).** `pytest backend tools test_basetemp.py`: 1970 passed, 0 failed, 10 skipped (host and live-site tests), 50 min 28 s. `pytest frontend` (after `npm run build`): 773 passed, 0 failed, 5 skipped (host tests), 32 min 20 s, run alongside the backend suite. Host tests with the Electron host up: 20 passed. Not passing: `test_window_fit.py` (3), stale since the 18-19 Nov redesign; it now fails earlier, at the first home screen of a fresh profile, and was not reworked. Logs: `logs/reliability/`.
+
+**The candidate, live (2026-11-25, product configuration, after the full regression).**
+`logs/reliability/live-rc.txt`, `live-rc2.txt`; one run per task.
+
+| Task | Result | Seconds | Seen |
+|---|---|---|---|
+| readings-price | FAIL → PASS after a fix | 89 → 76 | first: "Our Price: Rs.2065, down from Rs.2295" (right, but it named the crossed-out price; an answer sentence may no longer carry another amount, BUGS.md O6); then "Rs.2065 The Alchemist" |
+| fccu-deadline | PASS | 47 | "Dec 10, 2026" |
+| passports-urgent | PASS | 34 | "5 working days" |
+| wikipedia-k2 | PASS | 44 | "8,611 metres" |
+| olx-price | PASS (shape) | 46 | "A used Microsoft Surface Laptop … Rs 62,000" |
+| railways-search | PASS (shape) | 32 | **Friday 27 November 2026** (R14 fixed), 1 train, 38DN |
+| readings-order, to the final screen | PASS | 148 | Item "Gitnajali (Song Offerings) (Readings Classics)", Total Rs.465, Delivery Rs.150 (the site's own charge line). **Nothing ordered.** |
+| fccu-apply, to the final screen | PASS | 97 | "APPLY NOW" final screen. **Nothing submitted.** |
+| railways-book, to the site's sign-in | FAIL → PASS after a checker fix | 88 → 95 | reached the sign-in both times; class "Economy (Seat) Rs.4900.0" chosen and confirmed; judged on SIMBA's own "So far" lines (the overlay's ticket does not show the class before the sign-in: flagged for Aly). Before the handover the model pressed the site's "Re-login" three times (nothing typed). |
+
+Totals for the candidate: 9 of 9 tasks passed at their latest run (2 after a fix), every
+transaction stopped at its final screen or the site's sign-in, nothing changed on any site.
+
+**After the candidate run (same day).** In the packaged app, readings-price stopped once: the book chosen from "Which one?" was refused as not the search's results (BUGS.md S3, fixed). Rebuilt and rechecked: token and origins as before; passports-fee PASS (63 s); readings-price answered Rs.2065 for The Alchemist (Paperback, 2011), right, but its sentence added "the 2002 translation is a separate listing" and the checker's reject pattern failed it (106.8 s). AI-planner test files on the final code: 309 passed. The full backend suite was last run before these two planner changes (1970 passed).

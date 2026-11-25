@@ -27,7 +27,7 @@ from backend.orchestrator import recipes as recipelib
 from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
                                        is_stepping, resolve)
-from backend.orchestrator import safety, voice
+from backend.orchestrator import privacy, safety, voice
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
 # The page's text with spaces evened out exactly as `Content.shows` reads it,
@@ -111,9 +111,34 @@ def _off_the_side(element: Element) -> bool:
     return x >= VIEWPORT[0] or x + width <= 0
 
 
+#: A button that goes on from a choice: confirms, continues, proceeds.
+ONWARD_WORDS = re.compile(r"\b(confirm|continue|proceed|next|ok|done|select|book|go on)\b",
+                          re.IGNORECASE)
+
+
 def _is_search(element: Element) -> bool:
     return element.role == "searchbox" or (
         element.role in ("combobox", "textbox") and bool(SEARCH_LABEL.search(element.label)))
+
+
+_QUERY_SMALL = {"the", "and", "for", "with", "used", "new", "buy", "price", "find", "book", "a",
+                "an", "of", "in", "on", "to"}
+
+
+def results_for(query: str, url: str, values: "list[str]", headings: "list[str]") -> bool:
+    """Whether a page shows that it is the results of `query` (2026-11-25):
+    its address, a box's value or a heading holds the query's own words — a
+    search box keeps what was searched, a results page names it. A page that
+    shows none of them may be the page from before the search, or another
+    search's results."""
+    words = [w for w in re.findall(r"[a-z0-9]+", (query or "").lower())
+             if len(w) > 2 and w not in _QUERY_SMALL]
+    if not words:
+        return True
+    from urllib.parse import unquote_plus
+    seen = " ".join([unquote_plus(url or ""), *values, *headings]).lower()
+    plain = set(re.findall(r"[a-z0-9]+", seen))
+    return sum(w in plain for w in words) * 2 >= len(words)
 
 
 #: Roles of a box a person types or chooses in.
@@ -327,6 +352,12 @@ class LLMPlanner:
         #: ("Deliver to: …", "Hello, …"). Free providers may keep what they
         #: are sent (2026-11-14; DECISIONS.md, 2026-11-13).
         self._private: set[str] = set()
+        #: The person's kept details (not places), read once, on the first
+        #: question to a model (`privacy.kept_details`).
+        self._kept: list[str] | None = None
+        #: The marks in the goal sent to a model, and the values they stand
+        #: for (`privacy.mask_goal`, 2026-11-25): typed by the backend.
+        self._marks: dict[str, str] = {}
         #: The element of the last choice, and those that did not work since
         #: the last move that did — by role and label, as ids change with
         #: every read (2026-11-14).
@@ -341,6 +372,14 @@ class LLMPlanner:
             if len(value) >= 3:
                 self._private.add(value)
 
+    def _unmask(self, value: str | None) -> str | None:
+        """A model's value with the goal's marks turned back into the person's
+        values, which are then kept out of anything later sent to a model."""
+        real = privacy.unmask(value, self._marks)
+        if real != value:
+            self.keep_private([held for key, held in self._marks.items() if key in value])
+        return real
+
     def _redacted(self, text: str | None) -> str | None:
         """`text` with every private value replaced, longest first."""
         if not text or not self._private:
@@ -352,9 +391,17 @@ class LLMPlanner:
 
     async def _decide(self, system: str, page: str, feedback: str | None,
                       history: list[str] | None) -> Action:
-        """The one way a planner asks the model: with nothing private in it."""
+        """The one way a planner asks the model: with nothing private in it.
+        Nor in the goal (2026-11-24): the person's details, by pattern and by
+        value, are taken out of it too (`privacy.redact_goal`)."""
+        if self._kept is None:
+            self._kept = privacy.kept_details()
+        goal, marks = privacy.mask_goal(self._task.goal, [*self._private, *self._kept])
+        self._marks.update(marks)
+        if marks:
+            goal += privacy.MARKS_NOTE
         return await self._provider.decide(
-            system, self._redacted(page) or "", self._task.goal, self._redacted(feedback),
+            system, self._redacted(page) or "", goal, self._redacted(feedback),
             [self._redacted(line) or "" for line in history] if history else history)
 
     def _note(self, setback: str | None) -> None:
@@ -379,6 +426,13 @@ class LLMPlanner:
                 and _is_search(element) and getattr(self, "page", None) is not None:
             self._unsent_search = self.page.url
         elif choice is not None and choice.action.action in ("click", "select", "open"):
+            # A press on the page the search was typed on sends it; any other
+            # press opens something else, whose page need not name the search
+            # (2026-11-25, `results_for`).
+            here = getattr(self, "page", None)
+            unsent = getattr(self, "_unsent_search", None)
+            if unsent is None or here is None or here.url != unsent:
+                self._query = None
             self._unsent_search = None
 
     async def next_move(
@@ -398,7 +452,7 @@ class LLMPlanner:
             kind="fill" if action.action == "type" else action.action,
             target=Target(role=element.role, label=element.label),
             element_id=element.id,
-            value=action.value,
+            value=self._unmask(action.value),
         )
         operations = [operation]
         # Typing into a search box sends the search too (2026-11-14): a search
@@ -1002,12 +1056,19 @@ def name_of(content: Content | None, value: str) -> str | None:
     return names[0] if len(names) == 1 else None
 
 
-def answer_sentence(value: str, sentence: str | None, goal: str) -> str | None:
+#: An amount of money in a sentence: "Rs.2295", "Rs 29,000", "PKR 1,450".
+_AMOUNT_IN_SENTENCE = re.compile(r"(?:rs\.?|pkr|\$|usd)\s?\d[\d,]*(?:\.\d+)?", re.IGNORECASE)
+
+
+def answer_sentence(value: str, sentence: str | None, goal: str,
+                    page: str = "") -> str | None:
     """The model's one sentence giving the answer, if it can be trusted with
     it: it holds the value exactly as the page says it, is one short sentence,
-    and has no number in it that is neither in the value nor in the goal — so
-    a figure the page does not show cannot ride in on it. None otherwise, and
-    the answer is then shown by itself."""
+    and has no number in it that is neither in the value, nor in the goal, nor
+    on the page itself (`page`, 2026-11-25: OLX's "Lenovo ThinkPad Core i5 ...
+    Rs 29,000" was dropped for its "5", and the answer said only "Rs 29,000",
+    not what it was the price of) — so a figure the page does not show cannot
+    ride in on it. None otherwise, and the answer is then shown by itself."""
     words = " ".join((sentence or "").split())
     # The values, without the page's names for them (2026-11-22): a sentence
     # says "Dec 10, 2026", not "Deadline for Dec applications: Dec 10, 2026".
@@ -1017,13 +1078,22 @@ def answer_sentence(value: str, sentence: str | None, goal: str) -> str | None:
             or "http" in words.lower()):
         return None
     allowed = " ".join(answer_parts(value)) + " " + goal
+    shown = set(re.findall(r"\d[\d,.]*\d|\d", page or ""))
+    # But never another amount of money (2026-11-25, live Readings: "Rs.2065,
+    # down from Rs.2295" put the crossed-out price beside the price): an amount
+    # rides in only when it is the value's or the goal's own.
+    if any(re.sub(r"[^\d]", "", m.group(0)) not in re.sub(r"[^\d ]", " ", allowed).split()
+           for m in _AMOUNT_IN_SENTENCE.finditer(words)
+           if not any(m.group(0) in part or part in m.group(0) for part in parts)):
+        return None
     rest = words
     for part in sorted(parts, key=len, reverse=True):
         rest = rest.replace(part, " ")
     # One sentence: no full stop but the last, the value's own aside.
     if any(mark in rest.rstrip(".!? ") for mark in (". ", "! ", "? ")):
         return None
-    if any(number not in allowed for number in re.findall(r"\d[\d,.]*\d|\d", rest)):
+    if any(number not in allowed and number not in shown
+           for number in re.findall(r"\d[\d,.]*\d|\d", rest)):
         return None
     return words if words[-1] in ".!?" else words + "."
 
@@ -1042,7 +1112,8 @@ async def restate(provider: Provider, goal: str, site: str) -> str | None:
     in time: then the person's own words are read back (`voice.plain_read_back`)."""
     try:
         action = await asyncio.wait_for(provider.decide(
-            READ_BACK_PROMPT, f"(No page is open yet. The website is called {site}.)", goal),
+            READ_BACK_PROMPT, f"(No page is open yet. The website is called {site}.)",
+            privacy.redact_goal(goal, privacy.kept_details())),
             READ_BACK_BUDGET_S)
     except (LLMError, asyncio.TimeoutError):
         return None
@@ -1367,6 +1438,11 @@ class OpenGoalPlanner(LLMPlanner):
         self._recipe: list[recipelib.RecipeStep] = []
         self._recipe_at = 0
         self._recording: list[recipelib.RecipeStep] = []
+        #: The item this run opened, named exactly as the goal names it, and
+        #: whether it opened a variant of it instead (2026-11-24, R7): such a
+        #: run keeps no recipe.
+        self._recipe_entity: str | None = None
+        self._recipe_unsafe = False
         self._start_url = ""
         #: Moves taken from the recipe in this run, with no model call.
         self.recipe_steps = 0
@@ -1412,6 +1488,9 @@ class OpenGoalPlanner(LLMPlanner):
         #: or the page moves on (2026-11-22, BUGS.md O4): an answer read then is
         #: read off suggestions, not results.
         self._unsent_search: str | None = None
+        #: The words last searched for, to tell its results from a page that
+        #: is not them (2026-11-25).
+        self._query: str | None = None
         #: A price list's edition opened on its own page, once (2026-11-22).
         self._own_page_opened = False
         #: What is being ordered, as its own page named it (2026-11-22).
@@ -1420,6 +1499,10 @@ class OpenGoalPlanner(LLMPlanner):
         self._broken: set[str] = set()
         #: Times an ask with nothing to choose between was sent back (2026-11-18).
         self._ask_retries = 0
+        #: Times the model was told the person's choice is already ticked
+        #: (2026-11-25): its own count, so other refused asks earlier in the
+        #: run do not spend it (live Railways: the class was asked twice).
+        self._reask_refused = 0
         #: Pages gone back from, and whether the last choice found nothing on
         #: the page to name (2026-11-19).
         self._backs = 0
@@ -1573,6 +1656,15 @@ class OpenGoalPlanner(LLMPlanner):
             log.info("recipe: left after %d moves (the page is not the same)", self._recipe_at)
             self._recipe_at = len(self._recipe)
             return None
+        if step.kind == "click" and recipelib.entity_mismatch(found.label, self._task.goal):
+            # R7 (2026-11-24): never a variant of the goal's item from a
+            # recipe. The model decides, and its pick is checked as its own.
+            log.info("recipe: left after %d moves (a variant of the goal's item)",
+                     self._recipe_at)
+            self._recipe_at = len(self._recipe)
+            if self._recipes is not None:
+                self._recipes.forget(self._task.goal, self._start_url)
+            return None
         if (step.kind == "click" and self.page is not None
                 and SENDS_FORM.search(_without_icons(found.label) or "")):
             # As for the model's own choice: never a form sent with a required
@@ -1605,6 +1697,11 @@ class OpenGoalPlanner(LLMPlanner):
                               or action.action == "select")
             if element.is_password or personal or not goal_or_search:
                 value = None
+        if action.action == "click" and element.label:
+            if recipelib.entity_mismatch(element.label, self._task.goal):
+                self._recipe_unsafe = True
+            elif recipelib._item_words(element.label) & recipelib._item_words(self._task.goal):
+                self._recipe_entity = element.label
         self._recording.append(recipelib.RecipeStep(kind=action.action, role=element.role,
                                                     label=element.label, value=value))
 
@@ -1613,7 +1710,14 @@ class OpenGoalPlanner(LLMPlanner):
         chosen is kept as this goal's recipe on this website."""
         if self._recipes is None or self.answer is None or not self._recording:
             return
-        if self._recipes.save(self._task.goal, self._start_url, self._recording):
+        if self._recipe_unsafe:
+            # R7 (2026-11-24): a run that opened a variant of the goal's item
+            # is not one to learn from, and replaces nothing with itself.
+            self._recipes.forget(self._task.goal, self._start_url)
+            log.info("recipe: not kept (a variant of the goal's item was opened)")
+            return
+        if self._recipes.save(self._task.goal, self._start_url, self._recording,
+                              entity=self._recipe_entity):
             log.info("recipe: kept, %d moves", len(self._recording))
 
     def _take_answer(self, named: list[tuple[str | None, str]], sentence: str | None) -> None:
@@ -1660,6 +1764,10 @@ class OpenGoalPlanner(LLMPlanner):
                 or self._method_chosen.label))
             return
         if action_id in self._card_options:
+            # A result opened from "Which one?" is not the results page: its own
+            # page need not name the search (2026-11-25, packaged app, Readings:
+            # the book's page was refused as "not the search's results").
+            self._query = None
             self._card_chosen = self._card_options[action_id]
             self._chose_name = self._card_chosen.name or None
             self._card_options = {}
@@ -1935,18 +2043,25 @@ class OpenGoalPlanner(LLMPlanner):
             ticked = mine if mine is not None and (mine.value == "checked" or (
                 self.page is not None
                 and await already_chosen(self.page, elements, mine.id))) else None
-            if ticked is not None and self._ask_retries < 2:
+            if ticked is not None and self._reask_refused < 3:
                 # Asked already, and the one chosen is ticked on the page: the
-                # model is told so rather than the person asked again.
-                self._ask_retries += 1
+                # model is told so rather than the person asked again, and told
+                # which buttons go on (2026-11-25: live, it pressed the ticked
+                # radio again and asked again instead of the dialog's Confirm).
+                self._reask_refused += 1
                 if self._recording and self._recording[-1].kind == "ask":
                     self._recording.pop()
+                onward = [e for e in usable(elements, self._failed)
+                          if e.role == "button" and ONWARD_WORDS.search(e.label or "")]
+                named = ", ".join(f'"{_without_icons(e.label).strip()}" (id {e.id})'
+                                  for e in onward[:3])
                 log.info("AI choice refused: asking again a choice the person made")
                 return await self.next_move(
                     elements, history,
                     f'The person already chose "{made}", and it is ticked on the page. Do '
-                    "not ask again: go on to the next step, such as the button that confirms "
-                    "or continues.")
+                    "not ask again and do not press it again: go on to the next step"
+                    + (f", the button that confirms or continues: {named}." if named else
+                       ", such as the button that confirms or continues."))
             if radios:
                 self._site_question = _question_alone(choice.action.reasoning)
                 self._site_element = radios[0]
@@ -2020,6 +2135,23 @@ class OpenGoalPlanner(LLMPlanner):
                 elements, history,
                 "That price is not next to what the goal names on this page. Search for it "
                 "first, then answer with the price of a result that is one.")
+        if (choice.action.action == "answer" and self._query and self.page is not None
+                and not getattr(self, "_query_told", False)
+                and not results_for(self._query, self.page.url,
+                                    [e.value for e in elements if e.value],
+                                    [h.text for h in (self._content.headings
+                                                      if self._content else [])]
+                                    + [await self.page.title()])):
+            # Results tied to the search that was sent (2026-11-25): a page
+            # that shows none of the searched words is not taken for its
+            # results. Once a run.
+            self._query_told = True
+            log.info("AI choice refused: the page does not show the search it answers from")
+            return await self.next_move(
+                elements, history,
+                f"This page does not show your search for \"{self._query}\" (not in the address, "
+                f"the search box or a heading): it may not be its results. Search again, or "
+                f"open the results for it, then answer.")
         if (choice.action.action == "answer" and self._unsent_search is not None
                 and self.page is not None and self.page.url == self._unsent_search
                 and not getattr(self, "_search_told", False)):
@@ -2039,7 +2171,8 @@ class OpenGoalPlanner(LLMPlanner):
                 return edition
         if choice.action.action == "answer":
             said = (choice.action.value or "").strip()
-            sentence = answer_sentence(said, choice.action.reasoning, self._task.goal)
+            sentence = answer_sentence(said, choice.action.reasoning, self._task.goal,
+                                       self._content.text if self._content else "")
             named = [tie(self._content, part) or (None, part) for part in answer_parts(said)]
             # A value given bare takes the page's own name for it, when one
             # table row or label on the page holds exactly it (2026-11-22).
@@ -2321,7 +2454,7 @@ class OpenGoalPlanner(LLMPlanner):
         # "Find Cars, Mobile Phones and more", which is no request for a phone number.
         personal = (bool(PERSONAL.search(" ".join(filter(None, [label, element.name]))))
                     and not _is_search(element))
-        value = action.value if kind in ("fill", "select") else None
+        value = self._unmask(action.value) if kind in ("fill", "select") else None
         # The person's own details are theirs to give: a value the model made
         # up for one is dropped, and one the goal gave is shown in the box for
         # them to agree. A password is never the model's.
@@ -2329,6 +2462,8 @@ class OpenGoalPlanner(LLMPlanner):
         if kind == "fill" and (element.is_password or (personal and not given)):
             value = None
         search = kind == "fill" and not personal and _is_search(element)
+        if search and value:
+            self._query = value
         asks = kind == "fill" and (value is None or personal)
         field_id = element.name or str(element.id)
         # The person's own details (2026-11-17): a box for a name, a CNIC, a

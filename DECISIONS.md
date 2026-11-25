@@ -7628,3 +7628,150 @@ The words (`CHANGE_WORDS`, `CART_EDIT_WORDS`, `PAYMENT_WORDS`, `PAY_WORDS`, `BLO
   (price, cost, rate, cheapest, fee, how much). Found by the regression run: a price answer to
   "When is Boxing Day?" was sent back. Cost: a goal that asks for a price in other words
   ("what does X go for") is not checked.
+
+## The handover for a second reviewer (2026-11-24)
+
+**Decision.** At Raham's request, a handover and audit was written in `handoff/` for a second AI
+reviewer (ChatGPT). It holds four documents and a sanitized source ZIP. No code was changed.
+Settled in passing, and flagged in the task report:
+- **The ZIP.** It is built from `git archive HEAD` plus the two untracked proposals and the
+  handoff files. Left out: `docs/report/` (it has team contact details and is large), the
+  logo-kit zip, `.joblib` pickles, and every untracked data file (`.env`, profile, vault,
+  recipes, routines, tiles, bookings, logs).
+- **The real Readings order number.** It is withheld in the handoff and replaced in the ZIP's
+  text copies. The repo's own files are unchanged.
+- **Not committed.** `handoff/` stays uncommitted and is Raham's to commit or ignore.
+
+**Why.** The brief asked for no secrets, private records or personal data, and for the live
+repository to stay as it was.
+
+## The reliability sprint (2026-11-24, `fix/reliability-sprint`)
+
+At Raham's request (a brief written after a second reviewer read the handover): make SIMBA do
+the action the person meant, on the real site, prove it, or say plainly why it cannot. Each
+item below was settled in the work and is flagged in the task report.
+
+- **A press whose words say nothing is a change when its effect cannot be known**
+  (`safety.unknown_effect`). "Next", "Continue", "OK", "Done", "Save", "I agree", an arrow, or
+  no name at all, on an element that sends a form by POST (`Element.form`, read from the
+  markup, never by pressing) or on a checkout, payment or booking page (by its address or a
+  heading, never its running text): its final screen first, worded "I can't tell from the page
+  whether this only goes on or makes a change", and the lock refuses it uncleared. **Cost:** one
+  more question where such a press only moves on. Measured on the replicas: the Railways
+  passenger form's "Continue" (`POST /booking`) and a checkout's JS "Continue" now each ask
+  once. Options were: words only (as before; misses icon and "Continue" submits), every POST
+  (asks on every ASP.NET page, where one form wraps the page), or this. A written plan is still
+  trusted with its own moves.
+- **The page against what was asked, before any final screen** (`contract.intent_of`,
+  `contract.conflicts`). A goal's stated quantity (one unless it says more), class, day,
+  edition, format and stations are its contract. A page that states a *different* value stops
+  the run before the final screen ("The page has 2 where you asked for 1"); a page silent on
+  it is not a conflict. The person's own choice in the run (a class picked when asked) is their
+  new word (`Intent.chose`). Not for a press that edits the cart, which may be what puts it
+  right. Shopping and travel goals only. **Fail closed:** stop, not a warning line, because a
+  warning on a screen with "Do it" is a choice the person may not read.
+- **"Do it" is re-checked against the page before the press** (`contract.ActionContract`,
+  `contract.drift`). What the screen showed (the website, the button's words and identity, the
+  amounts it listed, the choices the page stated) is read again straight after "Do it". Any
+  difference and the old yes does not stand: the screen is shown again, with "Changed since you
+  said yes". After 3 showings the run stops with nothing pressed (`MOST_REVIEWS`). Only the
+  amounts the screen listed are part of the yes, so a carousel's prices cannot cause a false
+  change.
+- **Outcomes.** A press that changes something is *confirmed* only by a confirmation that was
+  not on the page before it (`contract.outcome`): a "Thank you for your order" banner already
+  there is not one. A change neither confirmed nor refused is *uncertain* and is never pressed
+  again in the run. A later confirmed change clears an earlier unconfirmed press (it had stayed
+  as the run's last word, which made a successful run end "not confirmed").
+- **The goal is redacted before any model sees it** (`privacy.redact_goal`): CNIC, phone,
+  email, a Luhn-valid card number, IBAN, the person's kept details (not the city) and anything
+  typed in the run. One-word kept values are left (a place or a first name is far more often
+  the task than the person). The planner, the read-back and the router all use it.
+- **`/ws` accepts only the overlay** (`app.ws_refusal`). A connection with an `Origin` must be
+  `null`, `file://` or this machine; the installed app adds a fresh launch token
+  (`SIMBA_WS_TOKEN`, `?token=` in the overlay's address, compared in constant time, never
+  logged or shown). Development has no token, as before: a local process can connect, but no
+  web page can. No contract message changed.
+- **Another website is asked about** (`safety.site_of`, by registrable domain: a site's own
+  subdomains are the same website). Live sites only; "carry on there?" before anything is done
+  on the new site. Sign-in and bank pages on another domain stay reachable with a yes.
+- **Recipes carry provenance (R7)**: a version, the start path, the item opened, the day. A
+  recipe in the old format is not replayed (each costs one model run once). A press on a
+  variant of the goal's item ("The Alchemist (Translation)": the goal's words and more, an
+  edition, a translation, words in brackets the goal does not say) is never learned nor
+  replayed; such a run forgets the old recipe. **Cost:** a result whose title adds words to the
+  goal's ("(new edition)") is decided by the model each time.
+- **Stop while a step waits is that step's Stop** (`Connection.receive`): `task.cancel` had
+  been skipped until the person also answered the step.
+- **Perception reads which form a press sends** (`serializer.index_forms`, `Element.form`):
+  additive, internal to the backend, in Nahail's module. Not in `CONTRACT.md`.
+- **Live capability is kept (Raham's clarification, the same evening).** SIMBA stays a
+  general agent on any permitted website; replicas are for repeatable tests only. Two rules
+  above were narrowed so that no live look-up loses anything: the POST-form rule applies only to
+  tasks that order, book or register (a look-up still asks on a checkout, payment or booking
+  page), because ASP.NET sites wrap the whole page in one POST form and their "Next" is a page
+  of results; and the "another website" question is asked only for such tasks, so a look-up
+  keeps W4 (any ordinary link, another website's included). The lock still refuses any
+  committing press anywhere. Every other change adds a check, not a limit; the costs are a
+  question more on some doing tasks, and one model run for each old-format recipe.
+
+## 2026-11-25 — the reliability sprint's handover for a second reviewer
+
+- **The ZIP is the working tree, not a commit.** The sprint is uncommitted, so a `git archive`
+  of HEAD (`9f25824`) would not contain it. `handoff/SIMBA_source_sanitized_reliability_sprint.zip`
+  holds every tracked file as on disk plus untracked files git does not ignore; nothing git
+  ignores (`.env`, profile, vault, recipes, logs, node_modules, venv, dist) can enter it.
+- **Left out on purpose:** `docs/report/` (Word and PDF, may hold the team's personal details),
+  binaries and the estimator's `.joblib`, `handoff/` apart from the new handover.
+- **The real Readings order number is withheld** in the ZIP's copies of EVALUATION.md,
+  STATUS.md, a `loop.py` comment and a `test_contract.py` string; the test still reads it as
+  confirmed (the pattern needs no digits). The repo itself is unchanged.
+- **The ZIP build stops on any hit** of a key, token or private-key pattern, the person's kept
+  details or the git email (0 hits). `handoff/` stays untracked, as before.
+
+## 2026-11-25 — the independent review's defects, and the live sprint (`fix/reliability-sprint`)
+
+Settled while fixing A-E and running live; none was specified by the brief.
+
+- **A goal's requirement is changed only by the person's own answer.** Facts a page or a model
+  supplies fill only what the goal left open. A person who wants another class after asking for
+  economy is asked by SIMBA's own question (`run.answered`), not by a page.
+- **Several values and none selected fails closed** ("I can't tell which class is chosen"),
+  rather than passing because the wanted one is somewhere on the page. Cost: a possible false
+  stop on a page that lists every class without marking one; measured on the live runs.
+- **The total is the labelled one, or none.** Several labelled totals that differ give no total
+  (a list of trains); then only the older amounts check applies. Never a bare amount.
+- **A re-drawn button keeps the yes** when its effect (tag, type, form, destination, handler) is
+  the same; a node change alone is not a difference. React-style pages re-draw constantly.
+- **"Confirmed" needs a new reference or the agreed item named.** A bare thank-you is uncertain,
+  said with why, never "done". A two-digit reference ("order no. 77") counts.
+- **A slow confirmation is looked for again on every later page** of the run, rather than once.
+- **Marks for private values** ("[your detail 1]") are explained to the model inside the goal it
+  is sent, not in the system prompts, so the measured registration benchmark's prompt is
+  unchanged.
+- **An answer sentence may carry a number the page shows**; one the page does not show still
+  drops the sentence.
+- **Page readiness** waits while the page marks itself busy; a page that never stops is still
+  read at the 6 s limit.
+- **The handover test's replica confirmation now has an order number** (real confirmations do);
+  the bare case is tested separately.
+
+- **A task's own written success check, met, is authoritative proof** of its change (a
+  replica's "Registration Confirmed"), as a new reference is.
+- **The installed app runs the written plans by default** (`SIMBA_USE_HARDCODED_PLAN=1`
+  unless set), as `run.ps1` always has; the benchmark's model planner for those flows asks the
+  person to type every field (BUGS.md R13). In Aly's `backend.ts`: for review.
+- **Repeating a choice the person made gets its own budget** (three refusals, naming the
+  dialog's confirm buttons) instead of sharing the budget for other refused asks.
+- **A delivery charge needs its own label** ("Shipping", "Delivery charges/fee/cost"); a bare
+  "Delivery" next to an amount is not one ("Cash On Delivery Rs.465").
+- **Two test bookings removed from the real My bookings** (shop.example, 24 Nov, left by the
+  adversarial harness run outside pytest); backup `.scratch/bookings-before-cleanup-2026-11-25.json`.
+  The harness now sets `SIMBA_BOOKINGS` to a scratch file.
+- **The live checker ends at SIMBA's sign-in handoff** ("handoff"), judged on the ticket filled
+  in so far; it matches answers without case or full stops and in any order, and presses only
+  visible, enabled buttons.
+
+- **An answer sentence never carries a second amount of money**, though it may carry other
+  numbers the page shows ("Core i5", "2011 edition"); the answer is then shown by itself.
+- **The live checker judges a sign-in handoff on SIMBA's own "So far" lines** and the ticket,
+  without the goal's line, since the ticket does not yet show the class (BUGS.md T5).

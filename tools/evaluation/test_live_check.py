@@ -12,7 +12,7 @@ LOOKUP = Task(name="l", goal="g", passes_when="answer", expect="(?i)rs\\.?\\s?[0
 def test_the_task_list_loads_and_every_task_says_how_it_passes():
     tasks = load()
     assert len(tasks) >= 5
-    assert all(t.passes_when in ("answer", "final") for t in tasks)
+    assert all(t.passes_when in ("answer", "final", "handoff") for t in tasks)
     assert all(t.checks in ("answer", "shape") for t in tasks)
     assert any(t.kind == "order" for t in tasks)
 
@@ -125,3 +125,14 @@ def test_the_table_counts_passes_per_task():
 def test_the_table_says_when_only_the_shape_was_checked():
     rows = [Result("a", 1, True, "answer", 10, "m", True, checks="shape")]
     assert "shape only" in table(rows)
+
+
+def test_a_sign_in_handed_to_the_person_is_its_own_ending() -> None:
+    # 2026-11-25: a booking goes as far as the site's sign-in, which SIMBA
+    # hands to the person; it is judged on the ticket filled in so far.
+    from tools.evaluation.live_check import Task, judge
+    task = Task(name="b", goal="g", answers=[], passes_when="handoff",
+                expect=["(?i)economy"], checks="shape")
+    assert judge(task, "", False, False, answer="Seat Economy Rs.5600", handoff=True) == (
+        True, "handoff", "")
+    assert judge(task, "", False, False, answer="Seat AC Business", handoff=True)[0] is False

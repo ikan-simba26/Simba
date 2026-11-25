@@ -185,3 +185,30 @@ def test_a_test_date_under_the_deadline_s_name_is_sent_back(tmp_path_factory) ->
     done = person.payload_of("task.completed")
     assert [(f["label"], f["value"]) for f in done["findings"]] == [
         ("Deadline for Dec applications", "Dec 10, 2026")]
+
+
+def test_a_sentence_may_carry_a_number_the_page_shows() -> None:
+    # Live, OLX, 2026-11-25: "The Lenovo ThinkPad Core i5 laptop, used, is
+    # priced at Rs 29,000." was dropped for its "5", and the answer said only
+    # "Rs 29,000", not what it was the price of. A number the page itself shows
+    # may ride in; one it does not show still may not.
+    from backend.orchestrator.llm_loop import answer_sentence
+    said = "The Lenovo ThinkPad Core i5 laptop, used, is priced at Rs 29,000."
+    goal = "Find the price of a used laptop on OLX"
+    assert answer_sentence("Rs 29,000", said, goal, "ThinkPad Core i5 8th gen Rs 29,000") == said
+    assert answer_sentence("Rs 29,000", said, goal, "ThinkPad Rs 29,000") is None
+    assert answer_sentence("Rs 29,000", "It is Rs 29,000 plus Rs 500 delivery.", goal,
+                           "Rs 29,000") is None
+
+
+def test_a_sentence_never_carries_another_amount_of_money() -> None:
+    # Live Readings, 2026-11-25: "Our Price: Rs.2065, down from Rs.2295" put
+    # the crossed-out price beside the price. The answer is shown by itself.
+    from backend.orchestrator.llm_loop import answer_sentence
+    goal = "Find the price of the book The Alchemist on Readings"
+    page = "The Alchemist Our Price: Rs.2065 Rs.2295 Paperback 2011"
+    said = "The Alchemist (Paperback, 2011 edition) is listed at Our Price: Rs.2065, down from Rs.2295."
+    assert answer_sentence("Rs.2065", said, goal, page) is None
+    plain = "The Alchemist (Paperback, 2011 edition) is listed at Rs.2065."
+    assert answer_sentence("Rs.2065", plain, goal, page) == plain
+

@@ -383,6 +383,10 @@ body {
    is not composited and costs main-thread work every frame it changes. */
 .simba-shape--turning {
   animation: simba-turn 36s steps(720) infinite;
+  /* Its own compositor layer (2026-11-25): without it the turn re-ran style
+     and paint on the main thread at each of its twenty steps a second, and
+     `test_calm.py` measured 131-155ms in five seconds against a 150ms budget. */
+  will-change: transform;
 }
 
 /* The window is not focused, or not shown: nothing moves (2026-10-14). */
