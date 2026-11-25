@@ -1258,6 +1258,15 @@ def goal_words(goal: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]{4,}", (goal or "").lower()) if w not in GOAL_FILLER]
 
 
+def goal_search(goal: str, site_words: "set[str] | frozenset[str]" = frozenset()) -> str:
+    """What to search for, from the goal's own words (2026-11-25): the words it
+    is about, in its own order and spelling, without filler, without what it
+    asks ("price", "cheapest") and without the website's name. Empty when
+    nothing is left."""
+    keep = set(goal_words(goal)) - ASKING_WORDS - {w.lower() for w in site_words}
+    return " ".join(w for w in re.findall(r"[A-Za-z0-9]{4,}", goal or "") if w.lower() in keep)
+
+
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august",
           "september", "october", "november", "december"]
 
@@ -2607,6 +2616,11 @@ class OpenGoalPlanner(LLMPlanner):
         if kind == "fill" and (element.is_password or (personal and not given)):
             value = None
         search = kind == "fill" and not personal and _is_search(element)
+        if search and not (value or "").strip():
+            # A search box chosen with nothing to type in it (2026-11-25, live
+            # Readings: "I'll search the site for Gitanjali Song Offerings" and
+            # no value): what the goal is about, not a question to the person.
+            value = goal_search(self._task.goal, await self._site_words()) or None
         if search and value:
             self._query = value
         asks = kind == "fill" and (value is None or personal)

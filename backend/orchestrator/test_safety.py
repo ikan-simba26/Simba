@@ -331,3 +331,22 @@ def test_attempt_move_will_not_send_a_checkout_form_by_an_icon_or_continue() -> 
     failures, posted = asyncio.run(go())
     assert all(f is not None for f in failures), failures
     assert posted == 0
+
+
+def test_a_plus_or_minus_beside_a_quantity_box_is_a_change() -> None:
+    # Live Readings, 2026-11-25: the cart's "-" (a button with no words, read
+    # as "-") lowered the quantity with no final screen.
+    cart = [_Element(id=29, role="button", label="-", type="click", tag="button",
+                     input_type=None),
+            _Element(id=30, role="spinbutton", label="", type="input", tag="input",
+                     input_type="number", value="2"),
+            _Element(id=31, role="button", label="+", type="click", tag="button",
+                     input_type=None)]
+    assert safety.needs_final_screen(press("-"), UNMARKED, elements=cart)
+    assert safety.needs_final_screen(press("+"), UNMARKED, elements=cart)
+    # Not a "-" with no quantity box next to it (a collapsible panel), nor the
+    # icon-only search button.
+    alone = [_Element(id=5, role="button", label="-", type="click", tag="button",
+                      input_type=None)]
+    assert not safety.needs_final_screen(press("-"), UNMARKED, elements=alone)
+    assert not safety.needs_final_screen(press(""), UNMARKED, elements=cart)

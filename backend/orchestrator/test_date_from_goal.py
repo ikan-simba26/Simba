@@ -56,3 +56,40 @@ def test_no_date_in_the_goal_is_the_persons_to_type() -> None:
     move = date_move("type", None, goal="Book me a train from Lahore to Karachi")
     assert move is not None
     assert not any(o.value for o in move.operations if o.kind == "fill")
+
+
+# --- the same for a search box (live Readings, 2026-11-25, 14:18) ---------------------
+# The model chose the search box with no words to type; SIMBA asked the person to
+# type the search, though the goal said what it was.
+
+from backend.orchestrator.llm_loop import goal_search
+
+
+def test_a_search_with_no_words_is_the_goals_subject() -> None:
+    goal = "Order me Gitanjali Song Offerings on Readings, cash on delivery"
+    assert goal_search(goal, {"readings", "www", "com"}) == "Gitanjali Song Offerings"
+    assert goal_search("Find the price of the book The Alchemist on Readings",
+                       {"readings"}) == "Alchemist"
+    assert goal_search("Find the price of something", set()) == "something"
+    assert goal_search("Buy it", set()) == ""
+
+
+def test_an_empty_typed_search_is_filled_from_the_goal() -> None:
+    planner = OpenGoalPlanner(object(), Task(
+        goal="Order me Gitanjali Song Offerings on Readings, cash on delivery",
+        estimated_steps=6, about=About()))
+    search = Element(id=6, role="searchbox", label="Search", type="searchbox", tag="input",
+                     input_type="search", name="q")
+
+    async def shape():
+        async def no_site_words():
+            return {"readings"}
+        planner._site_words = no_site_words
+        return await planner._shape(_Choice(
+            action=Action(action="type", element_id=6, value=None, reasoning=""),
+            element=search))
+
+    move = asyncio.run(shape())
+    values = [o.value for o in move.operations if o.kind == "fill"]
+    assert values == ["Gitanjali Song Offerings"], move
+    assert not move.fields, "nothing asked of the person"

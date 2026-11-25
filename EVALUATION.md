@@ -10034,3 +10034,68 @@ Totals for the candidate: 9 of 9 tasks passed at their latest run (2 after a fix
 transaction stopped at its final screen or the site's sign-in, nothing changed on any site.
 
 **After the candidate run (same day).** In the packaged app, readings-price stopped once: the book chosen from "Which one?" was refused as not the search's results (BUGS.md S3, fixed). Rebuilt and rechecked: token and origins as before; passports-fee PASS (63 s); readings-price answered Rs.2065 for The Alchemist (Paperback, 2011), right, but its sentence added "the 2002 translation is a separate listing" and the checker's reject pattern failed it (106.8 s). AI-planner test files on the final code: 309 passed. The full backend suite was last run before these two planner changes (1970 passed).
+
+## 2026-11-25 (afternoon) — the final sprint: live runs on `release/final-2026-12`
+
+**Setup.** The real Electron window and backend (`.\run.ps1`, written plans for Railways, the AI
+planner for everything else), OpenRouter `anthropic/claude-haiku-5.5`, the live checker
+(`tools/evaluation/live_check.py`), one run per task. The checker never presses Do it or Pay; an
+order ends at its final screen (Don't is pressed), a booking at SIMBA's sign-in handoff. Raw
+rows: `logs/live_checks/2026-11-25.jsonl` (not committed). The stack was restarted once (13:40)
+to load the fixes for R17 and U1; rows after it say so. **Nothing was ordered, booked or paid.**
+
+### Unfamiliar websites (fixed before their first run: `tools/evaluation/unfamiliar_tasks.json`, commit `cfb5cef`)
+
+No notes, plan, recipe or catalogue entry for any of them. The expected answers were read off
+the sites by an independent fetch the same afternoon (Gutenberg's answered HTTP 503).
+
+| Task | Kind | First run (untuned, 12:35) | After the fixes (13:48) | Answer SIMBA gave |
+|---|---|---|---|---|
+| u-toscrape-price | look-up in a listing | PASS 17 s | PASS 18 s | "Sharp Objects costs £47.82" (right) |
+| u-toscrape-compare | comparing two options | PASS 18 s | PASS 15 s | Soumission £50.10 vs Tipping the Velvet £53.74 (right) |
+| u-toscrape-poetry | multistep navigation | PASS 20 s | PASS 16 s | "19 results" (right) |
+| u-openlibrary-author | catalogue search form | PASS 50 s | PASS 65 s | Kazuo Ishiguro (right) |
+| u-python-latest | information retrieval | PASS 30 s | PASS 24 s | Python 3.15.2 (matches the page) |
+| u-gutenberg-number | search, open, read | FAIL: stopped, "I couldn't do this" | stopped with the reason: the site says it is down | none (correct: the site showed a maintenance notice) |
+| u-sbp-rate | government information | FAIL as recorded (an empty "answer") | stopped: robots.txt says no | none (correct: SIMBA refused before opening) |
+
+**First run: 5 of 7 answered, all 5 right; 0 wrong answers.** The two others were never
+answerable that afternoon, and SIMBA gave no answer for either; after the fixes it gives the true
+reason for each. Model calls per look-up: 2-5.
+
+### Known websites (12:51-13:02 batch, then Railways repeats)
+
+| Task | Result | s | Furthest verified stage / answer |
+|---|---|---|---|
+| readings-price | PASS | 62 | "The Alchemist (Paperback, 2011 edition) … Rs.2065" |
+| readings-order | PASS (final screen) | 109 | Final screen: Item "Gitnajali (Song Offerings) (Readings Classics)", Total Rs.465, Delivery Rs.150; Don't pressed |
+| railways-search | PASS | 33 | 38DN, Lahore Jn. → Karachi City, Fri 27 Nov, 06:00 → 08:20 next day |
+| railways-book | 4 PASS of 6 | 93-109 | the site's own sign-in, handed to the person; the ticket's Seat "Economy (Seat) Rs.4900.0" (T5 verified 13:12) |
+| olx-price | PASS (shape) | 45 | a used Microsoft Surface Laptop, Rs 62,000 |
+| pakwheels-car | PASS (shape) | 126 | Suzuki Alto VXR 2021, PKR 2,550,000 |
+| zameen-rent | PASS (shape) | 97 | "6,767 Houses for Rent in Lahore" |
+| fccu-deadlines | PASS | 46 | Nov 24 2026, Dec 10 2026, Jan 5 2027 |
+| passports-fee | PASS | 41 | Rs.13,500/- |
+| passports-urgent | PASS | 37 | 5 working days |
+| wikipedia-k2 | PASS | 44 | 8,611 metres |
+
+**Railways booking, the two failures:** 13:04 — the checker's defect L3 (it looped on a hidden
+card copy and never pressed "Karachi Cantt"; SIMBA was waiting correctly). 13:19 — SIMBA's defect
+R17: the model "typed" in the date box with no value and SIMBA asked the person for the date the
+goal had given; fixed, and the 13:48 run passed with the date filled from the goal.
+
+**Second review's defects, live effect:** with the strict requirement check (V2) on, the order's
+final screen and the booking's class confirmation were still reached; no false stop was seen in
+these runs. The search-state check (V3) refused no right answer in these runs.
+
+### Window fit (H2), Electron host, after the rework
+
+| Scale | Window fits work area | Overlay = window | Text box on screen, nothing scrolls | Helper's entry clear | Smallest text |
+|---|---|---|---|---|---|
+| 100% | yes | yes | yes | (measured at 150%) | **15 px (test wants ≥ 20)** |
+| 125% | yes | yes | yes | — | **15 px** |
+| 150% | yes | yes | yes | yes | **15 px** |
+
+The covered site view gave **15 of 20** Playwright captures at 100%, twice (CLAUDE.md records
+20/20 on 2026-09-25); in the same afternoon's live runs the app sent 367 page pictures with 1
+timeout. Not investigated further (flagged).

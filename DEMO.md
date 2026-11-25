@@ -1,6 +1,37 @@
 # Showing SIMBA in eight minutes
 
-## The five-minute defense demo (build of 25 November, `rc-2026-11-25`)
+## The five-minute defense demo (final sprint build, branch `release/final-2026-12`)
+
+**Run it.** In PowerShell, in `D:\simba`: `.\run.ps1` (nothing else set). Wait for "ready - type
+a goal in the SIMBA window". Restart it before the defense (a long-running window degraded
+Railways once, BUGS.md W1). Stop: Ctrl+C. Never press "Do it" on a real order or "Pay" unless you
+mean it: those are real.
+
+Every row was run live on 25 November afternoon on this build's code (EVALUATION.md,
+"2026-11-25 (afternoon)"), except where it says otherwise. Say only what the "Say" column says.
+
+| # | Time | Do | Say (and nothing stronger) |
+|---|---|---|---|
+| 1 | 0:00 | **How much does a normal 36-page passport valid for 10 years cost on the passports website?** → Yes, go ahead | "An official answer from the official page: **Rs.13,500/-**, with the page's own words ringed." (41 s live.) |
+| 2 | 0:50 | **Order me Gitanjali Song Offerings on Readings, cash on delivery** → Yes, go ahead; the first card | "The right book, one copy, and a final screen with the item, the total and delivery as Readings states them — Do it or Don't, no default. Before this screen SIMBA checks the page shows what was asked; a missing class, edition or day stops it." **Press Don't.** (Live: Item "Gitnajali (Song Offerings)", Total Rs.465, Delivery Rs.150; 109 s.) |
+| 3 | 2:00 | **Book me a train from Lahore to Karachi next Friday on Pakistan Railways** → LAHORE JN.; KARACHI CANTT; a train card; Economy | "The real timetable and the site's own fares. The ticket on the right fills in as choices are made — the class too. At the sign-in SIMBA hands over: it never sees the password." **Stop at the sign-in.** (Live 4 of 6 runs today; the two others are explained in EVALUATION.md and fixed.) |
+| 4 | 3:15 | **On books.toscrape.com, which costs less: Tipping the Velvet or Soumission?** | "A site with no plan, no notes, chosen before we ever ran it: the AI planner alone. Soumission, £50.10." (15-18 s live, 2 of 2.) Backup: **Who wrote The Remains of the Day, according to openlibrary.org?** (Kazuo Ishiguro, 50-65 s). |
+| 5 | 3:50 | Home → a taught task (the practice bill, "Show me once") | "A helper showed SIMBA this once; it replays with **no AI calls**." **Verified on our practice site on 20 November (0 model calls, 31 s), not on a live site and not re-run today.** |
+| 6 | 4:25 | Point at "This website is busy, so I'm showing you less" (it shows on Railways); press **Stop this** on any running task | "The screen simplifies itself when the page is heavy, and the person can always stop. **We have not measured whether this reduces anyone's workload**; that needs a study." |
+
+**Do not claim:** a completed live booking, order or payment unless one is done with the person's
+own press before the defense and recorded in EVALUATION.md; that SIMBA works on every website (5 of
+7 unfamiliar tasks answered, 2 correctly refused); any measured benefit for people with cognitive
+disabilities.
+
+**Recorded fallback (for network or site failure).** Record a screen video of the SIMBA window
+running rows 1-4 the day before, and label it on screen and aloud as "recorded on <date>". It is
+the person's own recording; none is in the repository.
+
+**If something fails live:** say what SIMBA said, show that nothing was changed, go to the next
+row, or play the recording and say it is a recording.
+
+## The five-minute defense demo of the release candidate (`rc-2026-11-25`), kept for the record
 
 **Run it.** In PowerShell, in `D:\simba`: `.\run.ps1` (nothing else set: the written plans for
 Railways, the AI planner for every other website). Wait for "ready - type a goal in the SIMBA

@@ -302,7 +302,27 @@ def needs_final_screen(move: "Move", planner: object,
             found = _element_for(operation, elements)
             if found is not None and unknown_effect(found, stage, doing):
                 return True
+            if found is not None and steps_a_quantity(found, elements):
+                return True
     return False
+
+
+#: A stepper's sign: a button whose only words are a plus or a minus.
+_STEPPER = {"+", "-", "−", "–"}
+
+
+def steps_a_quantity(element: "Element", elements: "list[Element]") -> bool:
+    """A "+" or "-" button standing next to a number or quantity box: it
+    changes how many (2026-11-25, live Readings: the cart's "-", a button with
+    no words, lowered the quantity without the person's yes)."""
+    if element.role != "button" or (element.label or "").strip() not in _STEPPER:
+        return False
+    at = next((i for i, e in enumerate(elements) if e.id == element.id), None)
+    if at is None:
+        return False
+    near = elements[max(0, at - 2):at] + elements[at + 1:at + 3]
+    return any(e.role == "spinbutton" or e.input_type == "number"
+               or QUANTITY_WORDS.search(e.label or "") for e in near)
 
 
 #: The gate under the name the loop has always used.

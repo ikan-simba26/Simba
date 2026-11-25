@@ -1609,7 +1609,13 @@ class Brief(Protocol):
         ...
 
 
-MAX_STEPS = 12
+#: The steps one task may take (presented or done by itself). 12 until
+#: 2026-11-25: a live Readings order that had to search twice (the site
+#: spells it "Gitnajali") and found a copy already in the cart ran out at
+#: 13, one press from its final screen. The planner's own guards (three
+#: moves that change nothing, the same press a third time) still stop a run
+#: that goes nowhere long before this.
+MAX_STEPS = 20
 
 
 def is_answer(move: "Move", action_id: object) -> bool:
@@ -3647,8 +3653,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             await give_up(voice.site_did_not_take(*refused), unconfirmed=True)
             return
         if answer is None:
+            # Said as it is (2026-11-25): out of steps is not "couldn't work out".
             await give_up(last_failure or getattr(planner, "stuck_reason", None)
-                          or voice.AI_COULD_NOT)
+                          or (voice.OUT_OF_STEPS if steps_taken >= MAX_STEPS
+                              else voice.AI_COULD_NOT))
             return
         if not all(final.content.shows(v) for v in (answer.values or [answer.value])):
             await give_up(voice.ANSWER_CHANGED, unconfirmed=True)

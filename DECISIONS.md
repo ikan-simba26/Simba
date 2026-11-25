@@ -7817,3 +7817,11 @@ fix below settles something the review did not specify.
 - **Unfamiliar websites were fixed before their first run** in
   `tools/evaluation/unfamiliar_tasks.json` (committed before any run); the checker gained
   `--tasks`, and records a robots.txt refusal as a stop.
+- **MAX_STEPS raised from 12 to 20** (R19): a live order that recovers from a failed search
+  needs more than 12; the planner's own guards (three moves that change nothing, the same press
+  a third time, a slow model) still end runs that go nowhere. Cost: a run that wanders without
+  tripping those guards takes up to 8 more steps before it stops.
+- **A "+" or "-" next to a number box is a change** that needs its final screen (R20), for the
+  model and replay; a written plan is still trusted with its own moves.
+- **The Readings cart was not emptied by the agent**: the copies left by test runs are the
+  account owner's to remove.

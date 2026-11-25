@@ -799,6 +799,9 @@ THATS_IT = "Yes, that's it"
 KEEP_LOOKING = "No, keep looking"
 #: `help.requested.reason` when the model could not choose a move twice over.
 AI_COULD_NOT = "I couldn't work out how to do this on this website."
+#: When a task used every step it may take and did not finish (2026-11-25).
+OUT_OF_STEPS = ("I stopped before finishing: this took more steps than I allow for one "
+                "task. Anything that orders, books or pays still waits for your yes.")
 #: `help.requested.suggestion` with it: what the overlay's button does.
 AI_THEN_TEACH = "A helper can show me once. Then I can do it on my own."
 #: `help.requested.reason` when the AI planner is going round in circles
