@@ -10099,3 +10099,19 @@ these runs. The search-state check (V3) refused no right answer in these runs.
 The covered site view gave **15 of 20** Playwright captures at 100%, twice (CLAUDE.md records
 20/20 on 2026-09-25); in the same afternoon's live runs the app sent 367 page pictures with 1
 timeout. Not investigated further (flagged).
+
+### Final sprint gate (25 Nov, evening, on `10e0b34`)
+
+| Suite | How | Result | Time |
+|---|---|---|---|
+| Backend + tools | `pytest backend tools` in 4 parallel shards (contiguous slices of the normal file order, each its own `--basetemp`), then `test_basetemp.py` alone | **2,008 passed, 0 failed, 4 skipped** (host/live-only) | 19 min |
+| Frontend | `pytest frontend` in 3 parallel shards | 748 passed, 19 failed + 9 errors, 5 skipped: every failure was contention (`PermissionError` on the shared overlay build folder; 30 s waits for the text box) | 18 min |
+| Frontend, the 9 files with failures, alone | one process | **234 passed, 0 failed** — so every frontend test passed, in a shard or alone | 10 min |
+| Electron host, the real window up | `SIMBA_HOST_TESTS=1`: `test_electron_stack`, `test_snapshot`, `test_new_tab_links` | **22 passed** | 15 s |
+| Window fit (host) | `SIMBA_HOST_TESTS=1 pytest frontend/test_window_fit.py` | **3 failed, on the ≥ 20 px text promise only** (15 px; flagged) | 9 min |
+| Packaged app (final build) | `.scratch/packaged_check.py` and a no-key variant | token and origins as designed; passports-fee PASS 45 s; no key: says the AI is not set up | 3 min |
+
+Two earlier attempts at parallel shards were invalid and are not counted: one shared the default
+`.scratch/pytest` folder (pytest clears it at start: 571 errors), one ordered files by size (100
+"asyncio.run() cannot be called from a running event loop": a file that leaves a sync Playwright
+session open ran before files that need a fresh loop). Neither was a code failure.
