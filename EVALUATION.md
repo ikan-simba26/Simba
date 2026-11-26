@@ -10143,3 +10143,44 @@ Focused tests after the fixes: 3 (sign-in redo) + 281 (planner and Railways, 11 
 privacy 10; planner, AI settings, privacy 90; rail booking + contract 51; final screen, payment,
 verified action, class choice 101; refused key 3; booking, confirmation, paying, backdrop, covered
 press 48. No full suite was run on these changes.
+
+
+## 2026-11-26: one reading of the goal, comparisons, Sonnet 5.5 — live in the real window
+
+Real Electron window (`run.ps1`), real Playwright, OpenRouter `anthropic/claude-sonnet-5.5`,
+`release/final-2026-12`. One run per task, by `tools/evaluation/live_check.py`, which never presses
+Do it or Pay. Nothing ordered, booked or paid. Rows in time order; the backend was restarted
+between fixes (19:37, 19:45, 19:49).
+
+| Time | Task | Result | Ended | Seconds | What SIMBA said (first words) |
+|---|---|---|---|---|---|
+| 19:34 | readings-compare | FAIL | answer | 54 | the table led with another book (C2); sentence dropped (C3) |
+| 19:37 | readings-compare | PASS | answer | 90 | "The cheapest paperback I found is The Alchemist (Translation), Paperback - 2002, at Rs.1660, compared with The Alchemist, Paperback - 2011, at Rs.2065; nothing was ordered." |
+| 19:38 | passports-fee | PASS | answer | 45 | "A normal 36-page passport valid for 10 years costs Rs.13,500/-." (right, checked 25 Nov) |
+| 19:39 | pakwheels-compare | PASS (shape) | answer | 93 | a bare "Suzuki Alto, PKR 29.95" first, no sentence (C4) |
+| 19:41 | olx-compare | PASS (shape) | answer | 78 | a battery chosen as the cheapest laptop (O8) — a wrong answer the shape check passes |
+| 19:41 | toscrape-compare | PASS | answer | 28 | "The cheapest Poetry book is Poems That Make Grown ... at £14.19, out of 19 books listed." (unfamiliar website) |
+| 19:45 | pakwheels-compare | PASS | answer | 93 | 5 cars with price, model year and place; cheapest "Suzuki Alto VXR (CNG) 2006, PKR 1,030,000" first; sentence dropped (length, C3) |
+| 19:47 | olx-compare | FAIL | timeout | 134 | stalled on an empty typing step (O7) |
+| 19:51 | pakwheels-compare | PASS (shape) | answer | 93 | "the page text gives no prices, so I can only name the first listing" (P3) — honest, not a comparison |
+| 19:52 | olx-compare | FAIL | stopped | 72 | "I couldn't do this on this website. Nothing was changed." |
+| 19:55 | daraz-compare | FAIL | stopped | 202 | "I couldn't work out how to do this on this website." (D1; not blocked) |
+| 19:58 | railways-search-ai | FAIL | timeout | 116 | run without `SIMBA_ENGINE=one`, which the task needs (E2) |
+| 19:58 | railways-search | PASS | answer | 33 | "Lahore Jn. to Karachi City, Friday 27 November 2026. There is 1 train ... 38DN" |
+| 20:00 | railways-book | PASS | handoff | 87 | read as a booking; train, Economy and fare chosen; the site's sign-in handed to the person |
+
+**Reading of the goal**, six goals before the live runs (Sonnet 5.5, 6 calls, $0.035, 2.0-6.4 s
+each): all six right — the Alchemist goal `compare` with order, pay and add-to-cart forbidden; a
+train booking `transact` (travel, built-in railways); used laptops `compare`; the passport fee
+`lookup`; "show me how to apply" `navigate`; an order with cash on delivery `transact`.
+
+**Cost.** Model calls on 26 Nov in all, from the transcripts' `call_cost_usd` (OpenRouter's own
+charge where it gives one): **$1.37 over 99 calls**, of which $0.04 the model and reading checks
+before the live runs. A planner move on a live page is about 4,000-8,000 prompt tokens, $0.01-0.02;
+a live task $0.05-0.15. A single Sonnet move took 7 s on a short prompt.
+
+**Honest reading.** On the known websites that matter most for the demo — Readings comparison,
+the passport fee, the Railways search and booking to the sign-in, and an unfamiliar website — the
+latest run of each passed with a right answer. The marketplaces vary from run to run: PakWheels
+gave a good comparison once in three, OLX a right-shaped answer once in three (and that one was
+wrong), Daraz none. "Shape" passes are upper bounds.

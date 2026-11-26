@@ -7847,3 +7847,64 @@ fix below settles something the review did not specify.
   runs of two or more words of the kept name; never by pattern on a page (a helpline may be the
   answer). One word of the name alone stays.
 - **A refused AI key says so (K1)**, not "taking too long".
+
+
+### 26 Nov: one reading of the goal, comparisons, the two home boxes (Raham's approved plan)
+
+Asked for by Raham (26 Nov): replace the three keyword classifiers with one semantic reading; give
+the planner working memory to compare; separate the task and website inputs; Sonnet 5.5 as the
+planner with Haiku 5.5 kept as a choice; at most $2 of further live checks. Decided in the
+asking: (a) on a live website, a goal the AI cannot read is said, with the AI setup offered,
+never run by keywords; keywords stay for greetings and the practice copies only.
+
+- **One reading of the goal** (`task_spec.py`). The configured model reads the whole request once,
+  into a validated spec (mode: lookup, research, compare, navigate, fill_form, edit_cart,
+  transact, greeting, unclear; what is forbidden; constraints; what to report; how to choose;
+  what is left to the person; when it is done). The router (`route_from_spec`), the read-back
+  (its `outcome`, so `restate` is no longer called) and the planner's prompt and behaviour read
+  it. It replaces the router's model call and the read-back's: one call per goal, not two.
+- **Not asked for, decided: the spec only ever tightens safety.** The final-screen gate asks
+  `needs_final_screen` with the stricter of the spec and `safety.DOING_GOAL`
+  (`task_spec.doing_for_gate`); behaviour (comparing, "Which one?", the sign-in handover, another
+  website) follows the spec alone. A press the gate holds that the goal forbids, or any such
+  press on a task that only reads, is refused once with the reason fed back to the planner, and
+  the second time the run stops before it: "You asked me not to order anything, so I stopped
+  before pressing ...". Cost: a task the model misreads as only reading cannot complete its
+  change; it stops, says why, and nothing is changed.
+- **Not asked for, decided: `SIMBA_ROUTER=keywords` still means no model reads the goal.** The
+  tests use it so they never call a paid model; the app never sets it. On a live website with
+  it set, the planner runs with no spec, as it did before 26 Nov.
+- **Comparing** (`OpenGoalPlanner`). On a task that compares, the model's move may carry `notes`:
+  options with the facts the page shows, each kept only if the page shows it word for word; the
+  page's own result cards are kept too, with no model call, matched on what is looked for. The
+  kept options are put in the prompt ("Collected so far") and close as rows, the chosen one
+  first. An answer and its sentence may name values kept from earlier pages; the closing check
+  accepts them, and the proof picture rings only what the last page shows. No "Which one?" on a
+  comparison. `Action.notes` is a new nullable field of the action schema, for every planner.
+- **Not asked for, decided:** at most 15 options are kept; a reading task never leaves a box for
+  the person to type (live OLX stalled on it); a comparing sentence may be 140 characters longer.
+- **The home screen** (`Home.tsx`): "What would you like SIMBA to do?" takes the task only;
+  "Which website would you like to use?" searches the cards or takes an address. A card pressed
+  with a task typed is chosen for it; with none typed it opens the website's screen, as before.
+  A task that needs a website and names none is answered "Which website should I use for this?"
+  with the task kept (`GoalAnswered.reason` "needs_site").
+- **Contract, additive only:** `GoalAnswered.reason` and `GoalAnswered.question`, optional, in
+  `schema.py` and `schema.ts`. **For Nahail and Aly to agree** (CLAUDE.md), with the home screen
+  change (Aly's area) and the reading replacing the keyword logic.
+- **Model:** `OPENROUTER_MODEL=anthropic/claude-sonnet-5.5` (set by Raham in `.env`); Haiku 5.5
+  by changing that one line. OpenRouter's own charged cost is recorded per call; Sonnet 5.5
+  ($2/$10 per million) and Haiku 5.5 ($0.10/$0.50) priced; a provider with nothing after it in
+  the chain gets 60 s (`SIMBA_LLM_LONE_TIMEOUT_S`) instead of 10; `SIMBA_LLM_EFFORT` (default
+  low) is passed as OpenRouter's reasoning effort for Claude models. A model name the service
+  does not offer is said as such (`voice.AI_MODEL_REFUSED`), never "too slow", and no other
+  model is used in its place.
+
+**Flagged for review**
+- *Should a goal the model reads as unclear be asked inside the run, keeping the website?*
+  Options: (1) as now, the question is the reply and "Say it again" brings the goal back to the
+  first screen, the website to choose again; (2) a question step with a text box inside the run.
+  Recommendation: (2) after the defense; cost: a new kind of step.
+- *Should Daraz's product grid be read?* Live, its results were not in the page text perception
+  gives the planner, and its tiles are not recognised as cards; every answer was refused as not
+  on the page. Options: perception reads the grid (Nahail's area), or Daraz stays "not working".
+  Recommendation: leave it for after the defense.

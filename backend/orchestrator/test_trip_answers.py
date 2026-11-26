@@ -742,24 +742,21 @@ def converse(url: str, start: dict, answers: list) -> list[dict]:
     return run(talk())
 
 
-def test_the_default_launch_with_no_model_quota_asks_and_searches(
+def test_the_default_launch_with_no_model_quota_says_so_and_runs_nothing(
     app_without_quota: str,
 ) -> None:
+    """Changed 2026-11-26 (Raham's decision (a)): with the AI set up but out of
+    quota, a typed goal is not routed by keywords any more, which cannot read
+    "don't order"; the person is told the AI's account refused it, and nothing
+    starts. Until then this test expected the keyword fallback to run the
+    train search."""
     NoQuota.calls = 0
-    received = converse(app_without_quota, {"goal": "find trains"}, [
-        ("confirm", {"origin": "Hyderabad Jn"}),
-        ("confirm", {"destination": "Sukkur"}),
-        choice(1),
-        choice(0),
-    ])
+    received = converse(app_without_quota, {"goal": "find trains"}, [None])
 
-    shown = [m["payload"]["instruction"] for m in received if m["type"] == "step.presented"]
-    assert shown[:3] == [voice.ASK_FROM, voice.ASK_TO, voice.ASK_DAY], [(m["type"], str(m["payload"])[:160]) for m in received]
-    assert shown[3].startswith("Hyderabad Jn to Sukkur, tomorrow")
-    assert received[-1]["type"] == "task.completed", [m["type"] for m in received]
-    # The model was asked, and had nothing to give: routing and reading both fell
-    # back to the keywords.
-    assert NoQuota.calls >= 2
+    answered = [m["payload"] for m in received if m["type"] == "goal.answered"]
+    assert answered and answered[0]["reason"] == "ai_key", [m["type"] for m in received]
+    assert not [m for m in received if m["type"] in ("task.started", "step.presented")]
+    assert NoQuota.calls >= 1
 
 
 def test_the_train_card_asks_where_and_when(app_without_quota: str) -> None:

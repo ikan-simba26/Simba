@@ -55,6 +55,22 @@ fault rather than the model's. For the LLM planner, set
 `SIMBA_USE_HARDCODED_PLAN=0` first, and read `STATUS.md` on quota before you
 do: it is about 20 requests a day and one run costs 6–7.
 
+**The AI for websites (2026-11-26).** A goal on any website is read once by
+the model and then carried out by the AI planner, whatever the hardcoded-plan
+setting. The model is the one line in `.env`:
+
+```
+OPENROUTER_MODEL=anthropic/claude-sonnet-5.5     # the planner (default for the demo)
+OPENROUTER_MODEL=anthropic/claude-haiku-5.5      # cheaper, weaker on comparisons
+```
+
+Restart SIMBA after changing it. A live task costs about $0.05–0.15 with
+Sonnet 5.5 (`EVALUATION.md`, 2026-11-26); every call's cost is in
+`logs/llm-*.jsonl` (`call_cost_usd`). A model name the service does not offer
+is said plainly on screen; SIMBA never switches to another model by itself.
+The installed app keeps its own setting: its first-time setup, or `.env` in
+the profile folder.
+
 ---
 
 ## Installing the exact versions

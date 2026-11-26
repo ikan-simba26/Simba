@@ -336,6 +336,9 @@ def error_kind(text: str) -> str:
 
     if MODEL_REFUSED.search(text or ""):
         return "model"
-    if KEY_REFUSED.search(text or ""):
+    # A quota used up (HTTP 429 "insufficient_quota") is the account's, like a
+    # refused key: not a wait (the regression gate, 2026-11-26).
+    if KEY_REFUSED.search(text or "") or re.search(r"insufficient_quota|exceeded your "
+                                                   r"current quota", text or "", re.I):
         return "key"
     return "slow"
