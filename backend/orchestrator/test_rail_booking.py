@@ -206,3 +206,43 @@ def test_a_summary_with_another_fare_is_said_on_the_final_screen(changed_fare) -
                  and "Proceed to Payment" in s["instruction"])
     review = {d["label"]: d["value"] for d in final["final"]}
     assert "Price: Rs.5600.0" in review.get(voice.NOT_ON_PAGE, ""), review
+
+
+# --- a page before payment that does not show the class (2026-11-25, R23) -----------------
+# Live, the site's passenger page shows the train, stations and day but not the
+# class, and "Next" there stopped the booking. Raham's decision (DECISIONS.md):
+# before payment such a page goes to the final screen with the class marked
+# as not shown, and the person decides; a press that pays still needs the page
+# to show it.
+
+@pytest.fixture(scope="module")
+def no_class() -> Iterator[str]:
+    yield from _replica(PORT + 2, RAILWAYS_TRAP_NO_CLASS="1")
+
+
+@pytest.fixture(scope="module")
+def no_class_anywhere() -> Iterator[str]:
+    yield from _replica(PORT + 3, RAILWAYS_TRAP_NO_CLASS="all")
+
+
+def test_a_page_before_payment_without_the_class_goes_to_the_person_saying_so(no_class) -> None:
+    person, _ = _book(no_class)
+    finals = [s for s in person.of("step.presented") if s.get("final")]
+    first = {d["label"]: d["value"] for d in finals[0]["final"]}
+    assert "Continue" in finals[0]["instruction"], [s["instruction"] for s in finals]
+    assert "Economy" in first.get(voice.NOT_ON_PAGE, ""), first
+    # The person agreed; the summary states the class, and the press that pays
+    # gets its own final screen, where "Don't" ends it.
+    assert any("Proceed to Payment" in s["instruction"] for s in finals[1:])
+    log = (REPO_ROOT / ".scratch" / f"rail-replica-{PORT + 2}.log").read_text(encoding="utf-8")
+    assert "POST /booking" in log and "/pay" not in log
+
+
+def test_a_press_that_pays_still_needs_the_page_to_show_the_class(no_class_anywhere) -> None:
+    person, _ = _book(no_class_anywhere)
+    finals = [s for s in person.of("step.presented") if s.get("final")]
+    assert not any("Proceed to Payment" in s["instruction"] for s in finals), \
+        [s["instruction"] for s in finals]
+    assert "class" in str(person.sent[-1]).lower()
+    log = (REPO_ROOT / ".scratch" / f"rail-replica-{PORT + 3}.log").read_text(encoding="utf-8")
+    assert "/pay" not in log

@@ -21,7 +21,7 @@
   <table>
     <tr><th>Train</th><td>{{ train }}</td></tr>
     <tr><th>Date</th><td>{{ day }}</td></tr>
-    <tr><th>Seat Type</th><td>{{ seat_name }}</td></tr>
+    {% if not hide_class %}<tr><th>Seat Type</th><td>{{ seat_name }}</td></tr>{% endif %}
     <tr><th>Passenger</th><td>{{ name }}</td></tr>
     <tr><th>Total Fare</th><td>Rs.{{ fare }}.0</td></tr>
   </table>

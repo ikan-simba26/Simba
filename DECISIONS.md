@@ -7825,3 +7825,25 @@ fix below settles something the review did not specify.
   model and replay; a written plan is still trusted with its own moves.
 - **The Readings cart was not emptied by the agent**: the copies left by test runs are the
   account owner's to remove.
+
+### 25 Nov, evening: past the Railways sign-in (Raham present)
+
+- **A page before payment that does not show a required choice (R23) — Raham's decision, 25 Nov:
+  "Show it, I decide".** Question: the live passenger page names no class; should "Next" there stop
+  (V2 as made this morning) or go to the person? Options: (1) the final screen marks it "not shown
+  on this page" with what the person chose, and they decide; a press that pays still needs the
+  page to show it; (2) keep stopping, and the booking ends at the passenger page. Chosen: (1).
+  Cost: for a press that does not pay, the person relies on what they chose earlier, said to
+  them, not on the page. A page that shows another value, or several, still stops. "Pays" is
+  `safety.PAY_WORDS` on the pressed words; a press that books without paying (pay at the counter)
+  is treated as before payment. **Flagged:** whether a booking that is final without payment
+  should also need the page to show it is not settled; recommendation: yes, by marking such
+  presses as paying, at the cost of stopping bookings on sites whose last page is silent.
+- **A site list the person answered is answered again with their choice (R21)**, matched by the
+  list's whole set of options; a different list is asked. Not asked for; recorded here.
+- **Refused asks count in a row (R22)**, not over the whole run: any move that does something
+  resets the count; three in a row still stop.
+- **Page text is redacted of the person's kept details and their name (PR2)**, by value and by
+  runs of two or more words of the kept name; never by pattern on a page (a helpline may be the
+  answer). One word of the name alone stays.
+- **A refused AI key says so (K1)**, not "taking too long".

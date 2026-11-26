@@ -101,3 +101,49 @@ def test_the_model_types_a_mark_and_the_backend_types_the_value() -> None:
     # And from then on it is private: the page showing it back is redacted.
     assert "0300-1234567" not in (planner._redacted("Your phone: 0300-1234567") or "")
 
+
+
+# --- the page too (2026-11-25, evening, live Pakistan Railways) ----------------------------
+# Signed in, the site's passenger page showed the account holder's name, in the
+# site's own spelling, and the page went to the model as it was: only values
+# typed in the run were taken out of a page, never the kept details.
+
+class PageRecorder(Recorder):
+    def __init__(self) -> None:
+        super().__init__()
+        self.pages: list[str] = []
+        self.feedback: list[str | None] = []
+
+    async def decide(self, system_prompt, page, goal, feedback=None, history=None):
+        self.pages.append(page)
+        self.feedback.append(feedback)
+        return await super().decide(system_prompt, page, goal, feedback, history)
+
+
+def test_kept_details_and_the_persons_name_as_a_site_spells_it_are_taken_out_of_a_page() -> None:
+    page = ("Passenger Details\nName: Muhammad Testa Personne\n"
+            "1 | MUHAMMAD TESTA PERSONNE | ADULT | 35202-1234567-1 |\n"
+            "Deliver to House 12 Street 4 Testtown")
+    sent = privacy.redact_page(page, kept=["T. Testa Personne", "House 12 Street 4 Testtown"],
+                               name_words=privacy.name_words(["T. Testa Personne"]))
+    assert "Testa" not in sent and "TESTA" not in sent and "House 12" not in sent
+    assert "Passenger Details" in sent and "ADULT" in sent
+
+
+def test_one_word_of_a_name_and_the_sites_own_numbers_stay_on_the_page() -> None:
+    # One word alone is a place or an ordinary word far more often than the
+    # person; a helpline is what a look-up may be asking for.
+    page = "Personne Road branch. Helpline 0300-1112223. Testa Mall"
+    sent = privacy.redact_page(page, kept=["T. Testa Personne"],
+                               name_words=privacy.name_words(["T. Testa Personne"]))
+    assert sent == page
+
+
+def test_the_planner_sends_no_kept_detail_in_the_page_or_feedback() -> None:
+    provider = PageRecorder()
+    planner = LLMPlanner(provider, Task(goal="Book a train", estimated_steps=3, about=About()))
+    planner._kept = ["T. Testa Personne"]
+    planner._name_words = privacy.name_words(["T. Testa Personne"])
+    asyncio.run(planner._decide("system", "Name: Muhammad Testa Personne", "Testa Personne?",
+                                None))
+    assert "Testa" not in provider.pages[0] and "Testa" not in (provider.feedback[0] or "")

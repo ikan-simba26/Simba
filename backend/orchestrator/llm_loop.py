@@ -456,6 +456,8 @@ class LLMPlanner:
         #: The person's kept details (not places), read once, on the first
         #: question to a model (`privacy.kept_details`).
         self._kept: list[str] | None = None
+        #: The words of the person's kept name (`privacy.kept_name_words`).
+        self._name_words: frozenset[str] | None = None
         #: The marks in the goal sent to a model, and the values they stand
         #: for (`privacy.mask_goal`, 2026-11-25): typed by the backend.
         self._marks: dict[str, str] = {}
@@ -497,13 +499,22 @@ class LLMPlanner:
         value, are taken out of it too (`privacy.redact_goal`)."""
         if self._kept is None:
             self._kept = privacy.kept_details()
+        if self._name_words is None:
+            self._name_words = privacy.kept_name_words()
+
+        def clean(text: str | None) -> str | None:
+            # A page, its feedback and history: what was typed in this run, and
+            # the person's kept details as the page shows them (2026-11-25).
+            if text is None:
+                return None
+            return privacy.redact_page(self._redacted(text), self._kept, self._name_words)
         goal, marks = privacy.mask_goal(self._task.goal, [*self._private, *self._kept])
         self._marks.update(marks)
         if marks:
             goal += privacy.MARKS_NOTE
         return await self._provider.decide(
-            system, self._redacted(page) or "", goal, self._redacted(feedback),
-            [self._redacted(line) or "" for line in history] if history else history)
+            system, clean(page) or "", goal, clean(feedback),
+            [clean(line) or "" for line in history] if history else history)
 
     def _note(self, setback: str | None) -> None:
         """A setback means the last choice did not work: not offered again
@@ -774,6 +785,11 @@ SITE_DOWN = re.compile(
 #: At most this many usable elements on a "down" page: a real page that
 #: mentions maintenance somewhere has far more.
 SITE_DOWN_MOST = 30
+#: A model call the service refused for the key itself: over its spending limit,
+#: out of credit, or not accepted (2026-11-25, live: OpenRouter's "Key limit
+#: exceeded", HTTP 403, was said as "taking too long").
+KEY_REFUSED = re.compile(r"Error code: (401|402|403)|limit exceeded|insufficient (credit|quota)"
+                         r"|invalid api key|no auth credentials", re.IGNORECASE)
 
 
 #: A box that holds a date, by its words, and the shape a box shows for one.
@@ -1661,6 +1677,10 @@ class OpenGoalPlanner(LLMPlanner):
         #: What the person chose among a set of radio buttons, by the set's
         #: words: the same set is not asked twice (Pakistan Railways, 2026-11-22).
         self._radios_chosen: dict[frozenset[str], str] = {}
+        # A site's own list the person answered, by its options (R21, 2026-11-25:
+        # after the sign-in Pakistan Railways started over and the stations
+        # were asked again): the same list again is answered with their choice.
+        self._lists_chosen: dict[frozenset[str], str] = {}
         # Which of the person's kept addresses, phones…, or a new one (2026-11-18).
         self._detail_element: tuple[str, str] | None = None
         self._detail_options: dict[str, str] = {}
@@ -1925,6 +1945,9 @@ class OpenGoalPlanner(LLMPlanner):
                     self._new_facts.append(Detail(
                         label=voice.short_name(self._site_question.rstrip("? "))
                         or voice.FACT_CHOSEN, value=chosen))
+                    if self._site_element.role == "option":
+                        self._lists_chosen[frozenset(
+                            _plain(v) for v in self._site_options.values())] = chosen
             self._site_options = {}
             return
         if action_id in self._detail_options or (action_id == NEW_DETAIL_ID
@@ -2147,6 +2170,11 @@ class OpenGoalPlanner(LLMPlanner):
             log.info("AI planner: a look-up's pick among several matches, but no cards to "
                      "show on %s; the press stands", urlsplit(self.page.url).path if self.page else "")
         self._record(choice)
+        if choice.action.action != "ask":
+            # A move that does something ends a run of refused asks (R22,
+            # 2026-11-25: one refused before a sign-in and two after it, on a
+            # search the site had started over, stopped the booking).
+            self._ask_retries = 0
         dated = self._date_box(choice, elements)
         if dated is not None:
             return await dated
@@ -2165,6 +2193,19 @@ class OpenGoalPlanner(LLMPlanner):
             labels = list(dict.fromkeys(_without_icons(e.label).strip() for e in open_list))
             if len(labels) >= 2:
                 labels = labels[:MOST_OPTIONS]
+                earlier = self._lists_chosen.get(frozenset(_plain(text) for text in labels))
+                again = next((e for e in open_list
+                              if _plain(_without_icons(e.label)) == _plain(earlier or "")), None)
+                if again is not None:
+                    # Answered already, from this same list: not asked twice.
+                    if self._recording and self._recording[-1].kind == "ask":
+                        self._recording.pop()
+                    log.info("AI planner: a list the person answered before, answered again "
+                             "with their choice")
+                    self._made = ("click", again.role, again.label)
+                    return await self._shape(_Choice(
+                        action=Action(action="click", element_id=again.id,
+                                      reasoning="This is the one you chose."), element=again))
                 question = (choice.action.reasoning or "").strip()
                 if not question.endswith("?"):
                     question = voice.WHICH_ONE
@@ -2737,6 +2778,7 @@ class OpenGoalPlanner(LLMPlanner):
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
                 + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal))
         unanswered = 0
+        refused = False
         named_nothing = 0
         self._nowhere = False
         for _ in range(2):
@@ -2747,6 +2789,7 @@ class OpenGoalPlanner(LLMPlanner):
             except LLMError as error:
                 unanswered += 1
                 feedback = str(error)
+                refused = refused or bool(KEY_REFUSED.search(feedback))
                 log.info("AI choice refused: no usable reply (%.60s)", feedback)
                 continue
             if action.action == "answer":
@@ -2848,7 +2891,7 @@ class OpenGoalPlanner(LLMPlanner):
                                 "then press this.")
                     continue
             return _Choice(action=action, element=chosen)
-        self.stuck_reason = voice.AI_TOO_SLOW if unanswered == 2 else voice.AI_COULD_NOT
+        self.stuck_reason = (voice.AI_REFUSED if refused else voice.AI_TOO_SLOW)            if unanswered == 2 else voice.AI_COULD_NOT
         self._nowhere = named_nothing == 2
         return None
 

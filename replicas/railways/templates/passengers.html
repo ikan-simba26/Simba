@@ -18,7 +18,7 @@
 <nav><a href="/">Home</a><a href="/buy">Tickets</a></nav>
 <main>
   <h1>PASSENGER DETAILS</h1>
-  <p>{{ train }}, {{ day }}, {{ seat_name }} (Rs.{{ fare }}.0)</p>
+  <p>{{ train }}, {{ day }}{% if not hide_class %}, {{ seat_name }} (Rs.{{ fare }}.0){% endif %}</p>
   <form method="post" action="/booking">
     <input type="hidden" name="train" value="{{ train }}">
     <input type="hidden" name="seat" value="{{ seat }}">

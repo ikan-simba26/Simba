@@ -816,6 +816,11 @@ SITE_DOWN = ("The website says it is down or under maintenance right now, so I s
 COULD_NOT_OPEN = "I couldn't open that website. I didn't change anything."
 #: `help.requested.reason` when no AI service answered in time (2026-11-14).
 AI_TOO_SLOW = "The AI service is taking too long to answer just now, so I've stopped."
+#: A key the AI service refuses: over its spending limit, out of credit, or not
+#: accepted (HTTP 401/402/403; 2026-11-25, live: "Key limit exceeded").
+AI_REFUSED = ("The AI service refused my request: its account has no credit left or its key "
+              "is not accepted, so I've stopped. Whoever set up my AI helper can fix this "
+              "in its settings.")
 #: Under an open goal's answer when the run changed nothing (2026-11-14).
 AI_ONLY_LOOKED = "I only looked. I didn't order, pay or change anything."
 
@@ -947,6 +952,14 @@ FACT_ITEM = "Item"
 #: person still chooses.
 CHECKED_ON_PAGE = "Checked on the website's page"
 NOT_ON_PAGE = "Not shown on the website's page - check before you go on"
+
+
+def unshown_choice(key: str, chosen: str) -> str:
+    """One requirement a page before payment does not show (2026-11-25, R23):
+    what the person chose, said as theirs, not as the page's."""
+    name = {"class": "Class", "date": "Day", "train": "Train", "edition": "Edition",
+            "format": "Format", "most": "Price limit", "quantity": "How many"}.get(key, key)
+    return f"{name}: {chosen} (you chose this earlier; this page does not show it)"
 #: The price an option of the site's states, apart from its name (2026-11-22).
 FACT_PRICE = "Price"
 FACT_IN_CART = "Items in cart"
@@ -1701,6 +1714,15 @@ PAID_CAVEAT_CARD_FINISHED = ("I typed what I could of your card after you said y
                              "finished on the page. The AI never saw your card.")
 #: After a decline the page states, so a second try is the person's call.
 NOT_RETRIED = "I didn't try again."
+
+
+def not_pressed(action: str, site_said: str) -> str:
+    """A final press never made: the site covered the button (2026-11-25, R24)."""
+    said = f" It says: “{site_said}”" if site_said else ""
+    again = (" Sign in on the website again, then start the task again."
+             if re.search(r"session|log ?in|sign ?in", site_said or "", re.IGNORECASE) else "")
+    return (f"I didn't press “{action}”: the website put a message over the page.{said} "
+            f"Nothing was sent.{again}")
 
 
 def not_sure_it_went_through(action: str, why: str) -> str:

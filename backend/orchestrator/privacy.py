@@ -133,3 +133,48 @@ def unmask(value: str | None, marks: dict[str, str]) -> str | None:
     for key, held in marks.items():
         value = value.replace(key, held)
     return value
+
+
+# --- a page (2026-11-25, evening) -------------------------------------------------------
+# Live, Pakistan Railways: signed in, the passenger page showed the account
+# holder's name in the site's own spelling, and the page reached the model as
+# it was. A page is redacted by value only, never by pattern: a helpline or a
+# reference number on a page may be what a look-up is for.
+
+#: A run of words of the person's name: two or more, one after another.
+_WORD = r"[A-Za-z]+"
+
+
+def name_words(names: Iterable[str]) -> frozenset[str]:
+    """The words of the person's names, three letters or more, in lower case."""
+    return frozenset(word.lower() for name in names for word in re.findall(_WORD, name or "")
+                     if len(word) >= 3)
+
+
+def kept_name_words() -> frozenset[str]:
+    """The words of the person's kept name, or none where it cannot be read."""
+    try:
+        from backend.orchestrator.profile import ProfileVault
+        found = ProfileVault()._load()
+    except Exception:  # noqa: BLE001 - nothing kept, or not readable here
+        return frozenset()
+    return name_words(entry.get("value", "") for entry in found.get("name", [])
+                      if isinstance(entry, dict))
+
+
+def redact_page(text: str | None, kept: Iterable[str] = (),
+                name_words: Iterable[str] = ()) -> str:
+    """`text` with the person's kept values taken out (as in a goal, by value:
+    two words or more, or one with a digit), and any run of two or more words
+    of their name, however the page spells or capitalises it."""
+    text = text or ""
+    values = {" ".join(str(v or "").split()) for v in kept}
+    for value in sorted(values, key=len, reverse=True):
+        if len(value) < 3 or (" " not in value and not re.search(r"\d", value)):
+            continue
+        text = re.sub(re.escape(value).replace(r"\ ", r"\s+"), MARK, text, flags=re.IGNORECASE)
+    words = sorted({w.lower() for w in name_words}, key=len, reverse=True)
+    if words:
+        one = r"(?:" + "|".join(re.escape(w) for w in words) + r")"
+        text = re.sub(rf"\b{one}(?:[ \t]+{one})+\b", MARK, text, flags=re.IGNORECASE)
+    return text

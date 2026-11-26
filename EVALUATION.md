@@ -10115,3 +10115,31 @@ Two earlier attempts at parallel shards were invalid and are not counted: one sh
 `.scratch/pytest` folder (pytest clears it at start: 571 errors), one ordered files by size (100
 "asyncio.run() cannot be called from a running event loop": a file that leaves a sync Playwright
 session open ran before files that need a fresh loop). Neither was a code failure.
+
+## 2026-11-25 (evening): Pakistan Railways past the sign-in, Raham present
+
+Real Electron window, real Playwright, OpenRouter anthropic/claude-haiku-5.5, `release/final-2026-12`
+(uncommitted fixes R21-R24, PR2, K1). Nothing booked, nothing paid.
+
+| Time | Run | Ended | Seconds | Furthest stage |
+|---|---|---|---|---|
+| 17:46 | live_check railways-book | handoff (PASS) | 156 | site sign-in, handed to Raham |
+| 17:58-18:02 | carried on after sign-in | stuck (R21, R22) | 966 in all | date retyped after the site started over; stations asked again |
+| 18:23 | after the R21/R22 fixes | timeout (window minimised, W5) | 113 | -; SIMBA waited and asked "carry on?" |
+| 18:36 | again | handoff | 31 | sign-in again: the site had signed Raham out |
+| 18:39-18:42 | signed in again | stopped (R23, V2 rule) | 360 | passenger page: "The page does not show the class economy" |
+| 18:59 | with R23's rule | stuck (K1) | 9 | -: OpenRouter key over its $1.00 limit (HTTP 403) |
+| 19:06-19:09 | limit raised to $5 | final screen | 158 | SIMBA's final screen for "Next" on the passenger page, class marked "not shown on this page" |
+| 19:09 | Raham pressed Do it | not pressed (R24) | 30 | the site's "session has expired" dialog covered the page; nothing sent |
+
+- Each station asked once after the R21 fix (2 questions, both answered from the person's buttons);
+  the date taken from the goal; 16DN, Economy (Seat) Rs.4900.0.
+- Signed-in sessions lasted about 30 minutes (two observations).
+- Privacy (PR2): 11 of 16 prompts of the 18:36-18:42 run held the account holder's name as the site
+  spells it; with `privacy.redact_page`, 0.
+- OpenRouter usage today (whole key): about $0.17; key total $1.00 at the limit, then raised to $5.
+
+Focused tests after the fixes: 3 (sign-in redo) + 281 (planner and Railways, 11 min 49 s);
+privacy 10; planner, AI settings, privacy 90; rail booking + contract 51; final screen, payment,
+verified action, class choice 101; refused key 3; booking, confirmation, paying, backdrop, covered
+press 48. No full suite was run on these changes.

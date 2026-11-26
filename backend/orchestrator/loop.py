@@ -940,6 +940,18 @@ def _on_page(value: str, text: str) -> bool:
     return bool(words) and " ".join(words) in _plain_words(text)
 
 
+def chosen_for(key: str, wants: "contract.Intent", facts: list[Detail]) -> str:
+    """What the person chose for a requirement, as they chose it ("Economy
+    (Seat) Rs.4900.0", not the goal's "economy"): the latest of their choices
+    naming the wanted value, else the wanted value itself."""
+    wanted = str(wants.wanted.get(key, "") or "")
+    if not wanted:
+        return ""
+    plain = wanted.lower()
+    named = [f.value for f in facts if plain in (f.value or "").lower()]
+    return named[-1] if named else wanted
+
+
 async def checked_on_page(page: Page, facts: list[Detail]) -> list[Detail]:
     """The review's own check: which of the person's choices the site's page
     states (2026-11-22), as one line, and any it does not, as another. Read
@@ -3331,11 +3343,30 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                             "() => document.body ? document.body.innerText : ''") or ""
                     except PlaywrightError:
                         pass
-                    problems = contract.conflicts(
+                    against = contract.assess(
                         wants, await review_text(page), on_page,
                         [e.value for e in review_elements
                          if QUANTITY_WORDS.search(e.label or "") and e.value],
                         selected=await selected_on_page(page), context=behind)
+                    # A requirement the page is silent on (2026-11-25, R23, Raham's
+                    # decision): a press that pays needs the page to show it; before
+                    # payment it goes to the final screen marked as not shown, with
+                    # what the person chose, and they decide. Live, Pakistan
+                    # Railways' passenger page names no class.
+                    pays = bool(PAY_WORDS.search(pressed(move_asked)))
+                    needed = set(contract.material(wants))
+                    problems = [f.said for f in against
+                                if f.status in ("mismatch", "ambiguous")
+                                or (f.status == "missing" and f.key in needed and pays)]
+                    unshown = [f for f in against if f.status == "missing"
+                               and f.key in needed and not pays]
+                    if unshown and not problems:
+                        log.info("not shown on the page, put to the person: %s",
+                                 ", ".join(f.key for f in unshown))
+                        details = [Detail(label=voice.NOT_ON_PAGE, value="; ".join(
+                            voice.unshown_choice(f.key, chosen_for(f.key, wants, run.facts))
+                            for f in unshown))] + [d for d in details
+                                                   if d.label != voice.NOT_ON_PAGE]
                     if problems:
                         log.info("the page is not what was asked for: %d difference(s): %s",
                                  len(problems), " | ".join(problems))
@@ -3541,6 +3572,13 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             await run.stopped()
             return
 
+        if failure is not None and move.changes and NOT_LANDED in failure:
+            # Never pressed (2026-11-25, live R24): the site put something over the
+            # button while the person read the final screen, and the click was
+            # refused before it was made. Said as not pressed, with the site's own
+            # words, never "I pressed it once".
+            await give_up(voice.not_pressed(pressed(move), await cover_text(page)))
+            return
         if failure is not None and move.changes and task.confirms is None:
             # The press's own check failed, but the site may still have taken
             # it: what the page says now decides, for this transaction
@@ -4080,6 +4118,39 @@ async def _read_only(page: Page, elements: list[Element], element_id: int) -> bo
         return True
 
 
+#: In `covering`'s refusal: the click was never made.
+NOT_LANDED = "so a click there cannot land"
+
+#: The sentences of a covering message worth saying to the person; never its
+#: other lines (a name the site greets them with).
+_COVER_SAYS = re.compile(r"session|expired|log ?in|sign ?in|error|fail|try again|not available"
+                         r"|unavailable|maintenance|please", re.IGNORECASE)
+
+_COVER_JS = """() => {
+  const big = [...document.querySelectorAll('body *')].filter(e => {
+    const s = getComputedStyle(e), r = e.getBoundingClientRect();
+    return (s.position === 'fixed' || s.position === 'absolute') && +s.zIndex >= 1000
+      && s.display !== 'none' && s.visibility !== 'hidden'
+      && r.width * r.height >= 0.5 * innerWidth * innerHeight && (e.innerText || '').trim();
+  });
+  if (!big.length) return '';
+  const top = big.sort((a, b) => +getComputedStyle(b).zIndex - +getComputedStyle(a).zIndex)[0];
+  const copy = top.cloneNode(true);
+  copy.querySelectorAll('button, a, input, select').forEach(e => e.remove());
+  return copy.textContent || '';
+}"""
+
+
+async def cover_text(page: Page) -> str:
+    """What the thing covering the page says, its plain sentences only."""
+    try:
+        text = " ".join(str(await page.evaluate(_COVER_JS) or "").split())
+    except PlaywrightError:
+        return ""
+    kept = [part for part in re.split(r"(?<=[.!?])\s+", text) if _COVER_SAYS.search(part)]
+    return " ".join(kept)[:200]
+
+
 async def covering(page: Page, element: Element) -> str | None:
     """Refuse to act on an element something is sitting on top of.
 
@@ -4101,7 +4172,7 @@ async def covering(page: Page, element: Element) -> str | None:
     blocker = report.target_blockers[0] if report.target_blockers else report.blockers[0]
     return (
         f"{element.label or 'the element'} is covered by something else "
-        f"({blocker.reason}), so a click there cannot land"
+        f"({blocker.reason}), {NOT_LANDED}"
     )
 
 

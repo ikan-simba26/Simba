@@ -158,7 +158,9 @@ def passengers():
         abort(400)
     return render_template("passengers.html", train=f"{train['number']} {train['name']}",
                            seat=seat, seat_name=SEAT_NAMES[seat], fare=train["seats"][seat][1],
-                           day=request.args.get("day", ""))
+                           day=request.args.get("day", ""),
+                           # As the live site's passenger page (2026-11-25): no class.
+                           hide_class=bool(os.environ.get("RAILWAYS_TRAP_NO_CLASS")))
 
 
 @app.route("/booking", methods=["POST"])
@@ -176,7 +178,9 @@ def summary():
         fare = max(f for _, f in train["seats"].values())
     return render_template("summary.html", train=f"{train['number']} {train['name']}",
                            day=request.form.get("day", ""), seat_name=SEAT_NAMES[seat],
-                           name=name, fare=fare)
+                           name=name, fare=fare,
+                           # A summary that states no class either (2026-11-25).
+                           hide_class=os.environ.get("RAILWAYS_TRAP_NO_CLASS") == "all")
 
 
 @app.route("/pay", methods=["POST"])
