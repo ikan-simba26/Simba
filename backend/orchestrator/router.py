@@ -270,6 +270,17 @@ def _from_model(choice: RouteChoice) -> Route | None:
     return None
 
 
+def route_from_spec(spec, site: str | None) -> Route:
+    """Where a goal goes, from the model's one reading of it (2026-11-26,
+    `task_spec.py`): a built-in task, a greeting, or — on a website, or with
+    none named — the AI planner, which `app.py` sends it to."""
+    if spec.mode == "greeting":
+        return Route("greeting", None, ROUTABLE, "spec")
+    if spec.builtin in ROUTABLE:
+        return Route("flow", spec.builtin, (spec.builtin,), "spec")
+    return Route("unsupported", None, ROUTABLE, "spec")
+
+
 async def route(goal: str, model: Classifier | None = None) -> Route:
     """Where a goal goes. The model if it answers usably, keywords otherwise."""
     # The floor, before anything else is asked. Cheap, local, and the one

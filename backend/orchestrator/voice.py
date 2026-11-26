@@ -821,6 +821,36 @@ AI_TOO_SLOW = "The AI service is taking too long to answer just now, so I've sto
 AI_REFUSED = ("The AI service refused my request: its account has no credit left or its key "
               "is not accepted, so I've stopped. Whoever set up my AI helper can fix this "
               "in its settings.")
+#: A model the AI service does not offer (2026-11-26): the configured name
+#: is wrong. Said plainly, never as "taking too long", and nothing else is used.
+AI_MODEL_REFUSED = ("The AI service does not offer the model I am set up to use, so I've "
+                    "stopped. Whoever set up my AI helper can choose another model in its "
+                    "settings.")
+_FORBIDDEN_WORDS = {"order": "order anything", "book": "book anything", "pay": "pay",
+                    "register": "register", "submit": "send anything",
+                    "add_to_cart": "add anything to a cart", "sign_in": "sign in",
+                    "account_change": "change your account", "change": "change anything"}
+
+
+def stopped_before(label: str, forbidden: str) -> str:
+    """The run's end when the next press would do what the goal said not to
+    (2026-11-26, `task_spec.forbids_press`)."""
+    what = _FORBIDDEN_WORDS.get(forbidden, "change anything")
+    if forbidden == "change":
+        return (f"You asked me only to look, so I stopped before pressing \"{short_name(label)}\". "
+                "Nothing was changed.")
+    return (f"You asked me not to {what}, so I stopped before pressing \"{short_name(label)}\". "
+            "Nothing was changed.")
+
+
+def forbidden_setback(label: str, forbidden: str) -> str:
+    """What the planner is told when it reached for a press the goal forbids."""
+    what = _FORBIDDEN_WORDS.get(forbidden, "change anything")
+    return (f'Do not press "{label}": the person asked you not to {what}; this task only '
+            "reads. If the page already shows what the goal asks for, answer with it now. "
+            "Otherwise look elsewhere on the website.")
+
+
 #: Under an open goal's answer when the run changed nothing (2026-11-14).
 AI_ONLY_LOOKED = "I only looked. I didn't order, pay or change anything."
 
@@ -842,6 +872,22 @@ SHALL_I = "Shall I?"
 def open_read_back(sentence: str) -> str:
     """`I'll search Readings for Atomic Habits and tell you the price. Shall I?`"""
     return f"{sentence.rstrip('.!? ')}. {SHALL_I}"
+
+
+_ADDRESS = re.compile(r"\b(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*"
+                      r"\.(?:com|pk|org|edu|gov|net|io|co|uk)(?:\.[a-z]{2,3})?(?:/\S*)?",
+                      re.IGNORECASE)
+
+
+def spec_read_back(outcome: str, site: str = "") -> str:
+    """The model's reading of the goal as SIMBA's own sentence (2026-11-26):
+    "Find the fee..." becomes "I'll find the fee...", and a web address in it
+    becomes the website's name, since no address is put in front of the person."""
+    words = " ".join((outcome or "").split()).rstrip(".!? ")
+    words = _ADDRESS.sub(site or "the website", words)
+    if not words:
+        return ""
+    return f"I'll {words[0].lower()}{words[1:]}"
 
 
 def plain_read_back(goal: str, site: str) -> str:

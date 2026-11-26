@@ -127,7 +127,7 @@ def test_a_goal_on_a_website_with_no_plan_is_not_yet(client, goal, site, expecte
         after = ws.receive_json()
     assert answer["type"] == "goal.answered"
     assert answer["payload"] == {"kind": "not_yet", "goal": goal, "flows": [],
-                                 "site": expected_site}
+                                 "site": expected_site, "reason": None, "question": None}
     assert after["payload"]["kind"] == "greeting"
 
 
@@ -167,7 +167,8 @@ def test_a_website_that_asks_programs_not_to_is_not_used(client):
                                 "site": "https://dgip.gov.pk/"})
         answer = ws.receive_json()
     assert answer["payload"] == {"kind": "not_allowed", "goal": "Track my passport",
-                                 "flows": [], "site": "https://dgip.gov.pk/"}
+                                 "flows": [], "site": "https://dgip.gov.pk/",
+                                 "reason": None, "question": None}
 
 
 def test_with_a_provider_a_goal_on_a_website_goes_to_the_ai_planner(client, monkeypatch):

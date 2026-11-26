@@ -207,6 +207,11 @@ export interface GoalAnswered {
   flows: FlowName[];
   /** Additive and optional (2026-11-13): the website the goal was for. */
   site?: string;
+  /** Additive and optional (2026-11-26): why, when the kind alone does not
+   *  say: "needs_site", "unclear", "ai_key", "ai_model", "ai_slow", "ai_shape". */
+  reason?: string | null;
+  /** With reason "unclear" (2026-11-26): the one question to ask. */
+  question?: string | null;
 }
 
 /**

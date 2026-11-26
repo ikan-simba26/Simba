@@ -251,6 +251,15 @@ class GoalAnswered(BaseModel):
     # Additive and optional (2026-11-13). The website the goal was for, when
     # there was one: where "Show me once" opens for `not_yet`.
     site: Optional[str] = None
+    # Additive and optional (2026-11-26). Why, when the kind alone does not
+    # say: "needs_site" (a goal that needs a website and named none),
+    # "unclear" (the goal could not be read; `question` asks what to do),
+    # "ai_key", "ai_model", "ai_slow", "ai_shape" (the AI is set up but could
+    # not read the goal). A code, never words: the overlay writes those.
+    reason: Optional[str] = None
+    # The one question to ask, with `reason` "unclear" (2026-11-26): written
+    # by the model that read the goal, checked by nothing but its length.
+    question: Optional[str] = None
 
 
 class Finding(BaseModel):

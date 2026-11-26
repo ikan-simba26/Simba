@@ -62,6 +62,8 @@ CALL_TIMEOUT_S = float(os.environ.get("SIMBA_LLM_TIMEOUT_S") or 10.0)
 #: A provider in a chain that could not answer this many calls running is
 #: rested for `REST_S`, and the calls go straight to the next (2026-11-14).
 REST_AFTER = 2
+#: Seconds for a provider with none after it (2026-11-26). `SIMBA_LLM_LONE_TIMEOUT_S`.
+LONE_TIMEOUT_S = float(os.environ.get("SIMBA_LLM_LONE_TIMEOUT_S") or 60.0)
 REST_S = 180.0
 
 #: Which provider answered, and how long it took, in `logs/backend.log`. Never
@@ -74,6 +76,11 @@ log = logging.getLogger("simba.llm")
 RATES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-opus-5": (5.00, 25.00),
     "claude-sonnet-5": (2.00, 10.00),
+    # The planner from 2026-11-26 (Raham): Sonnet 5.5, with Haiku 5.5 kept as
+    # the cheaper choice. OpenRouter names them "anthropic/claude-sonnet-5.5"
+    # and reports the cost it charged, which wins over this table (`_usage_of`).
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
     "claude-haiku-4-5": (1.00, 5.00),
     "gpt-4o-mini": (0.15, 0.60),
     # Free tier at time of writing; priced here at the published paid rates so
@@ -82,6 +89,16 @@ RATES_PER_MTOK: dict[str, tuple[float, float]] = {
     "gemini-3.8-flash": (0.30, 2.50),
     "gemini-3.6-flash": (0.30, 2.50),
 }
+
+
+def rate_for(model: str) -> tuple[float, float] | None:
+    """The table's rate for a model however a provider spells it:
+    "anthropic/claude-sonnet-5.5" is "claude-sonnet-5-5"."""
+    name = (model or "").strip().lower()
+    if name in RATES_PER_MTOK:
+        return RATES_PER_MTOK[name]
+    name = name.rsplit("/", 1)[-1].split(":", 1)[0].replace(".", "-")
+    return RATES_PER_MTOK.get(name)
 
 
 @dataclass
@@ -99,13 +116,18 @@ class Usage:
     def total_tokens(self) -> int:
         return self.prompt_tokens + self.completion_tokens
 
-    def add(self, prompt: int, completion: int, model: str) -> "Usage":
-        rate = RATES_PER_MTOK.get(model)
+    def add(self, prompt: int, completion: int, model: str,
+            charged: float | None = None) -> "Usage":
+        """`charged`: what the provider itself says the call cost (OpenRouter
+        reports it), used rather than the table when it is there."""
+        rate = rate_for(model)
         self.calls += 1
         self.prompt_tokens += prompt
         self.completion_tokens += completion
         self.model = model
-        if rate is None:
+        if charged is not None:
+            self.cost_usd += charged
+        elif rate is None:
             self.priced = False
         else:
             self.cost_usd += (prompt * rate[0] + completion * rate[1]) / 1_000_000
@@ -154,6 +176,23 @@ class Action(BaseModel):
     element_id: int
     value: str | None = None
     reasoning: str
+    # Options this page shows, for a task that compares (2026-11-26): each
+    # with the facts the task reports, copied from the page. Checked against
+    # the page before they are kept (`llm_loop.OpenGoalPlanner._keep_notes`).
+    notes: "list[Note] | None" = None
+
+
+class NoteFact(BaseModel):
+    name: str
+    value: str
+
+
+class Note(BaseModel):
+    item: str
+    facts: list[NoteFact] = []
+
+
+Action.model_rebuild()
 
 
 class LLMError(RuntimeError):
@@ -168,10 +207,29 @@ ACTION_SCHEMA = {
         "element_id": {"type": "integer"},
         "value": {"type": ["string", "null"]},
         "reasoning": {"type": "string"},
+        "notes": {"type": ["array", "null"], "items": {
+            "type": "object",
+            "properties": {
+                "item": {"type": "string"},
+                "facts": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}, "value": {"type": "string"}},
+                    "required": ["name", "value"], "additionalProperties": False}},
+            },
+            "required": ["item", "facts"], "additionalProperties": False}},
     },
-    "required": ["action", "element_id", "value", "reasoning"],
+    "required": ["action", "element_id", "value", "reasoning", "notes"],
     "additionalProperties": False,
 }
+
+
+def _strip_fences(raw: str) -> str:
+    """JSON a model wrapped in a ```json fence when the schema was not pinned."""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    return text.strip()
 
 
 def validate_action(raw: object) -> Action:
@@ -445,6 +503,32 @@ class AnthropicProvider:
                 return choice
         raise LLMError("no details in the response")
 
+    async def interpret(self, system_prompt: str, request: str) -> dict:
+        """One reading of a typed goal (`task_spec.py`, 2026-11-26)."""
+        import anthropic
+
+        from backend.orchestrator.task_spec import TaskSpec
+
+        self._transcript.record(provider=self.name, model=self._model, purpose="task_spec",
+                                user=request)
+        try:
+            message = await self._client.messages.parse(
+                model=self._model, max_tokens=4000, system=system_prompt,
+                output_config={"effort": "low"}, output_format=TaskSpec,
+                messages=[{"role": "user", "content": request}])
+        except anthropic.APIError as error:
+            self._transcript.record(provider=self.name, purpose="task_spec", error=str(error))
+            raise LLMError(f"Anthropic task_spec call failed: {error}") from error
+        for block in message.content:
+            parsed = getattr(block, "parsed_output", None)
+            if parsed is not None:
+                self._record_usage(getattr(message.usage, "input_tokens", 0),
+                                   getattr(message.usage, "output_tokens", 0))
+                reading = parsed.model_dump() if isinstance(parsed, BaseModel) else parsed
+                self._transcript.record(provider=self.name, purpose="task_spec", response=reading)
+                return reading
+        raise LLMError("no task_spec in the response")
+
     def _record_usage(self, prompt_tokens: int, completion_tokens: int) -> None:
         before = self.usage.cost_usd
         self.usage.add(prompt_tokens, completion_tokens, self._model)
@@ -473,6 +557,21 @@ def label_for(base_url: str | None) -> str:
         if host == part or host.endswith("." + part):
             return label
     return host or "OpenAI"
+
+
+def _usage_of(completion) -> tuple[int, int, float | None]:
+    """Prompt and completion tokens of a chat completion, and what the
+    provider says it charged when it says (OpenRouter's `usage.cost`)."""
+    counts = getattr(completion, "usage", None)
+    charged = getattr(counts, "cost", None)
+    if charged is None:
+        charged = (getattr(counts, "model_extra", None) or {}).get("cost")
+    try:
+        charged = float(charged) if charged is not None else None
+    except (TypeError, ValueError):
+        charged = None
+    return (getattr(counts, "prompt_tokens", 0) or 0,
+            getattr(counts, "completion_tokens", 0) or 0, charged)
 
 
 class OpenAICompatibleProvider:
@@ -572,20 +671,17 @@ class OpenAICompatibleProvider:
         raw = completion.choices[0].message.content or ""
         self._transcript.record(provider=self.name, raw_response=raw)
 
-        counts = getattr(completion, "usage", None)
-        self._record_usage(
-            getattr(counts, "prompt_tokens", 0) or 0,
-            getattr(counts, "completion_tokens", 0) or 0,
-        )
+        self._record_usage(*_usage_of(completion))
 
         action = validate_action(raw)
 
         self._transcript.record(provider=self.name, response=action.model_dump())
         return action
 
-    def _record_usage(self, prompt_tokens: int, completion_tokens: int) -> None:
+    def _record_usage(self, prompt_tokens: int, completion_tokens: int,
+                      charged: float | None = None) -> None:
         before = self.usage.cost_usd
-        self.usage.add(prompt_tokens, completion_tokens, self._model)
+        self.usage.add(prompt_tokens, completion_tokens, self._model, charged)
         self._transcript.record(
             provider=self.name,
             model=self._model,
@@ -651,9 +747,7 @@ class OpenAICompatibleProvider:
             self._transcript.record(provider=self.name, purpose="route", error=str(error))
             raise LLMError(f"OpenAI-compatible route call failed: {error}") from error
         raw = completion.choices[0].message.content or ""
-        counts = getattr(completion, "usage", None)
-        self._record_usage(getattr(counts, "prompt_tokens", 0) or 0,
-                           getattr(counts, "completion_tokens", 0) or 0)
+        self._record_usage(*_usage_of(completion))
         try:
             choice = RouteChoice.model_validate_json(raw)
         except ValidationError as error:
@@ -688,9 +782,7 @@ class OpenAICompatibleProvider:
             self._transcript.record(provider=self.name, purpose="details", error=str(error))
             raise LLMError(f"OpenAI-compatible details call failed: {error}") from error
         raw = completion.choices[0].message.content or ""
-        counts = getattr(completion, "usage", None)
-        self._record_usage(getattr(counts, "prompt_tokens", 0) or 0,
-                           getattr(counts, "completion_tokens", 0) or 0)
+        self._record_usage(*_usage_of(completion))
         try:
             choice = DetailsChoice.model_validate_json(raw)
         except ValidationError as error:
@@ -698,6 +790,38 @@ class OpenAICompatibleProvider:
         self._transcript.record(
             provider=self.name, purpose="details", response=choice.model_dump())
         return choice
+
+    async def interpret(self, system_prompt: str, request: str) -> dict:
+        """One reading of a typed goal (`task_spec.py`, 2026-11-26). One
+        attempt: the caller bounds it and tells the person if it fails."""
+        import openai
+
+        from backend.orchestrator.task_spec import SPEC_SCHEMA
+
+        self._transcript.record(provider=self.name, model=self._model, purpose="task_spec",
+                                user=request)
+        messages = [{"role": "system", "content": system_prompt},
+                    {"role": "user", "content": request}]
+        schema = {"type": "json_schema",
+                  "json_schema": {"name": "task_spec", "strict": True, "schema": SPEC_SCHEMA}}
+        try:
+            try:
+                completion = await self._call(messages, schema)
+            except openai.BadRequestError as error:
+                if "valid model" in str(error):
+                    raise
+                completion = await self._call(messages, {"type": "json_object"})
+        except openai.OpenAIError as error:
+            self._transcript.record(provider=self.name, purpose="task_spec", error=str(error))
+            raise LLMError(f"OpenAI-compatible task_spec call failed: {error}") from error
+        raw = completion.choices[0].message.content or ""
+        self._record_usage(*_usage_of(completion))
+        try:
+            reading = json.loads(_strip_fences(raw))
+        except json.JSONDecodeError as error:
+            raise LLMError("task_spec response was not JSON") from error
+        self._transcript.record(provider=self.name, purpose="task_spec", response=reading)
+        return reading
 
     @property
     def model(self) -> str:
@@ -710,11 +834,26 @@ class OpenAICompatibleProvider:
         }
 
     async def _call(self, messages: list[dict], response_format: dict):
+        # The last provider in a chain has nothing to fall back to, so it is
+        # given longer than `CALL_TIMEOUT_S` (2026-11-26: Sonnet 5.5 alone on
+        # OpenRouter; ten seconds was set for a free Gemini with Groq behind it).
+        timeout = LONE_TIMEOUT_S if self.wait_out_rate_limits else CALL_TIMEOUT_S
+        extra: dict = {}
+        if self.label == "OpenRouter":
+            # OpenRouter says what each call cost (`_usage_of`), and its effort
+            # for a reasoning model (`SIMBA_LLM_EFFORT`, low by default: one
+            # move on a page is not a hard problem, and thinking is billed).
+            extra["usage"] = {"include": True}
+            effort = os.environ.get("SIMBA_LLM_EFFORT", "low").strip().lower()
+            if effort in ("low", "medium", "high") and "claude" in self._model:
+                extra["reasoning"] = {"effort": effort}
         return await self._client.chat.completions.create(
             model=self._model,
             max_tokens=MAX_TOKENS,
             response_format=response_format,
             messages=messages,
+            timeout=timeout,
+            extra_body=extra or None,
         )
 
 
@@ -826,6 +965,9 @@ class FallbackProvider:
 
     async def read_details(self, system_prompt: str, goal: str):
         return await self._first_that_can(lambda p: p.read_details(system_prompt, goal))
+
+    async def interpret(self, system_prompt: str, request: str) -> dict:
+        return await self._first_that_can(lambda p: p.interpret(system_prompt, request))
 
 
 def _fallbacks(transcript: Transcript | None, first_label: str) -> list:

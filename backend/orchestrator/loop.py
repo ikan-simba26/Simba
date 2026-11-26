@@ -38,7 +38,8 @@ from backend.estimator.page_features import PageFeatures
 from backend.estimator.page_features import features as page_features
 from backend.estimator.pairing import Recorder
 from backend.estimator.rules import Decision, LevelRules
-from backend.orchestrator import bookings, contract, helpme, payment, profile, safety, voice
+from backend.orchestrator import (bookings, contract, helpme, payment, profile, safety,
+                                  task_spec, voice)
 from backend.orchestrator.safety import (  # noqa: F401 - named here too
     BLOCKED_BOX_WORDS,
     BLOCKED_WORDS,
@@ -1176,7 +1177,8 @@ _LOOKS_JS = """e => {
 _NOT_SEARCH_TYPES = {"password", "file", "email", "tel"}
 
 
-async def only_looks(page: Page, elements: list[Element], move: "Move", goal: str) -> bool:
+async def only_looks(page: Page, elements: list[Element], move: "Move", goal: str,
+                     spec: "task_spec.TaskSpec | None" = None) -> bool:
     """Whether a press whose words say it would change something only looks,
     on a goal that only looks (2026-11-21): a Submit that asks a search form for
     results, or a plain link to another page of this website."""
@@ -1184,7 +1186,7 @@ async def only_looks(page: Page, elements: list[Element], move: "Move", goal: st
         return False
     # A search form is a look on any goal (2026-11-22: Readings' Advanced Search
     # "Submit" got a final screen on an order); a link, only on a look-up.
-    doing = bool(safety.DOING_GOAL.search(goal or ""))
+    doing = task_spec.doing(spec, goal)
     here = urlsplit(page.url)
     for operation in move.operations:
         if operation.kind != "click":
@@ -1590,6 +1592,10 @@ class Task:
     # (2026-10-16). The task is completed only with it on the page, and it is
     # quoted on the closing screen. None: a task that only reads.
     confirms: "Confirmation | None" = field(default=None, kw_only=True)
+    # The goal as the model read it once, before the run (2026-11-26,
+    # `task_spec.py`). None for a written plan, a tile or a test: their goal is
+    # read by keywords, as before.
+    spec: "task_spec.TaskSpec | None" = field(default=None, kw_only=True)
 
 
 class Brief(Protocol):
@@ -2908,9 +2914,12 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     history: list[str] = []
     # What the person asked for (2026-11-24): the goal's mandatory
     # constraints, checked against the page before any final screen.
-    intent = contract.intent_of(task.goal)
+    intent = contract.intent_of(task.goal,
+                                kind=task.spec.intent_kind() if task.spec else None)
     setback: str | None = None
     consecutive_setbacks = 0
+    # Presses the goal forbids that the planner reached for (2026-11-26).
+    forbidden_tries = 0
     # A planner that asks the page things (the cards of a list, a cart) gets it
     # (2026-11-17).
     attach = getattr(planner, "attach", None)
@@ -3025,7 +3034,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         if not on_replica(page.url) and here and not sites:
             sites.add(here)
         elif (not on_replica(page.url) and here and here not in sites
-              and safety.DOING_GOAL.search(task.goal or "")):
+              and task_spec.doing(task.spec, task.goal)):
             log.info("the page is on another website than the task's")
             elsewhere = Move(instruction=voice.another_website(urlsplit(page.url).hostname or here),
                              detail=voice.ANOTHER_WEBSITE_DETAIL, operations=[],
@@ -3057,7 +3066,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # Railways asks for it once a class is confirmed.
         # After a press on the site's own Log in or Re-login, its form is
         # waited for, not pressed for again (2026-11-25, BUGS.md R16).
-        live_doing = (not on_replica(page.url) and safety.DOING_GOAL.search(task.goal or "")
+        live_doing = (not on_replica(page.url) and task_spec.doing(task.spec, task.goal)
                       and signins < MOST_CHECKS)
         signing_in = bool(live_doing and helpme.SIGN_IN_PRESS.search(last_press))
         last_press = ""
@@ -3259,8 +3268,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # unnamed icon that sends a form by POST, or any such press on a
         # checkout, payment or booking page, is not taken for a plain press.
         stage = safety.transaction_stage(page.url, [h.text for h in before.content.headings])
+        # The stricter of the model's reading and the keywords (2026-11-26):
+        # a reading can add a gate, never take one away.
         changing = safety.needs_final_screen(move, planner, elements=elements, stage=stage,
-                                             doing=bool(safety.DOING_GOAL.search(task.goal or "")))
+                                             doing=task_spec.doing_for_gate(task.spec, task.goal))
         # Asked for what its element and page are, not for its words.
         asked_unknown = changing and not safety.needs_final_screen(move, planner)
         if changing:
@@ -3289,8 +3300,22 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             cleared = safety.CLEARED_MOVES_ON
         elif changing and await only_chooses(page, elements, move):
             cleared = safety.CLEARED_CHOICE
-        elif changing and await only_looks(page, elements, move, task.goal):
+        elif changing and await only_looks(page, elements, move, task.goal, task.spec):
             cleared = safety.CLEARED_LOOKS
+        elif changing and (forbidden := task_spec.forbids_press(task.spec, pressed(move))):
+            # The person said not to, or asked only to look (2026-11-26): a press
+            # that would book, order, register, submit or pay is not offered
+            # for "Do it" at all. The run stops before it; nothing was changed.
+            # Once, the planner is told and chooses again (a comparison keeps
+            # what it found); a second time, the run stops before it.
+            forbidden_tries += 1
+            log.info("a press the goal forbids (%s): not made (%d)", forbidden, forbidden_tries)
+            if forbidden_tries >= 2:
+                await give_up(voice.stopped_before(pressed(move), forbidden))
+                return
+            setback = voice.forbidden_setback(pressed(move), forbidden)
+            ask_next = True
+            continue
         elif changing:
             paying = live and bool(PAY_WORDS.search(pressed(move)))
             move_asked = move
@@ -3696,7 +3721,12 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                           or (voice.OUT_OF_STEPS if steps_taken >= MAX_STEPS
                               else voice.AI_COULD_NOT))
             return
-        if not all(final.content.shows(v) for v in (answer.values or [answer.value])):
+        # A comparison's values were each checked on the page they were kept
+        # from (`llm_loop.OpenGoalPlanner._keep`, 2026-11-26); the last page
+        # need not show the options read on earlier ones.
+        remembered = getattr(planner, "remembered", set())
+        if not all(final.content.shows(v) or v in remembered
+                   for v in (answer.values or [answer.value])):
             await give_up(voice.ANSWER_CHANGED, unconfirmed=True)
             return
         # Each value under the page's own name for it, when it named them
@@ -3771,7 +3801,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         proof, proof_note = await asyncio.wait_for(
             take_proof(page, proof_targets(task, findings, rows, confirmed, caveat_said,
                                            found) if answer is None
-                       else [(v, True) for v in (answer.values or [answer.value])]),
+                       else [(v, True) for v in (answer.values or [answer.value])
+                             if final.content.shows(v)]),
             PROOF_DEADLINE_S)
     except asyncio.TimeoutError:
         proof, proof_note = None, voice.NO_PROOF_PICTURE

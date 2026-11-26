@@ -27,7 +27,7 @@ from backend.orchestrator import recipes as recipelib
 from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
                                        is_stepping, resolve)
-from backend.orchestrator import privacy, safety, voice
+from backend.orchestrator import privacy, safety, task_spec, voice
 from backend.orchestrator.helpme import SIGN_IN_PRESS
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
@@ -762,6 +762,38 @@ address (like /bs-programs/) and the way there is missing, covered, or leads to 
 as it is written there. Never any other address.
 """
 
+#: A task that compares (2026-11-26, `task_spec.TaskSpec.compares`): several
+#: results are what it asks for. Replaces the one-answer rules above for it.
+COMPARE_RULES = """
+This task compares. Several results are what it asks for, not a problem: \
+never ask which one, and never open just one result and stop there.
+- Search the website for what the task is looking for, then read the results.
+- Every move, put in "notes" each option this page shows that fits the task \
+and is not already in "Collected so far": item is its name as the page \
+writes it; facts are the task's Report items (price, format, edition, place, \
+year...), each value copied word for word from this page. Leave out a fact \
+the page does not show; never guess one.
+- Open an option's own page only when the list does not show a fact the task \
+needs and the option could decide the comparison. Use the website's own \
+filter or sort when it narrows the list to what the task fixes.
+- When the options are collected (the results the search shows, or a few \
+more pages would not change the choice), answer: action "answer", value the \
+deciding option's name and its deciding value, each copied word for word \
+from "Collected so far" or the page, separated by " | ". In reasoning, one \
+or two short sentences for the person comparing them and naming the choice. \
+If something the task asks for is shown nowhere, say that; never guess it.
+- Never order, add to a cart, sign in, or press anything that changes something.
+"""
+
+#: The two one-answer rules a comparison replaces (`COMPARE_RULES`).
+_ONE_ANSWER_RULES = (
+    "Several editions or products are not several answers: open the one that fits. ",
+    "When a search or list shows several results that fit the goal, never take the first "
+    "one because it is first: SIMBA shows the matches and the person chooses. ",
+)
+#: Options kept for a comparison, at most.
+MOST_OPTIONS_KEPT = 15
+
 #: A goal that does something (2026-11-17): the person is asked "Which one?"
 #: before one of several matches is opened, never left to the model's pick.
 DOING_GOAL = safety.DOING_GOAL
@@ -790,6 +822,10 @@ SITE_DOWN_MOST = 30
 #: exceeded", HTTP 403, was said as "taking too long").
 KEY_REFUSED = re.compile(r"Error code: (401|402|403)|limit exceeded|insufficient (credit|quota)"
                          r"|invalid api key|no auth credentials", re.IGNORECASE)
+#: A model name the service does not offer (2026-11-26, OpenRouter: "... is not
+#: a valid model ID", HTTP 400; "No endpoints found", 404).
+MODEL_REFUSED = re.compile(r"not a valid model|no endpoints found|model[^.]{0,40}not found"
+                           r"|Error code: 404", re.IGNORECASE)
 
 
 #: A box that holds a date, by its words, and the shape a box shows for one.
@@ -1605,6 +1641,11 @@ class OpenGoalPlanner(LLMPlanner):
         self.answer_sentence: str | None = None
         #: Which provider worked out the last move: shown to the person.
         self.worked_out_by: str | None = None
+        #: A comparison's options, by name (2026-11-26), each with the facts a
+        #: page showed for it; and every value kept, which the closing check
+        #: accepts though the last page no longer shows it.
+        self.options: dict[str, dict[str, str]] = {}
+        self.remembered: set[str] = set()
         # Noticing a run that is going nowhere (2026-11-14).
         self._seen: set[frozenset] = set()
         self._before: frozenset | None = None
@@ -1704,6 +1745,102 @@ class OpenGoalPlanner(LLMPlanner):
             if self._recipe:
                 log.info("recipe: %d moves kept from a run that worked", len(self._recipe))
 
+    # --- what the task is, as the model read it (2026-11-26) ----------------
+
+    def _doing(self) -> bool:
+        """Whether this task changes something the person asked for: the
+        goal's reading when there is one (`task_spec.py`), its words if not."""
+        return task_spec.doing(self._task.spec, self._task.goal)
+
+    def _compares(self) -> bool:
+        spec = self._task.spec
+        return spec is not None and spec.compares and not spec.doing
+
+    def _system(self) -> str:
+        """The planner's instructions, with the task as it was read."""
+        rules = OPEN_GOAL_RULES
+        spec = self._task.spec
+        if self._compares():
+            for sentence in _ONE_ANSWER_RULES:
+                rules = rules.replace(sentence, "")
+            rules += COMPARE_RULES
+        task = ("\n\nThe task, as the person agreed it:\n" + spec.for_planner()) if spec else ""
+        return OPEN_GOAL_SYSTEM + rules + self._site_notes() + task
+
+    def _keep(self, item: str, facts: list[tuple[str, str]]) -> None:
+        """One option, kept with the facts the page showed for it."""
+        name = " ".join((item or "").split())
+        if not name:
+            return
+        key = _plain(name)
+        if key not in self.options and len(self.options) >= MOST_OPTIONS_KEPT:
+            return
+        kept = self.options.setdefault(key, {"Option": name})
+        for fact, value in facts:
+            fact = " ".join((fact or "").split()).capitalize()[:40]
+            value = " ".join((value or "").split())
+            if fact and value and fact != "Option":
+                kept.setdefault(fact, value)
+                self.remembered.add(value)
+        self.remembered.add(name)
+
+    def _keep_notes(self, notes) -> None:
+        """The model's notes on this page, each value only if the page shows
+        it word for word: a note is evidence, never a guess."""
+        if not notes or self._content is None:
+            return
+        dropped = 0
+        for note in notes:
+            if not self._content.shows(note.item):
+                dropped += 1
+                continue
+            facts = [(f.name, f.value) for f in note.facts if self._content.shows(f.value)]
+            dropped += len(note.facts) - len(facts)
+            self._keep(note.item, facts)
+        if dropped:
+            log.info("comparison: %d noted value(s) not on the page, not kept", dropped)
+
+    async def _harvest(self) -> None:
+        """The results this page lists as cards, kept without a model call:
+        their names and prices are read off the page itself (`cards.py`)."""
+        if self.page is None or not self._compares():
+            return
+        try:
+            found = await cardlib.find_cards(self.page)
+        except Exception:  # noqa: BLE001 - no list here
+            return
+        spec = self._task.spec
+        about = cards_about(found, f"{self._task.goal} {spec.item or ''}",
+                            await self._site_words())
+        for card in about:
+            self._keep(card.name, [("Price", card.price)] if card.price else [])
+
+    def _collected(self) -> str:
+        """What is kept so far, for the prompt."""
+        if not self.options:
+            return ""
+        lines = []
+        for number, kept in enumerate(self.options.values(), 1):
+            facts = "; ".join(f"{k}: {v}" for k, v in kept.items() if k != "Option")
+            lines.append(f"{number}. {kept['Option']}" + (f" — {facts}" if facts else ""))
+        return "\n\nCollected so far (checked on the website's pages):\n" + "\n".join(lines)
+
+    def _comparison(self) -> list[Finding] | None:
+        """The options kept, as rows for the closing screen: one column per
+        fact, in the order first seen, "" where a page did not show it."""
+        if len(self.options) < 2:
+            return None
+        columns: list[str] = []
+        for kept in self.options.values():
+            columns.extend(k for k in kept if k not in columns)
+        rows = [[kept.get(c, "") for c in columns] for kept in self.options.values()]
+        findings = []
+        for index, column in enumerate(columns):
+            values = [row[index] for row in rows if row[index]]
+            findings.append(Finding(label=column, value=voice.found(values) if values else "",
+                                    values=values, rows=rows if index == 0 else []))
+        return findings
+
     async def _from_its_own_page(self, choice: "_Choice", elements: list[Element],
                                  on_top: bool) -> Move | None:
         """A price read off a list that holds several editions at different
@@ -1712,7 +1849,7 @@ class OpenGoalPlanner(LLMPlanner):
         no such one, the person is asked "Which one?". Readings, 2026-11-21:
         "The Alchemist" was priced as "The Alchemist (Translation)"."""
         if (self.page is None or self._chose_name or self._own_page_opened
-                or DOING_GOAL.search(self._task.goal)
+                or self._doing() or self._compares()
                 or not _OPTION_PRICE.search(choice.action.value or "")):
             return None
         try:
@@ -1743,7 +1880,7 @@ class OpenGoalPlanner(LLMPlanner):
         """Whether a look-up's press opens one of several matching results that
         is not the only one named exactly as the goal names it (2026-11-21)."""
         if (self.page is None or self._asked_which or choice.element is None
-                or choice.action.action != "click" or DOING_GOAL.search(self._task.goal)):
+                or choice.action.action != "click" or self._doing() or self._compares()):
             return False
         try:
             found = await cardlib.find_cards(self.page)
@@ -1884,6 +2021,14 @@ class OpenGoalPlanner(LLMPlanner):
                               values=values)
         self.answer_sentence = sentence
         self.answer_findings = None
+        table = self._comparison() if self._compares() else None
+        if table is not None:
+            # The options side by side, under the sentence that compares them
+            # (2026-11-26). Every value was on a page of the website when kept.
+            self.answer_findings = table
+            log.info("comparison: %d options, %d facts each at most", len(self.options),
+                     len(table) - 1)
+            return
         if any(name for name, _ in named) and not (len(named) == 1 and self._chose_name):
             self.answer_findings = [Finding(label=name or self._answer_label(), value=value,
                                             values=[value]) for name, value in named]
@@ -2304,7 +2449,7 @@ class OpenGoalPlanner(LLMPlanner):
                 return Move(instruction=voice.PAY_HOW, detail=voice.PAY_HOW_DETAIL,
                             operations=[], expect=Expectation(), fields=[], actions=actions,
                             question=True, kind="choose")
-        if (choice.action.action == "answer" and not DOING_GOAL.search(self._task.goal)
+        if (choice.action.action == "answer" and not self._doing()
                 and PRICE_ASKED.search(self._task.goal or "")
                 and not getattr(self, "_far_told", False) and self._content is not None
                 and _OPTION_PRICE.search(choice.action.value or "")
@@ -2365,6 +2510,12 @@ class OpenGoalPlanner(LLMPlanner):
             # A value given bare takes the page's own name for it, when one
             # table row or label on the page holds exactly it (2026-11-22).
             named = [(name or name_of(self._content, value), value) for name, value in named]
+            if self._compares():
+                # A comparison's sentence may name options read on earlier
+                # pages: their values are evidence too (2026-11-26).
+                sentence = answer_sentence(
+                    said, choice.action.reasoning, self._task.goal,
+                    (self._content.text if self._content else "") + "\n" + self._collected())
             if not self._ask_answer:
                 # The page says it, word for word (`_choose`): the run ends
                 # with it, as a built-in task ends with what it read.
@@ -2422,7 +2573,7 @@ class OpenGoalPlanner(LLMPlanner):
         them: the person chooses, as cards. Once per run, on a list page only,
         and never after something is in the cart."""
         if (self.page is None or self._asked_which or self._added or on_top
-                or not (force or DOING_GOAL.search(self._task.goal))
+                or self._compares() or not (force or self._doing())
                 or NOT_A_LIST.search(urlsplit(self.page.url).path or "")):
             return None
         # The whole page is read first (lazy tiles load as it scrolls), and every
@@ -2775,27 +2926,36 @@ class OpenGoalPlanner(LLMPlanner):
         if the page says it, word for word; an element only if it was listed."""
         feedback = setback
         valid = {element.id: element for element in usable(elements, self._failed)}
+        if self._compares():
+            await self._harvest()
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
-                + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal))
+                + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal)
+                + self._collected())
         unanswered = 0
         refused = False
+        no_model = False
         named_nothing = 0
         self._nowhere = False
         for _ in range(2):
             self.calls_made += 1
             try:
-                action = await self._decide(OPEN_GOAL_SYSTEM + OPEN_GOAL_RULES + self._site_notes(), page,
-                                            feedback, history)
+                action = await self._decide(self._system(), page, feedback, history)
             except LLMError as error:
                 unanswered += 1
                 feedback = str(error)
                 refused = refused or bool(KEY_REFUSED.search(feedback))
+                no_model = no_model or bool(MODEL_REFUSED.search(feedback))
                 log.info("AI choice refused: no usable reply (%.60s)", feedback)
                 continue
+            if self._compares():
+                self._keep_notes(action.notes)
             if action.action == "answer":
                 said = (action.value or "").strip()
                 parts = answer_parts(said)
-                ties = [tie(self._content, part) for part in parts]
+                ties = [tie(self._content, part)
+                        or ((None, part) if self._compares()
+                            and " ".join(part.split()) in self.remembered else None)
+                        for part in parts]
                 if parts and all(t is not None for t in ties):
                     return _Choice(action=action, element=None)  # type: ignore[arg-type]
                 bad = next((p for p, t in zip(parts, ties) if t is None), said)
@@ -2849,7 +3009,7 @@ class OpenGoalPlanner(LLMPlanner):
                             "cannot be read or checked. Find the page that states it in text, "
                             "or the address written in what is known about this website.")
                 continue
-            if (action.action == "type" and not DOING_GOAL.search(self._task.goal)
+            if (action.action == "type" and not self._doing()
                     and not _is_search(chosen) and not chosen.is_password
                     and profilelib.kind_of(_without_icons(chosen.label), chosen.name,
                                            chosen.input_type) is not None):
@@ -2891,7 +3051,8 @@ class OpenGoalPlanner(LLMPlanner):
                                 "then press this.")
                     continue
             return _Choice(action=action, element=chosen)
-        self.stuck_reason = (voice.AI_REFUSED if refused else voice.AI_TOO_SLOW)            if unanswered == 2 else voice.AI_COULD_NOT
+        self.stuck_reason = (voice.AI_MODEL_REFUSED if no_model else voice.AI_REFUSED
+                             if refused else voice.AI_TOO_SLOW)            if unanswered == 2 else voice.AI_COULD_NOT
         self._nowhere = named_nothing == 2
         return None
 
@@ -2909,8 +3070,12 @@ class OpenGoalBrief:
 
     def __init__(self, provider: Provider, goal: str, site_name: str, *,
                  steps: int, auto: bool = True, reader: Provider | None = None,
-                 notes: str = "", recipes: "recipelib.RecipeStore | None" = None) -> None:
+                 notes: str = "", recipes: "recipelib.RecipeStore | None" = None,
+                 spec: "task_spec.TaskSpec | None" = None) -> None:
         self.goal = goal
+        #: The goal as the model read it (2026-11-26): its `outcome` is the
+        #: read-back, so no second call says the goal back.
+        self.spec = spec
         self._notes = notes
         self._recipes = recipes
         self.estimated_steps = steps
@@ -2923,7 +3088,9 @@ class OpenGoalBrief:
         self.planner: OpenGoalPlanner | None = None
 
     async def prepare(self, page) -> None:  # noqa: ARG002 - nothing on the page is read
-        if self._reader is not None:
+        if self.spec is not None:
+            self._sentence = voice.spec_read_back(self.spec.outcome, self._site)
+        elif self._reader is not None:
             self._sentence = await restate(self._reader, self.goal, self._site)
 
     def question(self) -> Move | None:
@@ -2940,7 +3107,7 @@ class OpenGoalBrief:
 
     def settle(self) -> tuple[OpenGoalPlanner, Task]:
         task = Task(goal=self.goal, estimated_steps=self.estimated_steps, success=None,
-                    about=About())
+                    about=About(), spec=self.spec)
         # Asked to confirm every move: the answer is asked about too, as it
         # was until 2026-11-14.
         self.planner = OpenGoalPlanner(self._provider, task, ask_answer=not self._auto,

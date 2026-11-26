@@ -92,9 +92,12 @@ from backend.orchestrator.router import (
     ROUTABLE,
     Route,
     configured_classifier,
+    is_small_talk,
     route,
+    route_from_spec,
     use_model,
 )
+from backend.orchestrator.task_spec import interpret
 from backend.orchestrator.stubborn_plan import STUBBORN_PLAN, STUBBORN_TASK, STUBBORN_URL
 from backend.orchestrator.teach import teach
 from backend.orchestrator.routine_plan import RoutineBrief, routine_sentence
@@ -684,6 +687,9 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # The website the goal is for (2026-11-13), set below when there is one.
         site = None
         open_provider = None
+        # The goal as the model read it (2026-11-26, `task_spec.py`): one
+        # reading for the router, the read-back and the planner.
+        spec = None
         # A routine a helper showed (2026-11-04): run as shown, by its id.
         # Its name is the goal; nothing is read or classified.
         routine = routines.get(payload.get("routine")) if payload.get("routine") else None
@@ -716,7 +722,33 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             decided = Route("flow", chosen, (chosen,), "chosen")
         else:
             site = site_for(payload, goal, catalogue)
-            decided = await route(goal, model)
+            # `SIMBA_ROUTER=keywords` (tests, a machine with no network) keeps
+            # the old keyword reading on purpose; the app never sets it.
+            reader = (open_goal_provider() if use_model() and not is_small_talk(goal)
+                      else None)
+            if reader is not None:
+                # The AI is set up: it reads the goal, once. If it cannot, the
+                # person is told why and offered the setup — never a guess by
+                # keywords, which cannot read "don't order" (2026-11-26).
+                reading = await interpret(reader, goal,
+                                          site_name(site, catalogue) if site else None)
+                if reading.spec is None:
+                    log.info("the goal could not be read: %s", reading.error)
+                    await connection.send("goal.answered", GoalAnswered(
+                        kind="not_yet", goal=goal, flows=[], site=site,
+                        reason=f"ai_{reading.error}"))
+                    continue
+                spec = reading.spec
+                if spec.mode == "unclear":
+                    await connection.send("goal.answered", GoalAnswered(
+                        kind="clarify", goal=goal, flows=[], site=site,
+                        reason="unclear", question=spec.question))
+                    continue
+                decided = route_from_spec(spec, site)
+            else:
+                # No AI set up: greetings and the practice copies only, by
+                # keywords, as before; a live website says the AI is not set up.
+                decided = await route(goal, model)
         # The flow only, never the words typed (2026-10-18): this line goes to
         # logs/backend.log, and a goal can hold a reference number. The site by
         # its host only.
@@ -730,7 +762,8 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # With no website named too (2026-11-17): "book me a train to Karachi" is
         # carried out on Pakistan Railways' ticket page, to the final screen and,
         # with the person's say-so, the payment (`RAILWAYS_BOOKING_URL`).
-        books_a_train = (decided.flow == "railways" and bool(BOOKING_WORDS.search(goal))
+        books_a_train = (decided.flow == "railways"
+                         and (spec.doing if spec is not None else bool(BOOKING_WORDS.search(goal)))
                          and (site is None or "pakrailways" in site))
         if books_a_train:
             site = RAILWAYS_BOOKING_URL
@@ -755,9 +788,13 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             await connection.send("goal.answered", GoalAnswered(
                 kind="not_yet", goal=goal, flows=[], site=site))
             continue
+        # A goal that needs a website and named none (2026-11-26): the person
+        # chooses one, the goal kept; not "I can't do that yet".
+        needs_site = (spec is not None and decided.kind == "unsupported" and site is None)
         await connection.send(
             "goal.answered",
-            GoalAnswered(kind=decided.kind, goal=goal, flows=list(decided.flows)),
+            GoalAnswered(kind=decided.kind, goal=goal, flows=list(decided.flows),
+                         reason="needs_site" if needs_site else None),
         )
 
     # The person's own starting level, written down beside what they then do
@@ -772,8 +809,10 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # checklist; every move checked; a helper offered if it cannot be
         # done. Asked to confirm every move, every move is asked, as before.
         brief = OpenGoalBrief(open_provider, goal, site_name(site, catalogue),
-                              steps=OPEN_GOAL_STEPS, auto=auto, reader=quick_provider(),
-                              notes=site_notes(site, catalogue), recipes=RecipeStore())
+                              steps=OPEN_GOAL_STEPS, auto=auto,
+                              reader=None if spec is not None else quick_provider(),
+                              notes=site_notes(site, catalogue), recipes=RecipeStore(),
+                              spec=spec)
         log.info("open goal on %s, with %s%s", host_of(site),
                  getattr(open_provider, "label", "the model"),
                  "" if auto else ", every move asked")

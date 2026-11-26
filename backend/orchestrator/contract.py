@@ -184,12 +184,19 @@ class Intent:
         return replace(self, wanted=wanted, unresolved=unresolved)
 
 
-def intent_of(goal: str, today: datetime.date | None = None) -> Intent:
-    """The mandatory constraints a goal states, and what it leaves open."""
+def intent_of(goal: str, today: datetime.date | None = None, kind: str | None = None) -> Intent:
+    """The mandatory constraints a goal states, and what it leaves open.
+
+    `kind`: what the task is, as the model read the whole goal (2026-11-26,
+    `task_spec.TaskSpec.intent_kind`). Given, it decides; the words below only
+    decide for a goal with no reading (a written plan, a test), because they
+    cannot read "don't order"."""
     today = today or datetime.date.today()
     text = " ".join((goal or "").split())
     wanted: dict[str, str] = {}
-    if _TRAVEL.search(text) or (_FROM_TO.search(text) and re.search(r"\bbook\b", text, re.I)):
+    if kind in ("travel", "shopping", "lookup"):
+        pass
+    elif _TRAVEL.search(text) or (_FROM_TO.search(text) and re.search(r"\bbook\b", text, re.I)):
         kind = "travel"
     elif _SHOPPING.search(text):
         kind = "shopping"
