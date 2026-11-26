@@ -199,3 +199,11 @@ def test_the_option_the_answer_chose_is_the_first_row():
     planner._keep("The alchemist (Translation)", [("Price", "Rs.1660")])
     table = planner._comparison("The alchemist (Translation)")
     assert table[0].rows[0][0] == "The alchemist (Translation)"
+
+
+def test_a_named_value_read_on_an_earlier_page_is_evidence():
+    planner = _planner(spec())
+    planner._keep("Suzuki Alto 2003 VXR", [("Price", "PKR 8.75")])
+    assert planner._from_evidence("Price: PKR 8.75") == ("Price", "PKR 8.75")
+    assert planner._from_evidence("Suzuki Alto 2003 VXR") == (None, "Suzuki Alto 2003 VXR")
+    assert planner._from_evidence("PKR 9.99") is None

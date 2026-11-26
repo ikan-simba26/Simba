@@ -776,11 +776,15 @@ the page does not show; never guess one.
 - Open an option's own page only when the list does not show a fact the task \
 needs and the option could decide the comparison. Use the website's own \
 filter or sort when it narrows the list to what the task fixes.
+- An option is the thing the task looks for. An accessory, a part, a \
+wanted advert or a sponsored link is not one: leave it out.
 - When the options are collected (the results the search shows, or a few \
 more pages would not change the choice), answer: action "answer", value the \
-deciding option's name and its deciding value, each copied word for word \
-from "Collected so far" or the page, separated by " | ". In reasoning, one \
-or two short sentences for the person comparing them and naming the choice. \
+chosen option's name and its deciding value, each copied word for word \
+from "Collected so far" or the page, separated by " | ". The value is the \
+option your sentence chooses, never one you set aside. In reasoning, one \
+or two short sentences for the person comparing them and naming the choice; \
+say what you found, never what you could or could not see. \
 If something the task asks for is shown nowhere, say that; never guess it.
 - Never order, add to a cart, sign in, or press anything that changes something.
 """
@@ -1242,7 +1246,9 @@ def answer_sentence(value: str, sentence: str | None, goal: str,
     # The values, without the page's names for them (2026-11-22): a sentence
     # says "Dec 10, 2026", not "Deadline for Dec applications: Dec 10, 2026".
     parts = answer_values(value) or [value]
-    longest = 160 + 40 * (len(parts) - 1)
+    # A comparison names the choice and what it was compared with (2026-11-26,
+    # live PakWheels: a right sentence of 250 characters was dropped).
+    longest = 160 + 40 * (len(parts) - 1) + (140 if evidence else 0)
     if (not words or any(part not in words for part in parts) or len(words) > longest
             or "http" in words.lower()):
         return None
@@ -1817,6 +1823,20 @@ class OpenGoalPlanner(LLMPlanner):
         about = cards_about(found, spec.item or self._task.goal, await self._site_words())
         for card in about:
             self._keep(card.name, [("Price", card.price)] if card.price else [])
+
+    def _from_evidence(self, part: str) -> tuple[str | None, str] | None:
+        """A part of a comparison's answer that was read on an earlier page:
+        the value after any name given it, as it was kept (live PakWheels,
+        2026-11-26: "Price: PKR 8.75" was refused though "PKR 8.75" was kept)."""
+        if not self._compares():
+            return None
+        whole = " ".join((part or "").split())
+        label, mark, value = whole.rpartition(LABEL_MARK)
+        if whole in self.remembered:
+            return None, whole
+        if mark and value.strip() in self.remembered:
+            return (label.strip() or None), value.strip()
+        return None
 
     def _collected(self) -> str:
         """What is kept so far, for the prompt."""
@@ -2456,7 +2476,7 @@ class OpenGoalPlanner(LLMPlanner):
                 return Move(instruction=voice.PAY_HOW, detail=voice.PAY_HOW_DETAIL,
                             operations=[], expect=Expectation(), fields=[], actions=actions,
                             question=True, kind="choose")
-        if (choice.action.action == "answer" and not self._doing()
+        if (choice.action.action == "answer" and not self._doing() and not self._compares()
                 and PRICE_ASKED.search(self._task.goal or "")
                 and not getattr(self, "_far_told", False) and self._content is not None
                 and _OPTION_PRICE.search(choice.action.value or "")
@@ -2959,9 +2979,7 @@ class OpenGoalPlanner(LLMPlanner):
             if action.action == "answer":
                 said = (action.value or "").strip()
                 parts = answer_parts(said)
-                ties = [tie(self._content, part)
-                        or ((None, part) if self._compares()
-                            and " ".join(part.split()) in self.remembered else None)
+                ties = [tie(self._content, part) or self._from_evidence(part)
                         for part in parts]
                 if parts and all(t is not None for t in ties):
                     return _Choice(action=action, element=None)  # type: ignore[arg-type]
@@ -3015,6 +3033,16 @@ class OpenGoalPlanner(LLMPlanner):
                 feedback = (f'"{_label(chosen.label)}" opens a picture, not text: its words '
                             "cannot be read or checked. Find the page that states it in text, "
                             "or the address written in what is known about this website.")
+                continue
+            if (action.action == "type" and not (action.value or "").strip()
+                    and not self._doing() and not chosen.is_password
+                    and profilelib.kind_of(_without_icons(chosen.label), chosen.name,
+                                           chosen.input_type) is None):
+                # Live OLX, 2026-11-26: a reading task "typed" nothing into a
+                # price box, and the run waited for the person to type it.
+                log.info("AI choice refused: an empty value on a task that only reads")
+                feedback = ("This task only reads: type a value the task gives, or choose "
+                            "another action. Never leave a box for the person to fill.")
                 continue
             if (action.action == "type" and not self._doing()
                     and not _is_search(chosen) and not chosen.is_password
