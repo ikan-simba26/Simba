@@ -10184,3 +10184,20 @@ the passport fee, the Railways search and booking to the sign-in, and an unfamil
 latest run of each passed with a right answer. The marketplaces vary from run to run: PakWheels
 gave a good comparison once in three, OLX a right-shaped answer once in three (and that one was
 wrong), Daraz none. "Shape" passes are upper bounds.
+
+**Regression gate on the 26 Nov code.** Backend + tools in 4 parallel shards: **2,035 passed, 4
+failed, 4 skipped** (21 min). The four: `test_trip_answers` (the no-quota launch expected the
+keyword fallback that decision (a) removed; rewritten, and it found a used-up quota said as "too
+slow", fixed; 57 of 57 after); `test_live_check` (pakwheels-compare's pattern matched "cars" in its
+own goal; patterns now need an amount; 41 passed with the next two); `test_basetemp` (fails only
+under the shard runner; passes alone); `test_electron_stack` (a host test that runs when a SIMBA
+window is up: it was, held at the Railways help-me step, which places and zooms the site view; not
+re-run). Frontend after `npm run build`, 3 shards: 757 passed, 20 failed, 5 skipped; the 8 files
+with failures alone: **466 passed, 0 failed** (17 min): all contention.
+
+**Packaged app** (`tools/build_installer.py`, 316 s, `SIMBA-Setup-0.0.1.exe` 199.8 MB, unsigned;
+`.scratch/packaged_check.py`, profile under `.scratch`): home in 9.3 s with both questions; no
+token and another origin refused (403), the overlay's own open; passports-fee PASS (41 s),
+readings-compare PASS (93 s).
+
+**Spent on 26 Nov in all, the packaged app's transcripts included: $1.53 over 113 calls.**
