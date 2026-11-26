@@ -103,6 +103,11 @@
      "expect": "(?i)8,?611\\s?(m|metres|meters)",
      "reject": "(?i)8,?848|everest",
      "checks": "answer", "checked": "2026-11-25",
-     "note": "A site with no site notes and no written plan: the AI planner alone (2026-11-25, the independent review's 'unfamiliar website'). K2's article gives 8,611 m (28,251 ft); Everest's 8,848 is another mountain."}
+     "note": "A site with no site notes and no written plan: the AI planner alone (2026-11-25, the independent review's 'unfamiliar website'). K2's article gives 8,611 m (28,251 ft); Everest's 8,848 is another mountain."},
+    {"name": "readings-compare", "kind": "look-up", "goal": "Find The Alchemist by Paulo Coelho on Readings. Show me the available editions, their prices, and which paperback is cheapest. Don't order anything.", "answers": [], "passes_when": "answer", "expect": ["(?i)alchemist", "(?i)rs\\.?\\s?[\\d,]+"], "checks": "shape", "checked": "2026-11-26", "note": "The comparison goal that was run as an order until 2026-11-26 (task_spec.py). Passes with the editions compared and nothing ordered; prices change, so shape only."},
+    {"name": "pakwheels-compare", "kind": "look-up", "goal": "Compare used Suzuki Alto cars in Lahore on PakWheels by price and model year", "answers": [], "passes_when": "answer", "expect": ["(?i)alto", "(?i)(rs|pkr|lacs?|lakh|crore)"], "checks": "shape", "checked": "2026-11-26", "note": "Listings change by the hour: shape only."},
+    {"name": "olx-compare", "kind": "look-up", "goal": "Compare used laptops under 80,000 in Lahore on OLX", "answers": [], "passes_when": "answer", "expect": ["(?i)rs"], "checks": "shape", "checked": "2026-11-26", "note": "Listings change by the hour: shape only."},
+    {"name": "toscrape-compare", "kind": "look-up", "goal": "On books.toscrape.com, compare the books in the Poetry category and tell me which one is cheapest", "answers": [], "passes_when": "answer", "expect": ["£"], "checks": "shape", "checked": "2026-11-26", "note": "A website the catalogue does not list: the unfamiliar-site check. A public site built to be read by programs."},
+    {"name": "daraz-compare", "kind": "look-up", "goal": "Compare Casio men's wrist watches on daraz.pk and tell me the cheapest", "answers": [], "passes_when": "answer", "expect": ["(?i)casio", "(?i)rs"], "checks": "shape", "checked": "2026-11-26", "note": "Not in the catalogue. Daraz may challenge automated browsers; a check page is recorded as such."}
   ]
 }

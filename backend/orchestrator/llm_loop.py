@@ -1230,7 +1230,7 @@ _AMOUNT_IN_SENTENCE = re.compile(r"(?:rs\.?|pkr|\$|usd)\s?\d[\d,]*(?:\.\d+)?", r
 
 
 def answer_sentence(value: str, sentence: str | None, goal: str,
-                    page: str = "") -> str | None:
+                    page: str = "", evidence: str = "") -> str | None:
     """The model's one sentence giving the answer, if it can be trusted with
     it: it holds the value exactly as the page says it, is one short sentence,
     and has no number in it that is neither in the value, nor in the goal, nor
@@ -1246,7 +1246,9 @@ def answer_sentence(value: str, sentence: str | None, goal: str,
     if (not words or any(part not in words for part in parts) or len(words) > longest
             or "http" in words.lower()):
         return None
-    allowed = " ".join(answer_parts(value)) + " " + goal
+    # `evidence`: a comparison's options, each value checked on the page it was
+    # read from (2026-11-26): their amounts may be named beside the answer.
+    allowed = " ".join(answer_parts(value)) + " " + goal + " " + evidence
     shown = set(re.findall(r"\d[\d,.]*\d|\d", page or ""))
     # But never another amount of money (2026-11-25, live Readings: "Rs.2065,
     # down from Rs.2295" put the crossed-out price beside the price): an amount
@@ -1810,8 +1812,9 @@ class OpenGoalPlanner(LLMPlanner):
         except Exception:  # noqa: BLE001 - no list here
             return
         spec = self._task.spec
-        about = cards_about(found, f"{self._task.goal} {spec.item or ''}",
-                            await self._site_words())
+        # On what is looked for alone (2026-11-26, live Readings): the goal's
+        # "paperback" matched every paperback on the page.
+        about = cards_about(found, spec.item or self._task.goal, await self._site_words())
         for card in about:
             self._keep(card.name, [("Price", card.price)] if card.price else [])
 
@@ -1825,15 +1828,19 @@ class OpenGoalPlanner(LLMPlanner):
             lines.append(f"{number}. {kept['Option']}" + (f" — {facts}" if facts else ""))
         return "\n\nCollected so far (checked on the website's pages):\n" + "\n".join(lines)
 
-    def _comparison(self) -> list[Finding] | None:
+    def _comparison(self, chosen: str = "") -> list[Finding] | None:
         """The options kept, as rows for the closing screen: one column per
-        fact, in the order first seen, "" where a page did not show it."""
+        fact, in the order first seen, "" where a page did not show it; the
+        option the answer chose first, the rest in the order they were read."""
         if len(self.options) < 2:
             return None
+        kept_all = list(self.options.values())
+        first = [k for k in kept_all if _plain(k["Option"]) == _plain(chosen)]
+        kept_all = first + [k for k in kept_all if k not in first]
         columns: list[str] = []
-        for kept in self.options.values():
+        for kept in kept_all:
             columns.extend(k for k in kept if k not in columns)
-        rows = [[kept.get(c, "") for c in columns] for kept in self.options.values()]
+        rows = [[kept.get(c, "") for c in columns] for kept in kept_all]
         findings = []
         for index, column in enumerate(columns):
             values = [row[index] for row in rows if row[index]]
@@ -2021,7 +2028,7 @@ class OpenGoalPlanner(LLMPlanner):
                               values=values)
         self.answer_sentence = sentence
         self.answer_findings = None
-        table = self._comparison() if self._compares() else None
+        table = self._comparison(values[0] if values else "") if self._compares() else None
         if table is not None:
             # The options side by side, under the sentence that compares them
             # (2026-11-26). Every value was on a page of the website when kept.
@@ -2515,7 +2522,7 @@ class OpenGoalPlanner(LLMPlanner):
                 # pages: their values are evidence too (2026-11-26).
                 sentence = answer_sentence(
                     said, choice.action.reasoning, self._task.goal,
-                    (self._content.text if self._content else "") + "\n" + self._collected())
+                    self._content.text if self._content else "", evidence=self._collected())
             if not self._ask_answer:
                 # The page says it, word for word (`_choose`): the run ends
                 # with it, as a built-in task ends with what it read.

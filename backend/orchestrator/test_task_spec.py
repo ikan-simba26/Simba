@@ -178,3 +178,24 @@ def test_a_comparison_never_asks_which_one_and_states_its_rules():
     order = _planner(spec(mode="transact", changes_allowed=True, forbidden=[], compare_by=None))
     assert not order._compares()
     assert "This task compares" not in order._system()
+
+
+def test_a_comparisons_sentence_may_name_the_other_options_amounts():
+    from backend.orchestrator.llm_loop import answer_sentence
+
+    said = "The alchemist (Translation) | Rs.1660"
+    sentence = ("The cheapest paperback is The alchemist (Translation) at Rs.1660, compared "
+                "with The alchemist at Rs.2065.")
+    # Alone, another amount is refused, as before (2026-11-25).
+    assert answer_sentence(said, sentence, ALCHEMIST, "") is None
+    # With the options read on the website's pages, it may be named.
+    evidence = "1. The alchemist — Price: Rs.2065"
+    assert answer_sentence(said, sentence, ALCHEMIST, "", evidence=evidence) == sentence
+
+
+def test_the_option_the_answer_chose_is_the_first_row():
+    planner = _planner(spec())
+    planner._keep("The alchemist", [("Price", "Rs.2065")])
+    planner._keep("The alchemist (Translation)", [("Price", "Rs.1660")])
+    table = planner._comparison("The alchemist (Translation)")
+    assert table[0].rows[0][0] == "The alchemist (Translation)"
