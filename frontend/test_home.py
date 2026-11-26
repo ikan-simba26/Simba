@@ -276,7 +276,7 @@ def test_the_greeting_says_the_time_of_day_and_asks_where(
     # A small greeting over the one question (2026-11-17).
     assert page.get_by_test_id("greeting").inner_text().strip().startswith(greeting)
     assert page.get_by_role("heading").count() >= 0
-    assert page.get_by_text("What would you like to do?", exact=True).is_visible()
+    assert page.get_by_text("What would you like SIMBA to do?", exact=True).is_visible()
 
 
 def test_the_example_is_something_simba_does(

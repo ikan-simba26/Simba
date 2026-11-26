@@ -445,6 +445,61 @@ function AskBox({ lead, autoFocus, leadWhenShort = true }:
   );
 }
 
+/** A reply's heading, the person's words under it, and what to do next. */
+function ReplyShell({ heading, goal, testid, children }: {
+  heading: string; goal: string; testid: string; children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-10 short:gap-6" data-testid={testid}>
+      <div className="flex flex-col gap-5 short:gap-3">
+        <h1 className="text-display font-display font-normal tracking-[-0.01em] text-ink
+                       short:text-heading">
+          {heading}
+        </h1>
+        {goal && (
+          <p className="flex flex-wrap items-baseline gap-x-3 border-l-4 border-tint pl-4">
+            <span className="text-small font-medium text-soft">{REPLY.youAsked}</span>
+            <span className="text-lead text-ink">{goal}</span>
+          </p>
+        )}
+      </div>
+      <div className="flex flex-col gap-4">{children}</div>
+    </div>
+  );
+}
+
+/** The AI is set up but could not read the goal (2026-11-26): why, plainly,
+ *  with the setup and a second try; nothing was opened. */
+function AiFailed() {
+  const { reply, startTask, startOver, openWelcome } = useStore();
+  if (!reply) return null;
+  const kind = reply.reason ?? "";
+  const [heading, detail] = kind === "ai_key" ? [REPLY.aiKey, REPLY.aiKeyDetail]
+    : kind === "ai_model" ? [REPLY.aiModel, REPLY.aiModelDetail]
+    : [REPLY.aiSlow, REPLY.aiSlowDetail];
+  const settings = kind === "ai_key" || kind === "ai_model";
+  return (
+    <ReplyShell heading={heading} goal={reply.goal} testid="ai-failed">
+      <p className="text-lead text-ink short:text-body">{detail}</p>
+      <div className="flex flex-wrap items-center gap-4">
+        {settings ? (
+          <Button size="md" wide={false} data-testid="set-up-ai"
+                  onClick={() => { startOver(); openWelcome(); }}>
+            {REPLY.setUpAi}
+          </Button>
+        ) : (
+          <Button size="md" wide={false} data-testid="try-again"
+                  onClick={() => startTask(reply.goal, undefined, undefined, undefined,
+                                           reply.site ?? undefined)}>
+            {REPLY.tryAgain}
+          </Button>
+        )}
+        <Button variant="secondary" size="md" wide={false} onClick={startOver}>{ONWARD}</Button>
+      </div>
+    </ReplyShell>
+  );
+}
+
 /* ---------------------------------------------------------------- reply */
 
 /**
@@ -458,11 +513,45 @@ function AskBox({ lead, autoFocus, leadWhenShort = true }:
  * they typed.
  */
 function Reply() {
-  const { reply, startTask, sites, setTeachOpen, startOver, ai, openWelcome } = useStore();
+  const { reply, startTask, sites, setTeachOpen, startOver, ai, openWelcome,
+          chooseSiteFor } = useStore();
   if (!reply) return null;
   // No AI set up (2026-11-25, a fresh install whose welcome was skipped): the
   // reason a website goal cannot run, said as it is, with the way to fix it.
   const noAi = reply.kind === "not_yet" && ai !== null && ai !== undefined && !ai.configured;
+  // Set up, but it could not read the goal (2026-11-26): why, and the way on.
+  const aiFailed = reply.reason?.startsWith("ai_") ? reply.reason : null;
+  if (aiFailed) return <AiFailed />;
+  // A task that needs a website and named none (2026-11-26).
+  if (reply.reason === "needs_site") {
+    return (
+      <ReplyShell heading={REPLY.needsSite} goal={reply.goal} testid="needs-site">
+        <p className="text-lead text-ink short:text-body">{REPLY.needsSiteDetail}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button size="md" wide={false} data-testid="choose-site"
+                  onClick={() => chooseSiteFor(reply.goal)}>
+            {REPLY.chooseSite}
+          </Button>
+          <Button variant="secondary" size="md" wide={false} onClick={startOver}>{ONWARD}</Button>
+        </div>
+      </ReplyShell>
+    );
+  }
+  // The goal could not be read clearly: the one question, and the goal kept.
+  if (reply.reason === "unclear") {
+    return (
+      <ReplyShell heading={reply.question ?? REPLY.clarify} goal={reply.goal} testid="unclear">
+        <p className="text-lead text-ink short:text-body">{REPLY.unclearDetail}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button size="md" wide={false} data-testid="say-again"
+                  onClick={() => chooseSiteFor(reply.goal)}>
+            {REPLY.sayAgain}
+          </Button>
+          <Button variant="secondary" size="md" wide={false} onClick={startOver}>{ONWARD}</Button>
+        </div>
+      </ReplyShell>
+    );
+  }
 
   const heading =
     reply.kind === "greeting" ? REPLY.greeting

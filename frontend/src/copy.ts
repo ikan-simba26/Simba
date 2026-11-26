@@ -90,7 +90,14 @@ export const HOME = {
       : "Good evening";
     return name ? `${word}, ${name}` : word;
   },
-  question: "What would you like to do?",
+  question: "What would you like SIMBA to do?",
+  /** The first screen's second question, with a box of its own (2026-11-26):
+   *  the task box no longer finds websites. A lead-in. */
+  whichSite: "Which website would you like to use?",
+  sitePlaceholder: "Search the websites below, or type an address",
+  /** Under the website box, once a task is typed. */
+  pickForTask: "Choose a website below, or type its address.",
+  chosenFor: (where: string) => `I'll do it on ${where}.`,
   examplePlaceholder: "For example: trains from Lahore to Karachi tomorrow",
   pickSite: "Or pick a website",
   /** Under the heading (2026-11-18, B2): any address works; the listed ones are tried. */
@@ -495,6 +502,23 @@ export const REPLY = {
   /** Above the cards after a refusal, when the list of websites is there
    *  (2026-11-13): the same height as "Here's what I can do". A lead-in. */
   canDoOrWhere: "Tell me the website, or choose one of these",
+  /** A task that needs a website and named none (2026-11-26): the person
+   *  chooses one, and what they asked is kept. */
+  needsSite: "Which website should I use for this?",
+  needsSiteDetail: "Choose one on the first screen, or type its address there. I've kept what you asked.",
+  chooseSite: "Choose a website",
+  /** The goal could not be read clearly (2026-11-26): the model's one question
+   *  is the heading; this is under it. */
+  unclearDetail: "Tell me again in a few more words.",
+  sayAgain: "Say it again",
+  /** The AI is set up but could not read the goal (2026-11-26), by why. */
+  aiKey: "My AI helper's service refused the request.",
+  aiKeyDetail: "Its key or its credit needs checking in my settings. Nothing was opened or changed.",
+  aiModel: "My AI helper is set to a model its service doesn't offer.",
+  aiModelDetail: "Choose another model in my settings. Nothing was opened or changed.",
+  aiSlow: "My AI helper didn't answer in time.",
+  aiSlowDetail: "Nothing was opened or changed. Please try again.",
+  tryAgain: "Try again",
 } as const;
 
 /* ---------------------------------------------------------------- status */

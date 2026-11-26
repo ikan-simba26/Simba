@@ -23,7 +23,7 @@
  * read as "SIMBA does three things".
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { CatalogueSite, CatalogueTask, FlowName, PastGoal } from "@shared/schema";
 
@@ -133,12 +133,32 @@ function runTask(site: CatalogueSite, task: CatalogueTask): void {
   }
 }
 
+/**
+ * The first screen's two questions, each with its own box (2026-11-26): what
+ * to do, and on which website. Until then one box did both: it filtered the
+ * websites as it was typed in, so a task typed into it hid every card. Now the
+ * task box only takes the task; the website box finds a card or takes an
+ * address; and a card pressed with a task typed is chosen for it, with the
+ * task kept. With no task typed, a card opens that website's own screen, as
+ * before.
+ */
 function Where() {
-  const { sites, genres, profile, chooseSite, startTask } = useStore();
+  const { sites, genres, profile, chooseSite, startTask, draftGoal } = useStore();
   const [hour] = useState(() => new Date().getHours());
+  const [goal, setGoal] = useState(draftGoal ?? "");
   const [typed, setTyped] = useState("");
+  const [picked, setPicked] = useState<CatalogueSite | null>(null);
   const [all, setAll] = useState(false);
   const box = useRef<HTMLInputElement>(null);
+  const siteBox = useRef<HTMLInputElement>(null);
+  // A goal brought back to choose its website (`chooseSiteFor`): kept here,
+  // and the website box is where the person goes next.
+  useEffect(() => {
+    if (draftGoal) {
+      useStore.setState({ draftGoal: null });
+      siteBox.current?.focus();
+    }
+  }, [draftGoal]);
   const words = typed.trim().toLowerCase();
   const matches = (site: CatalogueSite) =>
     !words || site.name.toLowerCase().includes(words)
@@ -178,19 +198,32 @@ function Where() {
     }
   }
 
+  const said = goal.trim();
+  // The website the task will run on: the card chosen, the one card the
+  // website box found, or the address typed in it.
+  const target = picked ?? (words && !address && found.length === 1 ? found[0] : null);
+  const where = target?.address ?? (address ? typed.trim() : null);
+
   const go = () => {
-    if (!words) {
-      box.current?.focus();
+    if (!said) {
+      // No task yet: a website chosen opens its own screen, as before.
+      if (target) chooseSite(target.id);
+      else if (address) chooseSite(ANOTHER, typed.trim());
+      else box.current?.focus();
       return;
     }
-    if (address) {
-      chooseSite(ANOTHER, typed.trim());
-    } else if (found.length === 1) {
-      chooseSite(found[0].id);
-    } else {
-      // Not one website's name: something to do, routed as it always was.
-      startTask(typed.trim());
+    // A task with no website: sent as it is. SIMBA's built-in tasks need none;
+    // any other is answered with the websites to choose from, the task kept.
+    startTask(said, undefined, undefined, undefined, where ?? undefined);
+  };
+
+  /** A card pressed: chosen for the task typed, or its screen when none is. */
+  const pick = (site: CatalogueSite) => {
+    if (!said) {
+      chooseSite(site.id);
+      return;
     }
+    setPicked(picked?.id === site.id ? null : site);
   };
 
   return (
@@ -203,24 +236,42 @@ function Where() {
                           short:text-title">
           {HOME.question}
         </label>
-        <div className="flex items-stretch gap-3">
-          <input id="home-goal" ref={box} data-testid="ask-goal"
-                 className="simba-field min-h-16 min-w-0 flex-1 rounded-xl px-5 text-small
-                            text-ink short:min-h-14"
-                 style={{ borderColor: "var(--accent)", borderWidth: 2 }}
-                 value={typed} onChange={(event) => setTyped(event.target.value)}
-                 onKeyDown={(event) => event.key === "Enter" && go()}
-                 placeholder={HOME.examplePlaceholder} aria-label={HOME.askHeading} />
-          {/* Always strong, and always there: "Go" to the one website found or to an
-              address, "Start" for anything else. Pressed with nothing typed it takes
-              the person to the box (it was faint, and looked switched off). */}
-          <button type="button" onClick={go} aria-disabled={!words} data-testid="home-go"
-                  className="flex min-h-16 shrink-0 items-center gap-2 rounded-xl bg-accent px-8
-                             text-small font-semibold text-accent-ink shadow-lift transition-colors
-                             hover:bg-accent-hover active:translate-y-px short:min-h-14 short:px-6">
-            {words && (address || found.length === 1) ? HOME.go : HOME.start}
-            <span aria-hidden><ChevronIcon /></span>
-          </button>
+        <input id="home-goal" ref={box} data-testid="ask-goal"
+               className="simba-field min-h-16 min-w-0 rounded-xl px-5 text-small
+                          text-ink short:min-h-14"
+               style={{ borderColor: "var(--accent)", borderWidth: 2 }}
+               value={goal} onChange={(event) => setGoal(event.target.value)}
+               onKeyDown={(event) => event.key === "Enter" && go()}
+               placeholder={HOME.examplePlaceholder} aria-label={HOME.askHeading} />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="home-site" className="text-small font-medium text-soft">
+            {HOME.whichSite}
+          </label>
+          <div className="flex items-stretch gap-3">
+            <input id="home-site" ref={siteBox} data-testid="ask-site"
+                   className="simba-field min-h-14 min-w-0 flex-1 rounded-xl px-5 text-small text-ink
+                              short:min-h-12"
+                   value={typed}
+                   onChange={(event) => { setTyped(event.target.value); setPicked(null); }}
+                   onKeyDown={(event) => event.key === "Enter" && go()}
+                   placeholder={picked ? picked.name : HOME.sitePlaceholder}
+                   aria-describedby="home-site-chosen" />
+            {/* Always strong, and always there: pressed with nothing to do yet it
+                opens the website chosen, or takes the person to the task box. */}
+            <button type="button" onClick={go} aria-disabled={!said && !target && !address}
+                    data-testid="home-go"
+                    className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl bg-accent px-8
+                               text-small font-semibold text-accent-ink shadow-lift transition-colors
+                               hover:bg-accent-hover active:translate-y-px short:min-h-12 short:px-6">
+              {said ? HOME.start : (target || address) ? HOME.go : HOME.start}
+              <span aria-hidden><ChevronIcon /></span>
+            </button>
+          </div>
+          <p id="home-site-chosen" className="min-h-5 text-small text-soft" role="status"
+             data-testid="site-chosen-for-task">
+            {said ? (target ? HOME.chosenFor(target.name) : address ? HOME.chosenFor(typed.trim())
+                     : HOME.pickForTask) : ""}
+          </p>
         </div>
         {chips.length > 0 && (
           <ul className="flex flex-wrap gap-2.5" data-testid="chips">
@@ -287,16 +338,20 @@ function Where() {
                          className="flex flex-col gap-2">
                   <p className="text-small font-semibold text-soft">{genre}</p>
                   <div className="grid grid-cols-3 gap-3.5 short:gap-2.5">
-                    {inGenre.map((site) => <SiteCard key={`${genre}-${site.id}`} site={site} />)}
+                    {inGenre.map((site) => <SiteCard key={`${genre}-${site.id}`} site={site}
+                                                     onPick={pick} chosen={target?.id === site.id} />)}
                   </div>
                 </section>
               ))}
-              <div className="grid grid-cols-3 gap-3.5"><AnotherCard /></div>
+              <div className="grid grid-cols-3 gap-3.5">
+                <AnotherCard onPick={said ? () => siteBox.current?.focus() : undefined} />
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-3.5 short:gap-2.5" data-testid="site-grid">
-              {shown.map((site) => <SiteCard key={site.id} site={site} />)}
-              <AnotherCard />
+              {shown.map((site) => <SiteCard key={site.id} site={site} onPick={pick}
+                                             chosen={target?.id === site.id} />)}
+              <AnotherCard onPick={said ? () => siteBox.current?.focus() : undefined} />
             </div>
           )}
         </section>
@@ -310,12 +365,17 @@ const CARD =
   + "transition-[box-shadow,border-color,transform] duration-200 hover:border-accent/50 "
   + "hover:shadow-lift active:translate-y-px short:min-h-[68px] short:gap-2.5 short:p-2.5";
 
-/** A website: its mark, its name, and what kind it is in a word. */
-function SiteCard({ site }: { site: CatalogueSite }) {
+/** A website: its mark, its name, and what kind it is in a word. Chosen for
+ *  the task typed, it is ringed and says so (`aria-pressed`). */
+function SiteCard({ site, onPick, chosen = false }: {
+  site: CatalogueSite; onPick?: (site: CatalogueSite) => void; chosen?: boolean;
+}) {
   const chooseSite = useStore((state) => state.chooseSite);
   return (
     <button type="button" data-testid="site" title={hostOf(site.address)} aria-label={site.name}
-            onClick={() => chooseSite(site.id)} className={`${CARD} border-line`}>
+            aria-pressed={onPick ? chosen : undefined} data-chosen={chosen || undefined}
+            onClick={() => (onPick ? onPick(site) : chooseSite(site.id))}
+            className={`${CARD} ${chosen ? "border-accent ring-2 ring-accent" : "border-line"}`}>
       <SiteIcon address={site.address} name={site.name} genre={site.genre} size={44} calm />
       <span className="flex min-w-0 flex-col">
         {/* Without a name's aside in brackets, which the kind already says: "(practice copy)". */}
@@ -336,11 +396,13 @@ function SiteCard({ site }: { site: CatalogueSite }) {
   );
 }
 
-/** For a website that is not among the cards: its address, typed. */
-function AnotherCard() {
+/** For a website that is not among the cards: its address, typed. With a task
+ *  typed, the website box takes the address, so the task is kept. */
+function AnotherCard({ onPick }: { onPick?: () => void }) {
   const chooseSite = useStore((state) => state.chooseSite);
   return (
-    <button type="button" data-testid="another-site" onClick={() => chooseSite(ANOTHER)}
+    <button type="button" data-testid="another-site"
+            onClick={() => (onPick ? onPick() : chooseSite(ANOTHER))}
             className={`${CARD} border-2 border-dashed border-edge bg-transparent`}>
       <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-tint
                                    text-accent short:h-10 short:w-10">

@@ -218,10 +218,10 @@ def card(page: Page, name: str):
 
 
 def another(page: Page, address: str = "") -> None:
-    """A website that is not a card: its address typed in the one box, then Go,
-    which opens the second screen (the "Another website" button went on
-    2026-11-16: the box does that, and the button said the same thing twice)."""
-    page.get_by_test_id("ask-goal").fill(address or "gov.uk")
+    """A website that is not a card: its address typed in the website box, then
+    Go, which opens the second screen. The website box has been its own since
+    2026-11-26; the task box no longer finds websites."""
+    page.get_by_test_id("ask-site").fill(address or "gov.uk")
     page.get_by_test_id("home-go").click()
     page.get_by_test_id("home-there").wait_for()
     if address:
@@ -250,7 +250,7 @@ def test_the_first_screen_asks_what_to_do_and_every_website_is_a_card_that_fits(
     the last) and "See all N" for the full list by kind."""
     page = home(browser, overlay, backend, size, pages)
     width, height, _ = SIZES[size]
-    assert page.get_by_text("What would you like to do?", exact=True).is_visible()
+    assert page.get_by_text("What would you like SIMBA to do?", exact=True).is_visible()
     assert page.get_by_test_id("another-site").is_visible()
 
     # A few cards first, one from each kind in turn, then all of them by kind.
@@ -425,24 +425,45 @@ def test_any_website_typed_beside_the_box_is_sent_as_typed(
     assert backend.sent("task.start")[-1]["site"] == "lums.edu.pk"
 
 
-def test_an_address_typed_in_the_first_box_goes_to_that_website(
+def test_an_address_typed_in_the_website_box_goes_to_that_website(
         browser, overlay, backend, pages):  # noqa: F811
     page = home(browser, overlay, backend, "100%", pages)
-    page.get_by_role("textbox", name=BOX).fill("lums.edu.pk")
+    page.get_by_test_id("ask-site").fill("lums.edu.pk")
     page.get_by_test_id("home-go").click()
     page.get_by_test_id("home-there").wait_for()
     assert page.get_by_test_id("ask-where").input_value() == "lums.edu.pk"
     assert backend.sent("task.start") == []
 
 
-def test_a_name_typed_in_the_first_box_finds_its_card(browser, overlay, backend, pages):  # noqa: F811
+def test_a_name_typed_in_the_website_box_finds_its_card(browser, overlay, backend, pages):  # noqa: F811
     page = home(browser, overlay, backend, "100%", pages)
-    page.get_by_role("textbox", name=BOX).fill("wiki")
+    page.get_by_test_id("ask-site").fill("wiki")
     assert [b.get_attribute("aria-label") for b in page.get_by_test_id("site").all()] == [
         "Wikipedia"]
     page.keyboard.press("Enter")
     page.get_by_test_id("home-there").wait_for()
     assert "Wikipedia" in page.get_by_test_id("site-chosen").inner_text()
+
+
+def test_a_task_typed_hides_no_website_and_a_card_is_chosen_for_it(
+        browser, overlay, backend, pages):  # noqa: F811
+    """The task box only takes the task (2026-11-26): typing one hid every card
+    while the box also searched the websites. A card pressed with a task typed
+    is chosen for it, and Start runs the task there."""
+    page = home(browser, overlay, backend, "100%", pages)
+    before = page.get_by_test_id("site").count()
+    page.get_by_role("textbox", name=BOX).fill("Compare used laptops under 80,000 in Lahore")
+    assert page.get_by_test_id("site").count() == before
+    card = page.get_by_test_id("site").first
+    host = card.get_attribute("title")
+    card.click()
+    assert card.get_attribute("aria-pressed") == "true"
+    assert page.get_by_test_id("home-there").count() == 0
+    page.get_by_test_id("home-go").click()
+    page.wait_for_timeout(500)
+    sent = backend.sent("task.start")[-1]
+    assert sent["goal"] == "Compare used laptops under 80,000 in Lahore"
+    assert host in sent["site"]
 
 
 def test_with_no_website_nothing_extra_is_sent(browser, overlay, backend, pages):  # noqa: F811

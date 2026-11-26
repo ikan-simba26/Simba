@@ -328,6 +328,14 @@ interface Store {
   /** The address typed on the first screen, carried to "Another website". */
   anotherAddress: string | null;
   /**
+   * A goal typed with no website that needs one (2026-11-26): kept on the
+   * first screen's task box while the person chooses where, so it is never
+   * typed twice.
+   */
+  draftGoal: string | null;
+  /** Back to the first screen with this goal kept, to choose its website. */
+  chooseSiteFor: (goal: string) => void;
+  /**
    * The website the task on screen is on (2026-11-14), for the answer's
    * heading: its name, address and kind. From the website chosen, the address
    * typed, or — for a built-in task or one of the person's own — the listed
@@ -628,6 +636,7 @@ export const useStore = create<Store>((set, get) => {
     genres: [],
     chosenSite: null,
     anotherAddress: null,
+    draftGoal: null,
     taskSite: null,
     addSiteOpen: false,
     addingSite: false,
@@ -715,6 +724,10 @@ export const useStore = create<Store>((set, get) => {
       ...(open ? { welcomeOpen: false, reply: null, addSiteOpen: false } : {}) }),
 
     chooseSite: (id, address) => set({ chosenSite: id, anotherAddress: address ?? null }),
+    chooseSiteFor: (goal) => {
+      get().startOver();
+      set({ draftGoal: goal });
+    },
 
     setUpAi: (setup) => {
       set({ aiChecking: true });
