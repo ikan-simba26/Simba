@@ -269,6 +269,31 @@ SETTLE_JS = """() => {
 }"""
 
 
+#: How long a website's Pay may take to open the payment company's page.
+PAY_OPENS_S = 20.0
+
+
+async def left_for_payment(page: Page, limit_s: float = PAY_OPENS_S) -> bool:
+    """After a live press of Pay, wait for the payment company's page
+    (2026-11-29, live Pakistan Railways: Pay asks the website's server for the
+    payment link and opens it about two seconds later; the page was read at
+    once, still the website's, and the run stopped as "can't confirm" while
+    JazzCash's page was arriving). Until the address leaves the website, or the
+    website says something (a refusal), never past `limit_s`. Whether it did."""
+    start = safety.site_of(page.url)
+    started = time.monotonic()
+    while time.monotonic() - started < limit_s:
+        if safety.site_of(page.url) != start:
+            log.info("payment page opened after %.1fs", time.monotonic() - started)
+            await settled(page)
+            return True
+        if await site_messages(page):
+            return False
+        await asyncio.sleep(0.5)
+    log.info("payment page did not open within %.0fs", limit_s)
+    return False
+
+
 async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
     """Wait until a page has stopped arriving: loaded, and with as many things
     to use and as much text as it had a moment ago, twice running. Returns the
@@ -4087,6 +4112,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         ask_next = False
         last_press = pressed(move) if any(o.kind == "click" for o in move.operations) else ""
         if move.changes:
+            if live and PAY_WORDS.search(last_press):
+                await left_for_payment(page)
             awaiting = pressed(move)
             awaiting_unknown = asked_unknown
             awaiting_from = before

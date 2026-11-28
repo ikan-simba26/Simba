@@ -1856,6 +1856,19 @@ class OpenGoalPlanner(LLMPlanner):
         self._rail_asked = False
         self._rail_way: rail_checkout.Way | None = None
         self._rail_way_taken = False
+        # The class dialog by code (2026-11-29, `rail_checkout.class_dialog`).
+        self._rail_classes: dict[str, rail_checkout.SeatClass] = {}
+        self._rail_class: rail_checkout.SeatClass | None = None
+        self._rail_class_asked = False
+        self._rail_class_done: str | None = None
+        self._rail_confirms = 0
+        # An unpaid order in the way (2026-11-29): None, "open" (its list is
+        # being opened), "asked", "cancel" (the person said to); at most once.
+        self._rail_unpaid: str | None = None
+        self._rail_resume: str | None = None
+        self._rail_orders: dict[str, rail_checkout.UnpaidOrder] = {}
+        self._rail_to_cancel: rail_checkout.UnpaidOrder | None = None
+        self._rail_cancelled = 0
         #: The way to pay the person chose when the goal's could not be found
         #: (2026-11-28); and whether the page's "Change" was pressed to look.
         self._way_by_person: str | None = None
@@ -2457,6 +2470,16 @@ class OpenGoalPlanner(LLMPlanner):
     def answered(self, action_id: str, values: dict) -> None:  # noqa: ARG002
         """The person's answer to "Is this what you wanted?", or to "How do you
         want to pay?"."""
+        if action_id in self._rail_orders:
+            self._rail_to_cancel = self._rail_orders[action_id]
+            self._rail_orders = {}
+            self._rail_unpaid = "cancel"
+            return
+        if action_id in self._rail_classes:
+            self._rail_class = self._rail_classes[action_id]
+            self._rail_classes = {}
+            self._new_facts.append(Detail(label=voice.FACT_CLASS, value=self._rail_class.name))
+            return
         if action_id in self._rail_ways:
             self._rail_way = self._rail_ways[action_id]
             self._rail_ways = {}
@@ -2503,9 +2526,13 @@ class OpenGoalPlanner(LLMPlanner):
                 self._new_facts.append(Detail(label=voice.FACT_CHOSEN, value=label))
                 return
             self._named_chosen = chosen
-            self._new_facts.append(Detail(
-                label=voice.short_name(self._site_question.rstrip("? ")) or voice.FACT_CHOSEN,
-                value=label))
+            named = voice.short_name(self._site_question.rstrip("? ")) or voice.FACT_CHOSEN
+            # A class chosen from the page's buttons (2026-11-29, live Railways:
+            # "Economy is sold out; AC Lower, or cancel?" answered AC Lower, and
+            # the final screen still held the goal's economy): the person's class.
+            if contract.names_class(label) and not contract.is_class_label(named):
+                named = voice.FACT_CLASS
+            self._new_facts.append(Detail(label=named, value=label))
             return
         if action_id in self._site_options:
             chosen = self._site_options[action_id]
@@ -2635,6 +2662,29 @@ class OpenGoalPlanner(LLMPlanner):
         if self.page is not None and self._stalled:
             said = list(dict.fromkeys([*await flashed_messages(self.page),
                                        *await site_messages(self.page)]))[:3]
+        if self.page is not None and rail_checkout.on_railways(self.page.url):
+            rail_checkout.watch_buy_check(self.page)
+            if rail_checkout.has_unpaid_order(self.page):
+                # One unpaid order at a time (2026-11-29, live: "E0109"): the
+                # class dialog's Confirm does nothing, silently, until it is
+                # paid or cancelled. Pressing again does not change it. Once a
+                # run, the person may have it cancelled (`_rail_unpaid_step`).
+                log.info("AI planner: Railways refuses a booking while an order is unpaid")
+                if self._rail_cancelled == 0 and self._doing():
+                    self._rail_resume = self.page.url
+                    self._rail_unpaid = "open"
+                    return Move(instruction=voice.RAIL_CANCEL_OPENING, detail="",
+                                operations=[Operation("open", Target("page", voice.RAIL_CANCEL_OPENING),
+                                                      value=rail_checkout.UNDONE_URL)],
+                                expect=Expectation(), fields=[],
+                                actions=voice.actions(voice.GO_AHEAD), safe=True,
+                                doing=voice.RAIL_CANCEL_OPENING, kind="read")
+                self.stuck_reason = voice.rail_unpaid_order(
+                    *await rail_checkout.order_rules(self.page))
+                return None
+            unpaid = await self._rail_unpaid_step()
+            if unpaid is not None or self.stuck_reason is not None:
+                return unpaid
         if (self.page is not None and rail_checkout.on_railways(self.page.url)
                 and any(rail_checkout.NO_TRAINS_WORDS.search(text) for text in said)):
             # The website's own "No Train Information" after a search: the
@@ -2665,7 +2715,9 @@ class OpenGoalPlanner(LLMPlanner):
             self._cart_fix_due = False
             return self._cart_question(None, carry_on=False)
         rail = await self._railways(elements)
-        if rail is not None or self.stuck_reason == voice.RAIL_WAY_NOT_TAKEN:
+        # Any stop the Railways step said (a way or a class not taken, every
+        # class sold out): said, not handed on to the model (2026-11-29).
+        if rail is not None or self.stuck_reason is not None:
             return rail
         if self._way_due and self._shows_ways_to_pay(elements):
             # Only where the page offers ways to pay, or its Change for them
@@ -3669,6 +3721,9 @@ class OpenGoalPlanner(LLMPlanner):
         model goes on as before."""
         if self.page is None or not self._doing() or not rail_checkout.on_railways(self.page.url):
             return None
+        classes = await rail_checkout.class_dialog(self.page)
+        if classes is not None and not rail_checkout.MILITARY_GOAL.search(self._task.goal or ""):
+            return await self._rail_class_step(elements, classes)
         where = rail_checkout.stage(self.page.url)
         if where == "seat":
             state = await rail_checkout.seats(self.page)
@@ -3702,6 +3757,111 @@ class OpenGoalPlanner(LLMPlanner):
         return Move(instruction=voice.PAY_HOW, detail=voice.rail_pay_detail(shown.time),
                     operations=[], expect=Expectation(), fields=[], actions=actions,
                     question=True, kind="choose")
+
+    async def _rail_unpaid_step(self) -> Move | None:
+        """The unpaid order in the way of a booking (2026-11-29): its list
+        read, the person asked whether to cancel it, with the website's own
+        limit said first; on their word, its own Cancel and "Yes" pressed, and
+        the booking page opened again. None when there is nothing to do."""
+        page = self.page
+        if page is None or self._rail_unpaid is None:
+            return None
+        if self._rail_unpaid == "open" and rail_checkout.on_undone(page.url):
+            orders = await rail_checkout.unpaid_orders(page)
+            minutes, cancels = await rail_checkout.order_rules(page)
+            if not orders:
+                self._rail_unpaid = None
+                self.stuck_reason = voice.rail_unpaid_order(minutes, cancels)
+                return None
+            order = orders[0]
+            self._rail_orders = {order.key: order}
+            self._rail_unpaid = "asked"
+            log.info("AI planner: the person asked whether to cancel an unpaid order")
+            return Move(instruction=voice.RAIL_CANCEL_ASK,
+                        detail=voice.rail_cancel_detail(order.summary or order.order_no,
+                                                        minutes, cancels),
+                        operations=[], expect=Expectation(), fields=[],
+                        actions=[StepAction(id=order.key, label=voice.RAIL_CANCEL_BUTTON,
+                                            kind="primary"), voice.stop_choice()],
+                        question=True, kind="confirm")
+        if self._rail_unpaid == "cancel" and self._rail_to_cancel is not None:
+            order, self._rail_to_cancel = self._rail_to_cancel, None
+            self._rail_unpaid = None
+            self._rail_cancelled += 1
+            if not await rail_checkout.cancel_unpaid(page, order):
+                self.stuck_reason = voice.RAIL_CANCEL_NOT_TAKEN
+                return None
+            self._rail_confirms = 0
+            back = self._rail_resume or rail_checkout.RAILWAYS_BUY_URL
+            return Move(instruction=voice.RAIL_BACK_TO_BOOKING, detail="",
+                        operations=[Operation("open", Target("page", voice.RAIL_BACK_TO_BOOKING),
+                                              value=back)],
+                        expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
+                        safe=True, doing=voice.RAIL_BACK_TO_BOOKING, kind="read")
+        if self._rail_unpaid == "asked":
+            # Asked, and answered with anything but its Cancel: the loop stops on
+            # Stop; anything else is not a yes.
+            self._rail_unpaid = None
+            self.stuck_reason = voice.rail_unpaid_order(*await rail_checkout.order_rules(page))
+        return None
+
+    async def _rail_class_step(self, elements: list[Element],
+                               classes: list[rail_checkout.SeatClass]) -> Move | None:
+        """Pakistan Railways' "Select Seat Type", by code (2026-11-29, live: the
+        model opened the military Rank twice, guessed the class under "Economy
+        sold out", and never learned why Confirm did nothing). The class the
+        goal names, when it is open; otherwise the person chooses among the
+        open ones, with their fares; none open, and the run says so. Then the
+        dialog's own Confirm, which the loop presses and checks (a refusal, such
+        as an order not yet paid, is read in `next_move`). Rank is never
+        touched: it is for the forces only (`MILITARY_GOAL`)."""
+        open_ = [c for c in classes if not c.sold_out]
+        if not open_:
+            log.info("AI planner: every class on this train is sold out")
+            self.stuck_reason = voice.RAIL_ALL_SOLD_OUT
+            return None
+        wanted = contract.class_in(self._task.goal or "")
+        pick: rail_checkout.SeatClass | None = None
+        if self._rail_class is not None:
+            chosen, self._rail_class = self._rail_class, None
+            pick = next((c for c in open_ if c.name == chosen.name), None)
+            if pick is None:
+                self.stuck_reason = voice.RAIL_CLASS_NOT_TAKEN
+                return None
+        elif self._rail_class_done is not None:
+            pick = next((c for c in open_ if c.name == self._rail_class_done), None)
+        elif wanted is not None:
+            pick = next((c for c in open_ if contract.class_in(c.name) == wanted), None)
+        if pick is None:
+            if self._rail_class_asked:
+                return None
+            self._rail_class_asked = True
+            self._rail_classes = {c.key: c for c in open_}
+            actions = [StepAction(id=c.key, label=c.button, kind="primary") for c in open_]
+            actions.append(voice.stop_choice())
+            log.info("AI planner: Railways' classes asked, %d open of %d", len(open_), len(classes))
+            return Move(instruction=voice.RAIL_CLASS_ASK,
+                        detail=voice.rail_class_detail([c.name for c in classes if c.sold_out],
+                                                       wanted),
+                        operations=[], expect=Expectation(), fields=[], actions=actions,
+                        question=True, kind="choose")
+        if not await rail_checkout.pick_class(self.page, pick):
+            self.stuck_reason = voice.RAIL_CLASS_NOT_TAKEN
+            return None
+        if self._rail_class_done is None:
+            if wanted is not None and contract.class_in(pick.name) == wanted:
+                self._new_facts.append(Detail(label=voice.FACT_CLASS, value=pick.name))
+            if pick.fare:
+                self._new_facts.append(Detail(label=voice.FACT_PRICE, value=pick.fare))
+        self._rail_class_done = pick.name
+        # Confirm pressed twice and the dialog still open, with no refusal read:
+        # said, not pressed a third time.
+        self._rail_confirms += 1
+        if self._rail_confirms > 2:
+            self.stuck_reason = voice.RAIL_CLASS_NOT_TAKEN
+            return None
+        return await self._press_rail(elements, rail_checkout.CONFIRM_WORDS,
+                                      f"{pick.name} is chosen; Confirm opens the passenger page.")
 
     async def _press_rail(self, elements: list[Element], words: re.Pattern,
                           reasoning: str) -> Move | None:

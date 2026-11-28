@@ -10434,7 +10434,8 @@ assumed from the card fields SIMBA finds anywhere); Time Pay's address.
 only: 21 files, +445/-168, no handler, prop, state or contract touched.
 
 **What was measured, and how.** The overlay driven in the real Electron window
-(`.un.ps1`, registration replica, hardcoded planner, no API quota spent),
+(`.
+un.ps1`, registration replica, hardcoded planner, no API quota spent),
 read over CDP by `.scratch/measure.py` and `.scratch/measure2.py`. Screenshots
 are of the overlay view only, never the desktop (CLAUDE.md). The machine's
 display is 1280x720 at 150%, so the window content is **1266x632** and the
@@ -10486,3 +10487,28 @@ before merging.**
    tracked capitals; the suggestion chips read as primary buttons; the website
    grid's third column truncated a website's kind to "B...".
 
+## 2026-11-29 (night): Pakistan Railways live to the payment company
+
+Raham at the keyboard, signed in himself, pakrailways.gov.pk, OpenRouter `anthropic/claude-sonnet-5.5`.
+Five live runs, each stop's cause fixed before the next. One order was submitted (left unpaid; the
+website cancels it after 30 minutes). **Nothing was paid.**
+
+| Run (PKT) | Ended at | Calls | Cost |
+|---|---|---|---|
+| 02:27 | railways.gov.pk (information site): "Book E-Ticket" read as booking; the news read as the journey | 1 | $0.025 |
+| 02:30 | economy sold out, AC Lower chosen by the person, seat chosen by code; final check kept "economy" | 13 | $0.162 |
+| 02:36 | OpenRouter 403: the key's own $5 limit (account had credit) | 7 | $0.110 |
+| 02:41 | **final screen, Submit orders, JazzCash card, the website's Pay pressed**; read 1 s later, JazzCash's page arrived at ~3 s: "can't confirm" | 11 | $0.152 |
+| 02:48 | class dialog's Confirm did nothing: the website's check said E0109, the 02:41 order unpaid | 13 | $0.190 |
+
+Then, after the earlier unpaid order was cancelled by Raham, with every fix below:
+
+| 03:28 | **end to end, no error**: signed in; "Which class would you like?" by code, the one open class with its fare; Confirm taken; passenger page; seat by code; Submit orders and Pay each behind a final screen; JazzCash card; **JazzCash's page waited for, 4.1 s**; the help-me card step on onlinepayments.jazzcash.com.pk, the card boxes found and typeable; Raham pressed Don't pay. Rank never opened | 10 | $0.123 |
+
+**$0.76 tonight.** With no AI service, on copies of the website served at its real addresses:
+`test_rail_class_dialog.py` 7 passed (class named and open; sold out, asked among the open ones; no class,
+asked; all sold out; unpaid order cancelled on the person's word and the booking carried on to the
+passenger page; not cancelled); `test_rail_pay_flow.py` with Pay opening the gateway 2.5 s late: 2
+failed without the wait, 2 passed with it. Railways and payment tests together: 43 passed.
+
+**Not shown live:** the unpaid-order cancel (shown on a copy only); a class named in the goal; "Pay now" (no real purchase is made).

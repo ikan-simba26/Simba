@@ -838,9 +838,10 @@ TURNED_AWAY = ("This website turns programs like me away, so I can't do this for
 AI_TOO_SLOW = "The AI service is taking too long to answer just now, so I've stopped."
 #: A key the AI service refuses: over its spending limit, out of credit, or not
 #: accepted (HTTP 401/402/403; 2026-11-25, live: "Key limit exceeded").
-AI_REFUSED = ("The AI service refused my request: its account has no credit left or its key "
-              "is not accepted, so I've stopped. Whoever set up my AI helper can fix this "
-              "in its settings.")
+AI_REFUSED = ("The AI service refused my request, so I've stopped: its account has no credit "
+              "left, or the key I use has reached its own spending limit (a key can have one "
+              "even when the account has credit), or the key is not accepted. Whoever set up "
+              "my AI helper can fix this in the service's key settings.")
 #: A model the AI service does not offer (2026-11-26): the configured name
 #: is wrong. Said plainly, never as "taking too long", and nothing else is used.
 AI_MODEL_REFUSED = ("The AI service does not offer the model I am set up to use, so I've "
@@ -1885,8 +1886,10 @@ def rail_pay_detail(time_left: str) -> str:
     return f"The website holds your seat for {time_left.strip()} more. {RAIL_PAY_DETAIL}"
 #: "Don't" once the seat is held as an unpaid order: true, not "nothing changed".
 RAIL_NOT_PAID = ("I didn't pay. The website is holding your seat as an unpaid order; it "
-                 "cancels it by itself when the payment time runs out. You can also cancel "
-                 "it in My orders on the website.")
+                 "cancels it by itself when the payment time runs out (half an hour on this "
+                 "website). Until then it won't "
+                 "start another booking for you, so if you don't want this one, cancel it "
+                 "in My orders on the website.")
 #: The way chosen did not take on the page.
 RAIL_WAY_NOT_TAKEN = ("The website did not take the way to pay you chose. Nothing was paid. "
                       "Please start the task again.")
@@ -1900,6 +1903,59 @@ RAIL_ORDER_UNPAID = ("The website's My orders still shows this order as unpaid, 
                      "say it was paid. Please check My orders on the website, or your bank, "
                      "before you try again.")
 #: Pakistan Railways said "No Train Information" for the stations and day.
+#: Pakistan Railways refuses a new booking while the account has an order not yet
+#: paid (its "E0109", 2026-11-29): nothing SIMBA can press changes it. The
+#: website cancels an unpaid order itself after a while, and limits how many
+#: a person may cancel in a day (its own settings, `rail_checkout.order_rules`).
+def rail_unpaid_order(minutes: int, cancels: int) -> str:
+    return ("Pakistan Railways won't start a new booking while your account has a ticket "
+            "order that isn't paid yet. The website cancels an unpaid order by itself "
+            f"{minutes} minutes after it was made, so you can ask me again then. Or open "
+            "My orders on the website and pay or cancel it there (the website allows "
+            f"{cancels} cancellations a day). Nothing new was booked.")
+
+
+#: An unpaid order in the way of a new booking (2026-11-29): the person may have
+#: SIMBA cancel it, on the website's own Cancel, after this screen.
+RAIL_CANCEL_ASK = "Cancel your unpaid ticket order?"
+RAIL_CANCEL_BUTTON = "Cancel that order"
+RAIL_CANCEL_OPENING = "Opening your unpaid orders"
+RAIL_BACK_TO_BOOKING = "Your unpaid order is cancelled. Going back to your booking."
+RAIL_CANCEL_NOT_TAKEN = ("The website did not cancel that order, so I've stopped. It may have "
+                         "reached its cancellations for today. Nothing new was booked; you "
+                         "can check My orders on the website.")
+
+
+def rail_cancel_detail(summary: str, minutes: int, cancels: int) -> str:
+    """Under "Cancel your unpaid ticket order?": what it is, why, and the
+    website's own limit, said before the press, never after."""
+    return (f"Pakistan Railways won't start a new booking while this order is unpaid: "
+            f"{summary}. Cancelling it means it is never paid, and frees your account for the "
+            f"new booking. The website allows {cancels} cancellations a day, and after that it "
+            f"won't sell you tickets that day. Or stop: the website cancels it by itself "
+            f"{minutes} minutes after it was made.")
+
+
+#: Every class in the train's "Select Seat Type" is sold out (2026-11-29).
+RAIL_ALL_SOLD_OUT = ("Every class on this train is sold out, so I can't book it. Nothing was "
+                     "booked. Ask me again for another train or another day.")
+#: The class the person chose did not take in the website's dialog.
+RAIL_CLASS_NOT_TAKEN = ("The website did not take the class you chose. Nothing was booked. "
+                        "Please ask me again.")
+RAIL_CLASS_ASK = "Which class would you like?"
+
+
+def rail_class_detail(sold_out: list[str], wanted: str | None) -> str:
+    """Under "Which class?": what is sold out, and that the fares are the website's."""
+    said = []
+    if wanted and any(wanted in name.lower() for name in sold_out):
+        said.append(f"{wanted.capitalize()} is sold out on this train.")
+    elif sold_out:
+        said.append(f"Sold out on this train: {', '.join(sold_out)}.")
+    said.append("The fares are as the website shows them, for one seat.")
+    return " ".join(said)
+
+
 RAIL_NO_TRAINS = ("No train is available between these two stations on that day: the "
                   "website says so. Try again with another station (a city's main station, like Lahore "
                   "Junction, has the most trains) or another day.")

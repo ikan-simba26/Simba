@@ -139,6 +139,12 @@ def names_class(text: str) -> bool:
     return bool(_CLASS.search(text or ""))
 
 
+def class_in(text: str) -> str | None:
+    """The travel class these words name, as the contract keeps it ("ac lower")."""
+    found = _CLASS.search(text or "")
+    return _norm(found.group(1)) if found else None
+
+
 def is_class_label(label: str) -> bool:
     """Whether a detail's name says it is the class (`Intent.chose`)."""
     return bool(_CLASS_LABEL.search(label or ""))

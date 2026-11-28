@@ -150,7 +150,10 @@ function method(p, m) { vm.payment.paymentPlatform = p; vm.payment.paymentType =
   document.getElementById('total').textContent = vm.totalFare.toFixed(2); }
 document.getElementById('pay').onclick = () => {
   localStorage.setItem('way', vm.payment.paymentPlatform + '/' + vm.payment.paymentType);
-  location.href = '""" + GATEWAY + """?pp_Amount=' + Math.round(vm.totalFare * 100); };
+  // As live (2026-11-29): the website asks its server for the payment link
+  // first, and the payment company's page arrives about two seconds later.
+  setTimeout(() => { location.href = '""" + GATEWAY + """?pp_Amount=' +
+    Math.round(vm.totalFare * 100); }, 2500); };
 </script>"""
 
 GATEWAY_PAGE = """<title>JazzCash Payment</title>

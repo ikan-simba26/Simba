@@ -8189,6 +8189,51 @@ next time I add credits".
 
 ---
 
+## 2026-11-29 (night): Pakistan Railways live to the payment company; the class dialog and an unpaid order by code
+
+**Direction** (Raham, OpenRouter credit added): fix the Railways payment flow live; "think out of the box
+of what can happen"; then, for the demo, "if somehow there is an unpaid order, it should work there:
+build logic like that".
+
+**Found live, each fixed in general code:**
+- **A booking named on railways.gov.pk started there**, the information site; the model pressed "Book
+  E-Ticket", the word "Book" put up a final screen, and the contract read the page's news and its
+  default form (Business, 23 October) as the journey. Any Pakistan Railways site now starts on the ticket
+  page (`app.railways_site`, `RAILWAYS_HOSTS`).
+- **A class chosen from the page's buttons** did not replace the goal's ("economy" kept after AC Lower was
+  chosen). Now relabelled `FACT_CLASS` as the other two paths were.
+- **The payment page was read 1 s after Pay**; JazzCash's page arrived about 2 s later
+  (onlinepayments.jazzcash.com.pk). After a live Pay the loop now waits up to 20 s for the address to
+  leave the website, or for the website to say something (`loop.left_for_payment`).
+- **The website allows one unpaid order per account.** Its class dialog's Confirm asks
+  `/v1/order/checkUserBuyTickets` first and, on code 500 "E0109" ("The user has an order that has not
+  been paid"), does nothing, with no message. Every earlier run's "Don't pay" left one. The answer is
+  now read (`rail_checkout.watch_buy_check`, only its code kept).
+
+**Settled (proceeded with, flagged here):**
+- **The class dialog is code's** (`rail_checkout.class_dialog`, `_rail_class_step`): the class the goal
+  names when open, with no question; otherwise "Which class would you like?" with the open classes and
+  their fares (sold-out ones said, not offered); none open, "Every class on this train is sold out".
+  Rank is never touched. Its Confirm is not a change (`only_goes_to_seats`): it opens the passenger page.
+  *Flag:* a goal with no class is always asked, even when the website preselects the only open one.
+- **An unpaid order in the way is cancelled only on the person's word, once a run**
+  (`_rail_unpaid_step`): SIMBA opens /order/undone, shows the order (its number, route, day, fare; a
+  CNIC or phone number in the row is removed), why, and the website's own limit before the press ("The
+  website allows 3 cancellations a day, and after that it won't sell you tickets that day"), with
+  "Cancel that order" / Stop and no default; then the row's own Cancel and the website's own "Yes",
+  checked by the website's success message, and the booking page opened again. *Flag:* this is a
+  change made by the planner's code after a question, not through the loop's final-screen gate (the
+  gate's travel contract would read the old order as the new booking and stop); the screen meets the
+  rule's words (plain, details, two buttons, no default). Review: route it through the gate with a
+  contract exemption instead?
+- **The website's own rules are read from its store** (`order_rules`: an unpaid order is cancelled by
+  the website 30 minutes after it was made; 3 cancellations a day), its 29 Nov values when not readable.
+- **"Don't pay" says the order blocks the next booking** until it expires (half an hour) or is cancelled.
+  *Flag for the demo:* a fourth cancellation in a day stops the account buying tickets that day; between
+  rehearsals, let unpaid orders expire rather than cancel them.
+- **A key over its own spending limit is said as such** (`voice.AI_REFUSED`): OpenRouter's 403 "Key limit
+  exceeded ($5.02 of $5.00)" came with credit in the account.
+
 ## The interface is a printed form, not a surface of cards ("the ledger")
 
 **Date:** 2026-11-28

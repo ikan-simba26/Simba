@@ -264,6 +264,23 @@ async def health() -> dict[str, str]:
 #: (the timetable page's search empties them: 2026-11-17).
 RAILWAYS_BOOKING_URL = "https://www.pakrailways.gov.pk/buy"
 
+#: Pakistan Railways' own websites (2026-11-29): the ticket site and the
+#: information site, railways.gov.pk, whose "Book E-Ticket" link only leads to
+#: the ticket site. A train booking named on any of them starts on the ticket
+#: page; live, the model named railways.gov.pk, pressed "Book E-Ticket" and the
+#: final screen read that page's news as the journey.
+RAILWAYS_HOSTS = ("pakrailways.gov.pk", "railways.gov.pk", "pakrail.gov.pk")
+
+
+def railways_site(site: str | None) -> bool:
+    """Whether an address is one of Pakistan Railways' own websites. Without
+    a scheme too: "railways.gov.pk" as a person or the model wrote it."""
+    if not site:
+        return False
+    host = host_of(site if "://" in site else f"https://{site}").split(":")[0]
+    return any(host == h or host.endswith("." + h) for h in RAILWAYS_HOSTS)
+
+
 #: A goal that books or buys a ticket, not one that looks one up.
 BOOKING_WORDS = re.compile(r"\b(book|reserve|buy|purchase)\b", re.IGNORECASE)
 
@@ -800,7 +817,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # with the person's say-so, the payment (`RAILWAYS_BOOKING_URL`).
         books_a_train = (decided.flow == "railways"
                          and (spec.doing if spec is not None else bool(BOOKING_WORDS.search(goal)))
-                         and (site is None or "pakrailways" in site))
+                         and (site is None or railways_site(site)))
         if books_a_train:
             site = RAILWAYS_BOOKING_URL
         # One engine for the live web (`SIMBA_ENGINE=one`, 2026-11-19): a written

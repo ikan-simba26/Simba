@@ -216,3 +216,61 @@ def test_a_class_chosen_under_a_sold_out_question_is_the_class():
     wants = contract.intent_of("Book a train from Lahore to Karachi on 30 November, economy class",
                                kind="travel").chose(facts, by_person=True)
     assert wants.wanted["class"] == "ac lower"
+
+
+def test_a_class_chosen_from_the_pages_buttons_is_the_class():
+    """Live, 2026-11-29: "Economy is sold out; AC Lower, or cancel?" was asked
+    with the page's two buttons; the answer must replace the goal's economy."""
+    from types import SimpleNamespace
+
+    from backend.orchestrator import contract, llm_loop, voice
+
+    planner = object.__new__(llm_loop.OpenGoalPlanner)
+    planner._rail_ways = planner._method_options = planner._card_options = {}
+    planner._rail_orders = planner._rail_classes = {}
+    planner._named_options = {"opt:0": SimpleNamespace(label="AC Lower / Standard (Berth)")}
+    planner._named_about_cart = False
+    planner._site_question = ("Economy (Seat) is sold out on this train, and only AC Lower / "
+                              "Standard (Berth) at Rs.7600.0 is left; do you want that, or should I cancel?")
+    planner._new_facts = []
+    planner.answered("opt:0", {})
+    assert planner._new_facts[0].label == voice.FACT_CLASS
+    wants = contract.intent_of("Book a train from Lahore to Karachi on 30 November, economy",
+                               kind="travel").chose(planner._new_facts, by_person=True)
+    assert wants.wanted["class"] == "ac lower"
+
+
+def test_an_unpaid_order_refusal_is_noticed_once():
+    """Live, 2026-11-29: the class dialog's Confirm did nothing; the website's
+    booking check had answered E0109, an order not yet paid."""
+    import asyncio
+
+    from playwright.async_api import async_playwright
+
+    page_html = """<button id=go onclick="fetch('/v1/order/checkUserBuyTickets')">Confirm</button>"""
+
+    async def main() -> tuple[bool, bool]:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch()
+            page = await browser.new_page()
+
+            async def serve(route):
+                if "checkUserBuyTickets" in route.request.url:
+                    await route.fulfill(json={"code": 500, "msg": "E0109"})
+                else:
+                    await route.fulfill(body=page_html, content_type="text/html")
+
+            await page.route("https://**/*", serve)
+            await page.goto("https://www.pakrailways.gov.pk/buy")
+            rail_checkout.watch_buy_check(page)
+            rail_checkout.watch_buy_check(page)  # once per page
+            await page.click("#go")
+            await page.wait_for_timeout(500)
+            first = rail_checkout.has_unpaid_order(page)
+            again = rail_checkout.has_unpaid_order(page)
+            await browser.close()
+            return first, again
+
+    first, again = asyncio.run(main())
+    assert first is True
+    assert again is False
