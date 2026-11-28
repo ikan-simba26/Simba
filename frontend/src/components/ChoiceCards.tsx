@@ -48,9 +48,9 @@ export function ChoiceCards({ step, answered, onAction }: {
         {cards.map((card) => (
           <button key={card.id} type="button" disabled={answered}
                   data-testid="card" onClick={() => onAction(card.id)}
-                  className={`flex items-center gap-4 rounded-lg border bg-surface text-left shadow-press
-                              transition-[box-shadow,border-color] duration-200 hover:border-accent
-                              hover:shadow-lift active:translate-y-px disabled:opacity-50
+                  className={`flex items-center gap-4 rounded-lg border bg-surface text-left
+                              transition-[background-color,border-color] duration-200 hover:border-accent
+                              hover:bg-sunk active:translate-y-px disabled:opacity-50
                               ${simplest ? "min-h-48 flex-col justify-center gap-3 border-2 border-edge p-6 text-center"
                                 : framed ? "min-h-20 border-2 border-line p-3 short:min-h-16"
                                 : "min-h-24 border-edge p-3"}`}>

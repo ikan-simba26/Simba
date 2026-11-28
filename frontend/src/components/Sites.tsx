@@ -62,7 +62,7 @@ export function SiteList() {
          className="fixed top-20 bottom-11 left-6 z-[1] flex flex-col gap-3 rounded-xl border
                     border-edge bg-surface/80 p-3 shadow-card short:top-14 short:bottom-11"
          style={{ width: SITE_LIST_WIDTH }}>
-      <p className="px-2 pt-1 text-small font-medium text-soft">{SITES.list}</p>
+      <p className="px-2 pt-1 simba-label">{SITES.list}</p>
       {/* The list scrolls on its own; the rest of the screen never does. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
            data-testid="site-scroll">
@@ -133,7 +133,7 @@ export function SitePanel({ site }: { site: CatalogueSite }) {
           </Button>
         </div>
       </div>
-      <p className="text-small font-medium text-soft short:hidden">{SITES.hereICan}</p>
+      <p className="simba-label short:hidden">{SITES.hereICan}</p>
       <ul className="grid grid-cols-3 gap-4 short:gap-3" data-testid="site-tasks">
         {site.tasks.map((task) => (
           <li key={`${task.how}-${task.routine ?? task.label}`}>
@@ -149,10 +149,10 @@ export function SitePanel({ site }: { site: CatalogueSite }) {
                       else startTask(task.goal, task.flow, undefined, undefined,
                                      task.flow ? undefined : site.address);
                     }}
-                    className="flex h-full w-full items-center gap-4 rounded-xl border
-                               border-edge bg-surface px-5 py-2 text-left shadow-card
-                               transition-[box-shadow,border-color,transform] duration-200
-                               hover:border-accent/50 hover:shadow-lift active:translate-y-px
+                    className="flex h-full w-full items-center gap-4 rounded-lg border
+                               border-line bg-surface px-5 py-2 text-left
+                               transition-[background-color,border-color,transform] duration-200
+                               hover:border-accent hover:bg-sunk active:translate-y-px
                                short:py-1.5">
               <PictureChip kind={pictureForGenre(site.genre)} taught={task.how === "taught"} />
               <span className="flex min-w-0 flex-col">
@@ -181,8 +181,8 @@ export function AddSite() {
   const ready = name.trim() !== "" && address.trim() !== "" && !addingSite;
   const add = () => ready && addSite({ name: name.trim(), address: address.trim(), genre });
 
-  const field = "simba-field-frame w-full min-w-0 rounded-xl bg-transparent px-4 py-3 " +
-                "text-body text-ink shadow-card outline-none placeholder:text-soft short:py-2";
+  const field = "simba-field-frame w-full min-w-0 rounded-md bg-transparent px-4 py-3 " +
+                "text-body text-ink outline-none placeholder:text-soft short:py-2";
   return (
     <div className="flex min-h-[calc(100dvh-176px)] flex-col justify-center gap-5
                     short:min-h-[calc(100dvh-92px)] short:gap-3" data-testid="add-site-screen">
@@ -196,19 +196,19 @@ export function AddSite() {
           bottom of the window at 125% and 150% (measured 2026-11-13). */}
       <div className="grid grid-cols-[1fr_1.3fr_1fr] gap-4 short:gap-3">
         <label className="flex min-w-0 flex-col gap-2">
-          <span className="text-small font-medium text-soft">{SITES.name}</span>
+          <span className="simba-label">{SITES.name}</span>
           <input className={field} value={name} maxLength={40} data-testid="add-site-name"
                  placeholder={SITES.namePlaceholder} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="flex min-w-0 flex-col gap-2">
-          <span className="text-small font-medium text-soft">{SITES.address}</span>
+          <span className="simba-label">{SITES.address}</span>
           <input className={field} value={address} data-testid="add-site-address"
                  placeholder={SITES.addressPlaceholder}
                  onChange={(e) => setAddress(e.target.value)}
                  onKeyDown={(e) => e.key === "Enter" && add()} />
         </label>
         <label className="flex min-w-0 flex-col gap-2">
-          <span className="text-small font-medium text-soft">{SITES.genre}</span>
+          <span className="simba-label">{SITES.genre}</span>
           <select className={field} value={genre} data-testid="add-site-genre"
                   onChange={(e) => setGenre(e.target.value)}>
             {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}

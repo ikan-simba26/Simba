@@ -18,7 +18,7 @@ import { BrandMark } from "./Brand";
 import { StatusLine } from "./StatusLine";
 import { GearIcon } from "./ui";
 
-const RAIL_ROW = `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-small
+const RAIL_ROW = `flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-small
                   transition-colors short:min-h-10`;
 
 function HomeIcon() {
@@ -62,7 +62,7 @@ export function HomeFrame({ children, current = "home" }:
   return (
     <div className="flex h-full min-h-0 bg-canvas" data-testid="home-frame">
       <nav aria-label={HOME.railHome}
-           className="flex w-[248px] shrink-0 flex-col justify-between bg-rail px-3.5 pt-6 pb-4
+           className="simba-rail flex w-[248px] shrink-0 flex-col justify-between px-3.5 pt-6 pb-4
                       short:pt-4 short:pb-3"
            data-testid="home-bar">
         <div className="flex flex-col gap-7 short:gap-5">

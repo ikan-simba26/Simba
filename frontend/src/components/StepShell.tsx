@@ -201,7 +201,7 @@ export function StepShell({
             person most needs to read. At 0.8 it is 8.7:1. */}
         {/* What was wrong with the last answer, kindly, above the question. */}
         <Fold show={note !== null} gap={spec.progress === "none" ? 0 : spec.gap * 0.35}>
-          <p className="flex items-start gap-3 rounded-lg bg-tint px-5 py-3 text-body text-ink
+          <p className="flex items-start gap-3 rounded-md bg-tint px-5 py-3 text-body text-ink
                         short:py-2" data-testid="note" role="status">
             <span className="mt-1 shrink-0 text-accent" aria-hidden><InfoIcon /></span>
             <span>{note ?? step.note}</span>
@@ -219,7 +219,7 @@ export function StepShell({
               data-kind={step.step_kind}
               animate={{ marginTop: spec.progress === "none" ? 0 : spec.gap * 0.35 }}
               transition={FOLD}
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-tint
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-sm bg-tint
                          text-accent short:h-13 short:w-13"
             >
               <StepKindIcon kind={step.step_kind} />
@@ -252,7 +252,15 @@ export function StepShell({
             and a second block on it is the clutter the level exists to
             remove. The answer is still waiting on the closing screen. */}
         <Fold show={findings.length > 0 && spec.progress !== "none"} gap={spec.gap * 0.5}>
-          <div className="flex flex-col gap-1 rounded-lg bg-tint px-6 py-5 short:py-3">
+          {/* A pine rule down the edge marks the thing that was found
+              (2026-11-28, "the ledger") — the same mark the newest booking
+              wears, so one idiom says "this is the answer" everywhere. The
+              value itself stays in ink, which is the only colour that reads
+              at this size for a low-vision reader. */}
+          <div className="flex flex-col gap-1 rounded-md border-l-4 border-accent bg-tint px-6 py-5
+                          pl-5 short:py-3">
+            {/* Not the label tier: "Here's what I found" is a sentence said to
+                the person, and the label tier capitalises what it marks. */}
             <span className="text-caption font-medium text-soft">{FOUND.heading}</span>
             <motion.span
               animate={{ fontSize: `${foundSize(level, instruction)}px` }}
@@ -415,7 +423,7 @@ export function StageRow({ current, full }: { current?: number; full: boolean })
             aria-current={index === at ? "step" : undefined}
             data-state={index < at ? "done" : index === at ? "now" : "to come"}>
           {index > 0 && <span aria-hidden className="text-soft/50">·</span>}
-          <span className={index === at ? "rounded-full bg-tint px-3 py-0.5 text-accent"
+          <span className={index === at ? "rounded-sm bg-tint px-2 py-0.5 font-semibold text-accent"
                            : "text-soft"}>
             {index < at && <span aria-hidden className="mr-1">✓</span>}
             {name}
@@ -467,7 +475,7 @@ function Field({
   if (spec.fieldLayout === "inline") {
     return (
       <motion.div transition={FOLD} className="grid grid-cols-[210px_1fr] items-center gap-4">
-        <span className="text-caption font-medium text-soft">{field.label}</span>
+        <span className="simba-label-compact">{field.label}</span>
         {input}
       </motion.div>
     );
@@ -475,7 +483,7 @@ function Field({
 
   return (
     <motion.label transition={FOLD} className="flex flex-col gap-2">
-      <span className="text-small font-medium text-soft">{field.label}</span>
+      <span className="simba-label">{field.label}</span>
       {input}
     </motion.label>
   );
@@ -569,7 +577,7 @@ function ChoiceField({
                       ? "grid grid-cols-[210px_1fr] items-center gap-4"
                       : "flex flex-col gap-2"}>
         <span className={spec.fieldLayout === "inline"
-          ? "text-caption font-medium text-soft" : "text-small font-medium text-soft"}>
+          ? "simba-label-compact" : "simba-label"}>
           {field.label}
         </span>
         <motion.input

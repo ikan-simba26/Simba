@@ -58,7 +58,7 @@ export function NoticeLine() {
   if (!said) return null;
   return (
     <p role="status" data-testid="notice-line"
-       className="flex min-w-0 items-center gap-3 rounded-full bg-tint py-1 pr-1 pl-4
+       className="flex min-w-0 items-center gap-3 rounded-md bg-tint py-1 pr-1 pl-4
                   text-small text-ink">
       <span className="shrink-0 text-soft" aria-hidden><InfoIcon /></span>
       <span className={`min-w-0 flex-1 ${framed ? "break-words leading-snug" : "truncate"}`}>{said}</span>

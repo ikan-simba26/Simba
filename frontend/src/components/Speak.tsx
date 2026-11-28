@@ -93,10 +93,11 @@ export function SpeakButton({ step }: { step: StepPresented | null }) {
   // the card, which has 48px, and it is not an answer to the step.
   return (
     <button type="button" onClick={toggle} aria-pressed={speaking} data-testid="speak"
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-edge
-                       bg-surface px-5 text-small font-semibold text-ink shadow-press
-                       transition-colors duration-200 hover:bg-sunk
-                       aria-pressed:border-accent aria-pressed:bg-tint">
+            className="inline-flex h-11 items-center gap-2 rounded-md border border-line
+                       bg-surface px-4 text-small font-medium text-soft
+                       transition-colors duration-200 hover:border-edge hover:bg-sunk
+                       hover:text-ink aria-pressed:border-accent aria-pressed:bg-tint
+                       aria-pressed:text-ink">
       <SpeakerIcon />
       {speaking ? SPEAK.stop : SPEAK.read}
     </button>

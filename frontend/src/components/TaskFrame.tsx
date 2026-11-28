@@ -112,7 +112,8 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
         {/* The forest rail (2026-11-18): the task in the person's words, and
             every step so far, the one now at its foot. It folds away with the
             card at the simplest level, as the "So far" panel did. */}
-        <motion.div aria-hidden={folded} className="min-h-0 shrink-0 overflow-hidden bg-rail" initial={false}
+        <motion.div aria-hidden={folded} className="simba-rail min-h-0 shrink-0 overflow-hidden"
+                    initial={false}
                     animate={{ width: folded ? 0 : SIDE.left, opacity: folded ? 0 : 1 }}
                     transition={move}>
           <div className="flex h-full w-[288px] flex-col gap-6 px-4 pt-6 pb-4 short:gap-3 short:pt-4">
@@ -121,7 +122,7 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
               <span className="text-small font-semibold uppercase tracking-[0.08em] text-rail-ink">{BRAND.name}</span>
             </div>
             <div className="flex flex-col gap-1.5 px-2">
-              <span className="text-caption font-semibold text-rail-mint">{FRAME.yourTask}</span>
+              <span className="simba-label-rail">{FRAME.yourTask}</span>
               <p className="font-display text-title leading-[1.25] text-rail-ink line-clamp-4 short:text-lead">
                 {goal}
               </p>
@@ -170,13 +171,13 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
             )}
             {stop ? (
               <button type="button" onClick={() => respond(stop.id, {})} data-testid="frame-stop"
-                      className="min-h-11 rounded-lg border border-edge bg-surface px-5 text-small
+                      className="min-h-11 rounded-md border border-edge bg-surface px-5 text-small
                                  font-semibold text-ink hover:bg-sunk short:min-h-10">
                 {stop.label}
               </button>
             ) : !step && phase === "working" ? (
               <button type="button" onClick={stopTask} data-testid="frame-stop"
-                      className="min-h-11 rounded-lg border border-edge bg-surface px-5 text-small
+                      className="min-h-11 rounded-md border border-edge bg-surface px-5 text-small
                                  font-semibold text-ink hover:bg-sunk short:min-h-10">
                 {FRAME.stop}
               </button>
@@ -188,10 +189,12 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
           {folded && (
             <motion.p key="busy" initial={reduce ? false : { opacity: 0, y: -8 }}
                       animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={move}
-                      className="mx-auto mt-3 flex shrink-0 items-center gap-3 rounded-full bg-tint px-5 py-1.5
-                                 text-small text-accent" data-testid="busy-line" role="status">
+                      className="mx-auto mt-3 flex shrink-0 items-center gap-3 rounded-md border
+                                 border-line bg-surface px-5 py-1.5 text-small text-soft"
+                      data-testid="busy-line" role="status">
               <span>{levelLocked ? FRAME.lessAsked : FRAME.busy}</span>
-              <button type="button" className="font-semibold underline underline-offset-4"
+              <button type="button" className="font-semibold text-ink underline decoration-edge
+                                               underline-offset-4 hover:decoration-ink"
                       onClick={() => chooseLevel(2)} data-testid="show-more">
                 {FRAME.showMore}
               </button>
@@ -201,8 +204,8 @@ export function TaskFrame({ children, centre }: { children: ReactNode; centre?: 
 
         <div className={`flex min-h-0 flex-1 px-8 pt-6 short:px-5 short:pt-2 ${
                      folded ? "pb-10 short:pb-10" : "pb-6 short:pb-2"}`}>
-          <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-surface
-                           shadow-card" data-testid="frame-centre" data-phase={phase ?? undefined}
+          <main className="simba-sheet relative min-h-0 min-w-0 flex-1 overflow-hidden"
+                data-testid="frame-centre" data-phase={phase ?? undefined}
                 style={phase === "turn" || phase === "decision"
                   ? { boxShadow: "0 0 0 2px var(--turn-edge)" } : undefined}>
             {/* Kept mounted while the real page is shown, so what was typed in a
@@ -288,7 +291,7 @@ function SoFar() {
 
   return (
     <aside aria-label={FRAME.soFar} className="flex min-h-0 flex-1 flex-col gap-2" data-testid="so-far">
-      <p className="px-2 text-caption font-semibold text-rail-mint">{FRAME.soFar}</p>
+      <p className="simba-label-rail px-2">{FRAME.soFar}</p>
       <div className="simba-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-1">
         {chips.map((text, index) => {
           const record = recordOf(text);

@@ -102,7 +102,7 @@ export function TrustPanel() {
             // No picture came (2026-10-16): said, with the way back.
             <div className="flex max-w-xl flex-col items-center gap-6 text-center"
                  data-testid="no-picture" role="status">
-              <p className="text-title font-semibold text-ink">{TRUST.noPicture}</p>
+              <p className="font-display text-title font-normal tracking-[-0.01em] text-ink">{TRUST.noPicture}</p>
               <p className="text-body text-soft">{TRUST.tryAgain}</p>
               <Button variant="secondary" size="md" wide={false} onClick={closeTrust}>
                 {TRUST.close}
@@ -208,13 +208,13 @@ function Shot({ preview, onHide, inline = false }: {
     return (
       <div className="flex h-full flex-col gap-3 p-5 short:gap-2 short:p-3" data-testid="live-page-centre">
         <div className="flex shrink-0 items-center gap-3 rounded-lg bg-sunk px-4 py-2 text-small text-soft">
-          <span className="rounded-full bg-accent px-3 py-0.5 text-small font-semibold text-accent-ink">
+          <span className="rounded-sm bg-accent px-2 py-0.5 text-small font-semibold text-accent-ink">
             {FRAME.live}
           </span>
           <span className="min-w-0 truncate">{site ? site.address.replace(/^https?:\/\//, "") : ""}</span>
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center">{picturebox}</div>
-        {caption && <p className="shrink-0 text-center text-lead font-semibold text-ink short:text-body">{caption}</p>}
+        {caption && <p className="shrink-0 text-center font-display text-lead font-normal tracking-[-0.01em] text-ink short:text-body">{caption}</p>}
         <div className="shrink-0">{buttons}</div>
         <p className="shrink-0 text-center text-small text-soft short:hidden">{FRAME.liveNote}</p>
       </div>
@@ -230,7 +230,7 @@ function Shot({ preview, onHide, inline = false }: {
       className="flex w-full max-w-[860px] flex-col items-center gap-6"
     >
       {picturebox}
-      <p className="text-center text-title font-semibold text-ink">{caption}</p>
+      <p className="text-center font-display text-title font-normal tracking-[-0.01em] text-ink">{caption}</p>
       {buttons}
     </motion.div>
   );
@@ -252,7 +252,7 @@ export function LivePage() {
       {shown ? <Shot key={preview ? "asked" : "live"} preview={shown} onHide={closeTrust} inline /> : (
         <div className="flex h-full flex-col items-center justify-center gap-5 p-8 text-center" role="status"
              data-testid={noPicture ? "no-picture" : "live-page-waiting"}>
-          <p className="text-title font-semibold text-ink">{noPicture ? TRUST.noPicture : FRAME.waitingPicture}</p>
+          <p className="font-display text-title font-normal tracking-[-0.01em] text-ink">{noPicture ? TRUST.noPicture : FRAME.waitingPicture}</p>
           {noPicture && <p className="text-body text-soft">{TRUST.tryAgain}</p>}
           <Button variant="secondary" size="md" wide={false} onClick={closeTrust}>
             {noPicture ? TRUST.close : FRAME.hideReal}

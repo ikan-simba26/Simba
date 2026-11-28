@@ -8186,3 +8186,93 @@ next time I add credits".
   Sonnet for the one proving run; costs about $0.20.
 - *Economy sold out*: SIMBA asks rather than changing class. A person told "sold out" may want another
   day; the question offers only the classes the dialog shows, and Stop.
+
+---
+
+## The interface is a printed form, not a surface of cards ("the ledger")
+
+**Date:** 2026-11-28
+
+**Decision.** Depth is a hairline and a rule, not a shadow. `--shadow-card` is
+now a 1px ring and nothing else, so the one thing on a screen that rises off
+the page is the button to press. Regions are divided by three materials and a
+rule — `.simba-sheet` (the subject, on paper), `.simba-panel` (something
+beside it, on the sunk ground, no edge), `.simba-rule` — and a region picks
+exactly one. Every heading is in the book serif, not only one focal sentence
+per screen. Every piece of microtext that names something rather than saying
+something moves to a new label tier (`.simba-label`): the caption size,
+weight 600, tracked 0.09em, capitalised. Each of the four radii gets one job:
+`sm` a mark, `md` a thing to press or type in, `lg` a row in a list, `xl` a
+region (brought in from 20px to 16px). `--glow` stops being `none` and becomes
+one wash at 104 degrees running away from the forest rail, under 1.5%
+luminance across the width.
+
+**Alternatives.** (a) Leave it: the palette and the fonts were already good
+and this is the fourth visual pass in a fortnight. (b) The direction a
+general-purpose brief asks for — a dominant colour field, layered gradients,
+a staggered page-load reveal, a more unusual typeface. (c) This.
+
+**Why this.** (a) was not the problem the screens had. The palette was never
+what read as generic; the card treatment was. Nearly every region on a screen
+was the same white rounded box with a hairline *and* a soft shadow on a
+near-white canvas, so nothing was in front of anything. Measured in the real
+window (`.scratch/measure2.py`, which counts every element whose computed
+`box-shadow` carries a blur over 8px): the first screen had **3** such raised
+elements and a task screen **2**; it is now **1** on the first screen (Start)
+and **0** on a task screen while the button to press is not yet pressable.
+The one thing to press is now the only raised thing there is. (b) is the opposite of what this audience needs
+and would undo the measured calm the product is built on — Raham chose against
+it explicitly when the brief was put to him. (c) removes furniture instead of
+adding it, which is the only direction that makes a screen both calmer and
+less generic at once, and a well-set public-service form is a thing almost no
+software looks like.
+
+**Also settled, as a consequence.** The accent is now only ever (i) the button
+to press, (ii) the thing chosen, (iii) a pine rule marking the thing found.
+`index.css` has promised "one accent" since 2026-09-21 and the screens had
+these other uses of it: *See all*, the site count, the tested and look-up-only
+badges, "Another website"'s name, the busy line, the card's header bar, the
+newest booking's whole fill, and three marker pills. The two filled pine
+blocks that were level with the primary button — the newest booking and the
+card's header — now wear a pine edge rule and a serif heading instead, which
+is the same idiom as the step's "what was found".
+
+**Cost.** It reverses part of 2026-11-16, which introduced "hairlines instead
+of shadows" but kept `--shadow-card`'s two shadow layers, and part of
+2026-11-18, which set `--radius-xl` to 20px. The uppercase label tier is wider
+than the sentence case it replaces, so a label in a fixed-width column can wrap
+where it did not before; the step's inline field labels at level 1 and the
+final screen's detail labels are the two places that could, and the final
+screen's were left in sentence case for that reason. `.simba-label` and the
+other four classes sit in `@layer components` so a Tailwind `text-*` utility
+still beats them — unlayered, the label tier's own grey outranked every colour
+utility beside it.
+
+**Not changed, deliberately.** `FinalCheck` keeps its equal, same-colour, same-
+weight buttons, its sentence-case detail labels and its lack of any default.
+That screen's visual neutrality is a safety property under the final-step rule,
+not an aesthetic choice, and it is measured to fit a 606px window.
+
+**Refined the same day, from the real window.** Three things only showed up
+once the overlay was on screen at 1266x632, and all three are in. The level-1
+field labels wrapped: that column is 210px and "Student ID or Username" is
+about 165px in sentence case and about 250px in tracked capitals, so the
+compact level now uses `.simba-label-compact` — the weight and the tracking
+without the capitals — while levels 2 and 3, which stack labels above
+full-width boxes, keep the full tier. The home screen's suggestion chips, given
+a hairline and a white fill, read as three buttons of the same standing as
+Start; they are now recessed on the sunk ground with no edge. And the catalogue
+of websites moved from three columns to **two**: the grid is 649px wide beside
+the rail and the aside, so three columns gave a card 206px and about 148px of
+that to its words — names wrapped onto two lines, the kind and its badge could
+not share a line, and a row is as tall as its tallest card. At two columns the
+cards measure a uniform **69px** against roughly 160px before, every name but
+the longest sits on one line, nothing is truncated, and the page still does not
+scroll (`scrollHeight` 632 against a 632px window).
+
+The rail also stopped being a flat block — a light falling from the top left,
+a deepening at its foot and a hairline of light down its right edge, all under
+4% — the canvas wash gained a second pool at the far corner, and `--shadow-lift`
+gained an inset hairline of light along its top edge, so the one raised thing
+on a screen has a drawn edge rather than an implied one.
+

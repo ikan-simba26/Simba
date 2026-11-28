@@ -75,7 +75,7 @@ export function ProofPanel() {
                      bg-canvas px-6 py-6 short:gap-3 short:py-3"
           data-testid="proof-panel"
         >
-          <p className="text-lead font-semibold text-ink short:text-body">{proof.caption}</p>
+          <p className="font-display text-lead font-normal tracking-[-0.01em] text-ink short:text-body">{proof.caption}</p>
           {/* As large as the window allows, never stretched. */}
           <div className="relative w-full overflow-hidden rounded-lg border-2 border-edge
                           shadow-lift"

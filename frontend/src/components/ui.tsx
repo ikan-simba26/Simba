@@ -51,12 +51,19 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "lg"): st
         : size === "fluid"
           ? "rounded-md px-8 text-body font-semibold"
           : "min-h-12 short:min-h-11 rounded-md px-6 text-small font-semibold";
+  // The one thing on a screen that rises off the page (2026-11-28, "the
+  // ledger"): the button to press keeps `shadow-lift` at full strength, and
+  // every other material is now a hairline. Before, a card, a tile, a
+  // suggestion and a panel all carried a shadow too, so the primary button
+  // was one raised thing among eleven.
   const tone = {
     primary:
       "bg-accent text-accent-ink shadow-lift hover:bg-accent-hover " +
       "active:shadow-press disabled:opacity-45 disabled:shadow-none",
+    // A hairline and the sunk ground on hover; no shadow of its own, so it
+    // reads as part of the page and the primary button reads as above it.
     secondary:
-      "border border-edge bg-surface text-ink shadow-press hover:border-soft " +
+      "border border-edge bg-surface text-ink hover:border-soft " +
       "hover:bg-sunk disabled:opacity-45",
     danger:
       "border border-stuck bg-surface text-stuck hover:bg-stuck-tint disabled:opacity-45",
@@ -95,7 +102,15 @@ export function Button({
 
 /* ----------------------------------------------------------------- cards */
 
-/** A raised surface. Soft depth, generous padding, rounded corners. */
+/**
+ * A sheet: the subject of a screen, on paper with a hairline edge.
+ *
+ * Not a raised surface any more (2026-11-28, "the ledger"). It carried
+ * `shadow-card`, and so did the tiles, the suggestions, the aside's panels
+ * and the frame's middle — eleven floating things on the first screen, which
+ * is the look the redesign was asked to get rid of. A tinted or warning sheet
+ * takes its colour and no edge, because its fill already divides it.
+ */
 export function Card({
   children,
   className = "",
@@ -105,13 +120,21 @@ export function Card({
   className?: string;
   tone?: "surface" | "tint" | "stuck";
 }) {
-  const fill = { surface: "bg-surface", tint: "bg-tint", stuck: "bg-stuck-tint" }[tone];
-  return <div className={`rounded-xl ${fill} shadow-card ${className}`}>{children}</div>;
+  const fill = {
+    surface: "bg-surface shadow-card",
+    tint: "bg-tint",
+    stuck: "bg-stuck-tint",
+  }[tone];
+  return <div className={`rounded-xl ${fill} ${className}`}>{children}</div>;
 }
 
 /**
  * One thing to choose: an icon and one line. The home screen's three things
  * SIMBA can do, a remembered goal, and each answer to "which did you mean".
+ *
+ * A row in a list, not a card (2026-11-28, "the ledger"): a hairline edge,
+ * and on hover the ground sinks and the edge takes the accent. No shadow
+ * either way — nothing in a list is in front of the list it is in.
  */
 export function ChoiceCard({
   icon,
@@ -126,14 +149,14 @@ export function ChoiceCard({
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center gap-6 rounded-lg border border-edge bg-surface
-                 px-6 py-4 text-left shadow-press transition-[box-shadow,border-color,transform]
+      className="group flex w-full items-center gap-6 rounded-lg border border-line bg-surface
+                 px-6 py-4 text-left transition-[background-color,border-color,transform]
                  short:gap-5 short:py-3
-                 duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] hover:border-accent/50
-                 hover:shadow-lift active:translate-y-px active:shadow-press"
+                 duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] hover:border-accent
+                 hover:bg-sunk active:translate-y-px"
     >
       <span
-        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-tint
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm bg-tint
                    text-accent short:h-12 short:w-12"
         aria-hidden
       >

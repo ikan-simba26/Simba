@@ -408,8 +408,7 @@ function AskBox({ lead, autoFocus, leadWhenShort = true }:
         </p>
       )}
       <div
-        className="simba-field-frame flex items-center gap-4 rounded-xl py-2.5 pr-2.5 pl-6
-                   shadow-card"
+        className="simba-field-frame flex items-center gap-4 rounded-md py-2.5 pr-2.5 pl-6"
       >
         <span className="shrink-0 text-soft" aria-hidden>
           <SpeechIcon />
@@ -458,7 +457,7 @@ function ReplyShell({ heading, goal, testid, children }: {
         </h1>
         {goal && (
           <p className="flex flex-wrap items-baseline gap-x-3 border-l-4 border-tint pl-4">
-            <span className="text-small font-medium text-soft">{REPLY.youAsked}</span>
+            <span className="simba-label">{REPLY.youAsked}</span>
             <span className="text-lead text-ink">{goal}</span>
           </p>
         )}
@@ -679,7 +678,7 @@ function Reply() {
             2026-10-14. */}
         {reply.kind !== "greeting" && reply.goal && (
           <p className="flex flex-wrap items-baseline gap-x-3 border-l-4 border-tint pl-4">
-            <span className="text-small font-medium text-soft">{REPLY.youAsked}</span>
+            <span className="simba-label">{REPLY.youAsked}</span>
             <span className="text-lead text-ink">{reply.goal}</span>
           </p>
         )}
@@ -945,7 +944,7 @@ function Checklist() {
         <div className="w-full"><TopLine step={null} stages full answered /></div>
         <span aria-hidden className="flex h-28 w-28 items-center justify-center rounded-full
                                      bg-tint short:h-20 short:w-20"><Lion className="h-20 w-20 short:h-14 short:w-14" /></span>
-        <p className="rounded-full bg-tint px-4 py-0.5 text-small font-medium text-accent"
+        <p className="rounded-sm bg-tint px-3 py-0.5 text-small font-medium text-accent"
            data-testid="journey-here">{CHECKLIST.now}</p>
         <h1 className="max-w-[540px] font-display text-heading font-normal leading-tight tracking-[-0.01em] text-ink
                        short:text-title" data-testid="journey-doing">{now?.label}</h1>
@@ -1033,7 +1032,7 @@ function Checklist() {
                     // Said, not only shown: where the person is, in the words
                     // a screen reader always read here. Placed after the words
                     // on screen, read before them.
-                    <span className="order-last shrink-0 rounded-full bg-tint px-3
+                    <span className="order-last shrink-0 rounded-sm bg-tint px-3
                                      py-0.5 text-caption font-medium text-accent"
                           data-testid="journey-here">
                       {CHECKLIST.now}
@@ -1147,7 +1146,7 @@ function Completed() {
           {/* What the results are for: the journey the person agreed, not
               anything the page said (2026-10-14). */}
           {completed?.heading && (
-            <p className="mb-2 text-title font-semibold tracking-[-0.01em] text-ink
+            <p className="mb-2 font-display text-title font-normal tracking-[-0.01em] text-ink
                           short:text-lead" data-testid="heading">
               {completed.heading}
             </p>
@@ -1665,7 +1664,7 @@ function Tickets({ findings, rows, onLine, apart, less }: {
                 </span>
               ))}
               {quickest && (
-                <span className="ml-auto shrink-0 rounded-full bg-accent px-3 py-0.5
+                <span className="ml-auto shrink-0 rounded-sm bg-accent px-3 py-0.5
                                  text-caption font-semibold text-accent-ink">
                   {ENDING.fastest}
                 </span>

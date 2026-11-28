@@ -59,9 +59,8 @@ export function TeachIntro() {
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className="text-small font-medium text-soft">{TEACH.where}</p>
-          <div className="simba-field-frame flex items-center gap-4 rounded-xl py-2 pr-2 pl-6
-                          shadow-card">
+          <p className="simba-label">{TEACH.where}</p>
+          <div className="simba-field-frame flex items-center gap-4 rounded-md py-2 pr-2 pl-6">
             <input value={typed} onChange={(event) => setTyped(event.target.value)}
                    onKeyDown={(event) => event.key === "Enter" && start()}
                    placeholder={TEACH.placeholder} aria-label={TEACH.where}

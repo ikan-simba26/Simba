@@ -10427,3 +10427,62 @@ the payment company, which SIMBA's window loads in its own view). Scripted perso
 
 **Not shown:** a live run past the seat page; the real payment company's card page (its shape is
 assumed from the card fields SIMBA finds anywhere); Time Pay's address.
+
+## 2026-11-28 (night): the interface redesign ("the ledger") — measured in the real window
+
+`feat/interface-ledger-redesign`, from `release/final-2026-12`. Presentation
+only: 21 files, +445/-168, no handler, prop, state or contract touched.
+
+**What was measured, and how.** The overlay driven in the real Electron window
+(`.un.ps1`, registration replica, hardcoded planner, no API quota spent),
+read over CDP by `.scratch/measure.py` and `.scratch/measure2.py`. Screenshots
+are of the overlay view only, never the desktop (CLAUDE.md). The machine's
+display is 1280x720 at 150%, so the window content is **1266x632** and the
+`short` layout is the one under test — the tightest of the three.
+
+| | before | after |
+|---|---|---|
+| Raised elements on the first screen (computed `box-shadow` blur > 8px) | 3 | **1** (Start) |
+| Raised elements on a task screen | 2 | **0** (the button to press is not yet pressable) |
+| Website cards, height | ~160px, uneven | **69px**, uniform across all five |
+| Website grid, columns / width | 3 / 649px (206px a card) | **2** / 649px (316px a card) |
+| Names wrapping to two lines | 3 of 5 | **0** of 5 |
+| Kind and badge sharing one line | no | **yes** |
+| Page scroll at 1266x632 | none | **none** (`scrollHeight` 632 = `innerHeight` 632) |
+| `text-accent` uses in `Home.tsx` | 12 | **6**, in 3 roles |
+
+**What was run.** `tsc -b tsconfig.app.json tsconfig.electron.json` clean;
+`npm run build` clean (CSS 46.4 kB, JS 449.9 kB); `frontend/test_contrast.py`
+**16 passed** — the palette roles still hold at AAA for ink and at least 4.5:1
+for every other pairing, light and dark.
+
+**What was NOT run, and why.** The 15-module Playwright subset
+(`test_home`, `test_sites`, `test_levels`, `test_build_card`, `test_closing`,
+`test_checklist`, `test_questions`, `test_welcome`, `test_setup`,
+`test_overflow_guard`, `test_calm`, `test_brand`, `test_first_screen`,
+`test_final_check`) was started three times and stopped each time, the last at
+Raham's instruction. **No browser test has been run against this change.** The
+first run was invalid anyway: the `overlay` fixture does its own `vite build`
+from the working tree, and a file was edited into a broken state mid-run, which
+errored 43 tests in one module. **Anyone picking this up should run that subset
+before merging.**
+
+**Defects found and fixed along the way.**
+
+1. Two JSX comments written in attribute position and inside a `&& (...)`
+   expression (`Home.tsx`, `Bookings.tsx`) — both caught by `tsc`, and the
+   second of them broke the test fixture's build mid-run.
+2. `.simba-label`'s colour, unlayered, outranked every Tailwind `text-*`
+   utility beside it; the card's "Confirmed" pill lost `text-turn-ink`. The
+   ledger classes moved into `@layer components`.
+3. The label tier was applied to sentences said to the person ("Good evening,
+   Raham", "Which website would you like to use?", "Here's what I found") and
+   to information (a count, the card's status words, "Fastest", a booking's
+   date). Capitalising those shouts, and Playwright reads a screen as rendered,
+   so it would also have broken `test_home`, `test_sites`, `test_build_card`
+   and `test_closing`. The tier is now only on names of fields and sections,
+   and the rule is written into `index.css`.
+4. Found only by looking at the real window: level-1 field labels wrapped in
+   tracked capitals; the suggestion chips read as primary buttons; the website
+   grid's third column truncated a website's kind to "B...".
+

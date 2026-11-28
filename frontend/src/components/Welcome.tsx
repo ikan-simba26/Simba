@@ -96,7 +96,10 @@ export function Welcome() {
          data-question={question}>
       <motion.div key={`${question}-${round}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
                   transition={ARRIVE} className="flex flex-col gap-7 short:gap-4">
-        <p className="text-small font-medium text-soft">{WELCOME.lead}</p>
+        <div className="flex flex-col gap-3 short:gap-2">
+          <p className="simba-label">{WELCOME.lead}</p>
+          <hr className="simba-rule" />
+        </div>
         {question === "name" && <NameQuestion name={profile.name ?? ""} onDone={(name) => {
           updateProfile({ name: cleanName(name) || undefined });
           next();
@@ -167,7 +170,7 @@ function NameQuestion({ name, onDone, onSkip, onForget, onTeach }: {
              onChange={(event) => setTyped(event.target.value)}
              onKeyDown={(event) => event.key === "Enter" && cleanName(typed) && onDone(typed)}
              placeholder={WELCOME.namePlaceholder} aria-label={WELCOME.nameAsk}
-             className="simba-field-frame rounded-xl px-6 py-4 text-lead text-ink shadow-card
+             className="simba-field-frame rounded-md px-6 py-4 text-lead text-ink
                         outline-none placeholder:text-soft short:py-3" />
       <Footer onSkip={onSkip}>
         <div className="flex items-center gap-4">
@@ -231,9 +234,9 @@ function LevelQuestion({ chosen, onPick, onSkip }: {
           <button key={level} type="button" onClick={() => onPick(level)}
                   aria-pressed={chosen === level} data-testid="welcome-level"
                   data-level={level}
-                  className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-surface p-3 text-left
-                              shadow-card transition-[box-shadow,border-color] duration-200
-                              hover:border-accent/50 hover:shadow-lift active:translate-y-px
+                  className={`flex min-w-0 flex-col gap-3 rounded-lg border bg-surface p-3 text-left
+                              shadow-card transition-[background-color,border-color] duration-200
+                              hover:border-accent hover:bg-sunk active:translate-y-px
                               short:gap-2 short:p-2 ${chosen === level
                                 ? "border-accent" : "border-edge"}`}>
             <Example level={level} />
@@ -321,8 +324,8 @@ function AiQuestion({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
   };
   const verdict = sent && !aiChecking && ai?.check && ai.check !== "not_checked"
     ? WELCOME.aiCheck[ai.check] : null;
-  const field = "simba-field-frame w-full min-w-0 rounded-xl px-5 py-3 text-body text-ink " +
-                "shadow-card outline-none placeholder:text-soft short:py-2";
+  const field = "simba-field-frame w-full min-w-0 rounded-md px-5 py-3 text-body text-ink " +
+                "outline-none placeholder:text-soft short:py-2";
   return (
     <>
       <Heading ask={WELCOME.aiAsk} detail={WELCOME.aiDetail} />
@@ -343,7 +346,7 @@ function AiQuestion({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
       </div>
       <div className={`grid gap-4 short:gap-3 ${provider === "openai" ? "grid-cols-3" : ""}`}>
         <label className="flex min-w-0 flex-col gap-2">
-          <span className="text-small font-medium text-soft">{WELCOME.aiKey}</span>
+          <span className="simba-label">{WELCOME.aiKey}</span>
           <input type="password" autoComplete="off" spellCheck={false} value={key}
                  data-testid="ai-key" className={field}
                  onChange={(event) => setKey(event.target.value)}
@@ -352,12 +355,12 @@ function AiQuestion({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
         {provider === "openai" && (
           <>
             <label className="flex min-w-0 flex-col gap-2">
-              <span className="text-small font-medium text-soft">{SITES.address}</span>
+              <span className="simba-label">{SITES.address}</span>
               <input value={address} data-testid="ai-address" className={field}
                      placeholder={TEACH.placeholder} onChange={(event) => setAddress(event.target.value)} />
             </label>
             <label className="flex min-w-0 flex-col gap-2">
-              <span className="text-small font-medium text-soft">{WELCOME.aiModel}</span>
+              <span className="simba-label">{WELCOME.aiModel}</span>
               <input value={model} data-testid="ai-model" className={field}
                      onChange={(event) => setModel(event.target.value)} />
             </label>
@@ -409,7 +412,7 @@ function SitesQuestion({ chosen, onDone, onSkip }: {
                   className={`truncate rounded-lg border px-4 py-2 text-left text-body
                               ${picked.includes(site.id)
                                 ? "border-accent bg-tint font-semibold text-ink"
-                                : "border-edge bg-surface text-ink hover:border-accent/50"}`}>
+                                : "border-edge bg-surface text-ink hover:border-accent"}`}>
             {site.name}
           </button>
         ))}

@@ -238,28 +238,28 @@ function Where() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-7 short:gap-4" data-testid="home-where">
-      <section className="flex shrink-0 flex-col gap-4 rounded-2xl border border-line bg-surface px-9 py-8
-                          shadow-card short:gap-2.5 short:px-6 short:py-4">
-        <p className="text-small text-soft" data-testid="greeting">{HOME.hello(hour, profile.name)}</p>
+      <section className="simba-sheet flex shrink-0 flex-col gap-4 px-9 py-8
+                          short:gap-2.5 short:px-6 short:py-4">
+        <p className="-mb-2 text-small text-soft short:-mb-1" data-testid="greeting">{HOME.hello(hour, profile.name)}</p>
         <label htmlFor="home-goal"
                className="font-display text-display font-normal leading-[1.1] tracking-[-0.01em] text-ink
                           short:text-title">
           {HOME.question}
         </label>
         <input id="home-goal" ref={box} data-testid="ask-goal"
-               className="simba-field min-h-16 min-w-0 rounded-xl px-5 text-small
+               className="simba-field min-h-16 min-w-0 rounded-md px-5 text-body
                           text-ink short:min-h-14"
                style={{ borderColor: "var(--accent)", borderWidth: 2 }}
                value={goal} onChange={(event) => setGoal(event.target.value)}
                onKeyDown={(event) => event.key === "Enter" && go()}
                placeholder={HOME.examplePlaceholder} aria-label={HOME.askHeading} />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 pt-1 short:pt-0">
           <label htmlFor="home-site" className="text-small font-medium text-soft">
             {HOME.whichSite}
           </label>
           <div className="flex items-stretch gap-3">
             <input id="home-site" ref={siteBox} data-testid="ask-site"
-                   className="simba-field min-h-14 min-w-0 flex-1 rounded-xl px-5 text-small text-ink
+                   className="simba-field min-h-14 min-w-0 flex-1 rounded-md px-5 text-body text-ink
                               short:min-h-12"
                    value={typed}
                    onChange={(event) => { setTyped(event.target.value); setPicked(null); }}
@@ -270,8 +270,8 @@ function Where() {
                 opens the website chosen, or takes the person to the task box. */}
             <button type="button" onClick={go} aria-disabled={!said && !target && !address}
                     data-testid="home-go"
-                    className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl bg-accent px-8
-                               text-small font-semibold text-accent-ink shadow-lift transition-colors
+                    className="flex min-h-14 shrink-0 items-center gap-2 rounded-md bg-accent px-8
+                               text-body font-semibold text-accent-ink shadow-lift transition-colors
                                hover:bg-accent-hover active:translate-y-px short:min-h-12 short:px-6">
               {said ? HOME.start : (target || address) ? HOME.go : HOME.start}
               <span aria-hidden><ChevronIcon /></span>
@@ -284,13 +284,17 @@ function Where() {
                      : HOME.pickForTask) : ""}
           </p>
         </div>
+        {/* Suggestions, on the sunk ground with no edge (2026-11-28): with a
+            hairline and a white fill they read as three buttons of the same
+            standing as Start, which is the one thing to press on this screen.
+            Recessed, they are things to pick up, and Start still leads. */}
         {chips.length > 0 && (
           <ul className="flex flex-wrap gap-2.5" data-testid="chips">
             {chips.map((chip) => (
               <li key={chip.key}>
                 <button type="button" onClick={chip.run} data-testid="chip"
-                        className="min-h-11 rounded-full bg-tint px-5 text-small text-accent
-                                   transition-colors hover:bg-sunk active:translate-y-px">
+                        className="min-h-11 rounded-md bg-sunk px-5 text-small font-medium text-ink
+                                   transition-colors hover:bg-tint active:translate-y-px">
                   {chip.label}
                 </button>
               </li>
@@ -303,7 +307,8 @@ function Where() {
           read — the three tasks SIMBA knows by heart are cards in the websites' place. */}
       {sites.length === 0 && !words && (
         <section className="flex flex-col gap-3" aria-label={HOME.canHelp} data-testid="tiles">
-          <h2 className="text-lead font-semibold text-ink short:text-body" data-testid="can-help">
+          <h2 className="font-display text-title font-normal tracking-[-0.01em] text-ink
+                         short:text-lead" data-testid="can-help">
             {HOME.canHelp}
           </h2>
           <ul className="grid grid-cols-3 gap-3.5">
@@ -327,15 +332,20 @@ function Where() {
                             short:gap-2" aria-label={HOME.pickSite} data-testid="site-scroll">
           <div className="flex items-baseline justify-between gap-4">
             {/* One line (2026-11-18, B2): any address works, the listed ones are tried, and how many. */}
-            <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-4 text-lead font-semibold text-ink
-                           short:text-body" data-testid="works-anywhere">
+            <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-4 font-display text-title
+                           font-normal tracking-[-0.01em] text-ink short:text-lead"
+                data-testid="works-anywhere">
               <span>{HOME.worksAnywhere}</span>
               <span className="text-small font-normal text-soft" data-testid="site-count">
                 {HOME.siteCount(sites.length, sites.filter((site) => site.tested).length)}
               </span>
             </h2>
+            {/* Not in the accent (2026-11-28): the accent marks the one thing to
+                press on a screen, and on the first screen that is Start. A way
+                to see more of a list is a link, and reads as one. */}
             <button type="button" onClick={() => setAll(!all)} data-testid="see-all"
-                    className="shrink-0 text-small font-medium text-accent underline underline-offset-4">
+                    className="shrink-0 text-small font-medium text-ink underline decoration-edge
+                               underline-offset-4 hover:decoration-ink">
               {all ? HOME.seeFewer : HOME.seeAll(sites.length)}
             </button>
           </div>
@@ -347,19 +357,19 @@ function Where() {
               {groups.map(({ genre, sites: inGenre }) => (
                 <section key={genre} aria-label={genre} data-testid="site-genre"
                          className="flex flex-col gap-2">
-                  <p className="text-small font-semibold text-soft">{genre}</p>
-                  <div className="grid grid-cols-3 gap-3.5 short:gap-2.5">
+                  <p className="simba-label">{genre}</p>
+                  <div className="grid grid-cols-2 gap-3.5 short:gap-2.5">
                     {inGenre.map((site) => <SiteCard key={`${genre}-${site.id}`} site={site}
                                                      onPick={pick} chosen={target?.id === site.id} />)}
                   </div>
                 </section>
               ))}
-              <div className="grid grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-2 gap-3.5">
                 <AnotherCard onPick={said ? () => siteBox.current?.focus() : undefined} />
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-3.5 short:gap-2.5" data-testid="site-grid">
+            <div className="grid grid-cols-2 gap-3.5 short:gap-2.5" data-testid="site-grid">
               {shown.map((site) => <SiteCard key={site.id} site={site} onPick={pick}
                                              chosen={target?.id === site.id} />)}
               <AnotherCard onPick={said ? () => siteBox.current?.focus() : undefined} />
@@ -371,10 +381,14 @@ function Where() {
   );
 }
 
+/* A website in the list (2026-11-28, "the ledger"): a hairline row, and on
+   hover the ground sinks and the edge takes the accent. The heights are the
+   measured ones and are unchanged — `test_sites.py` and the display-fit runs
+   depend on two rows of these fitting a 608px window. */
 const CARD =
-  "flex min-h-[80px] min-w-0 items-center gap-3.5 rounded-xl border bg-surface px-4 py-3.5 text-left "
-  + "transition-[box-shadow,border-color,transform] duration-200 hover:border-accent/50 "
-  + "hover:shadow-lift active:translate-y-px short:min-h-[68px] short:gap-2.5 short:p-2.5";
+  "flex min-h-[80px] min-w-0 items-center gap-3.5 rounded-lg border bg-surface px-4 py-3.5 text-left "
+  + "transition-[background-color,border-color,transform] duration-200 hover:border-accent "
+  + "hover:bg-sunk active:translate-y-px short:min-h-[68px] short:gap-2.5 short:p-2.5";
 
 /** A website: its mark, its name, and what kind it is in a word. Chosen for
  *  the task typed, it is ringed and says so (`aria-pressed`). */
@@ -393,11 +407,15 @@ function SiteCard({ site, onPick, chosen = false }: {
         <span className="line-clamp-2 text-body font-semibold leading-tight text-ink" data-testid="site-name">
           {site.name.replace(/\s*\([^)]*\)\s*$/, "")}
         </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="line-clamp-1 text-small text-soft">{site.genre}</span>
+        <span className="flex min-w-0 items-center gap-x-2">
+          <span className="min-w-0 truncate text-small text-soft">{site.genre}</span>
+          {/* Not in the accent (2026-11-28): a badge says something about a
+              website, it is not a thing to press, and in pine it competed with
+              the one button on the screen that is. */}
           {(site.tested || site.look_up_only) && (
             <strong data-testid={site.look_up_only ? "badge-lookup" : "badge-tested"}
-                  className="whitespace-nowrap rounded-full bg-tint px-2 text-caption font-semibold text-accent">
+                  className="shrink-0 whitespace-nowrap rounded-sm bg-sunk px-2 text-caption
+                             font-semibold text-soft">
               {site.look_up_only ? HOME.lookUpOnlyBadge : HOME.testedBadge}
             </strong>
           )}
@@ -415,13 +433,16 @@ function AnotherCard({ onPick }: { onPick?: () => void }) {
     <button type="button" data-testid="another-site"
             onClick={() => (onPick ? onPick() : chooseSite(ANOTHER))}
             className={`${CARD} border-2 border-dashed border-edge bg-transparent`}>
-      <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-tint
+      <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm bg-tint
                                    text-accent short:h-10 short:w-10">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="line-clamp-2 text-small font-semibold leading-tight text-accent">
+        {/* In ink like every other card's name (2026-11-28): the dashed edge
+            already says this one is different, and its name in pine made it
+            read as the thing to press. */}
+        <span className="line-clamp-2 text-body font-semibold leading-tight text-ink">
           {HOME.anotherSite}
         </span>
         <span className="truncate text-small text-soft">{HOME.anotherSiteDetail}</span>
@@ -447,31 +468,43 @@ function Aside() {
   return (
     <aside className="simba-scroll flex w-[330px] shrink-0 flex-col gap-5 overflow-y-auto short:w-[290px]
                       short:gap-3" data-testid="home-aside">
-      <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 shadow-card
+      {/* Beside the subject, so a tinted ground and no edge of its own
+          (2026-11-28, "the ledger"): the aside's two panels were paper cards
+          with a hairline and a shadow, the same material as the screen's
+          subject, so the screen read as five equal boxes. */}
+      <section className="simba-panel flex flex-col gap-3 p-5
                           short:gap-2 short:p-3.5" aria-label={BOOKINGS.title} data-testid="bookings-panel">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-lead font-semibold text-ink short:text-body">{BOOKINGS.title}</h2>
+          <h2 className="font-display text-title font-normal tracking-[-0.01em] text-ink
+                         short:text-lead">{BOOKINGS.title}</h2>
           <button type="button" onClick={() => setBookingsOpen(true)} data-testid="my-bookings"
-                  className="text-small font-medium text-accent underline underline-offset-4">
+                  className="text-small font-medium text-ink underline decoration-edge
+                             underline-offset-4 hover:decoration-ink">
             {BOOKINGS.seeAll}
           </button>
         </div>
         {newest ? (
           <>
+            {/* The newest, marked by a pine rule down its edge rather than by a
+                pine fill (2026-11-28). Filled, it was the second solid block of
+                the accent on the first screen, as loud as Start, and the one
+                thing to press stopped being the one thing the eye went to. */}
             <article data-testid="booking-newest"
-                     className="flex flex-col gap-1.5 rounded-xl bg-accent p-4 text-accent-ink short:p-3">
-              <div className="flex justify-between gap-3 text-small opacity-90">
-                <span className="truncate">{newest.site}</span>
-                <span className="shrink-0">{dayOf(newest.when)}</span>
+                     className="flex flex-col gap-1.5 rounded-lg border-l-4 border-accent bg-surface
+                                p-4 pl-3.5 text-ink shadow-card short:p-3 short:pl-2.5">
+              <div className="flex justify-between gap-3">
+                <span className="truncate text-small text-soft">{newest.site}</span>
+                <span className="shrink-0 text-small text-soft">{dayOf(newest.when)}</span>
               </div>
-              <p className="line-clamp-2 text-lead font-bold leading-tight short:text-body">{newest.title}</p>
-              <p className="truncate text-small opacity-90">
+              <p className="line-clamp-2 font-display text-lead font-normal leading-tight
+                            short:text-body">{newest.title}</p>
+              <p className="truncate text-small text-soft">
                 {[newest.number, newest.amount].filter(Boolean).join(" · ") || newest.lines[0]?.value}
               </p>
             </article>
             {older.slice(0, 2).map((booking, index) => (
               <article key={booking.id} data-testid="booking-older"
-                       className={`flex items-center gap-3 rounded-xl border border-line p-3 short:p-2
+                       className={`flex items-center gap-3 rounded-lg bg-surface p-3 shadow-card short:p-2
                                    ${index > 0 ? "short:hidden" : ""}`}>
                 <SiteIcon address={`https://${booking.site}`} name={booking.title} genre="Other"
                           size={44} solid />
@@ -490,9 +523,10 @@ function Aside() {
       </section>
 
       {own && (
-        <section className="flex flex-col gap-2.5 rounded-2xl border border-line bg-surface p-5 shadow-card
+        <section className="simba-panel flex flex-col gap-2.5 p-5
                             short:gap-2 short:p-3.5" aria-label={HOME.yourTasks} data-testid="own-tiles">
-          <h2 className="text-lead font-semibold text-ink short:text-body">{HOME.yourTasks}</h2>
+          <h2 className="font-display text-title font-normal tracking-[-0.01em] text-ink
+                         short:text-lead">{HOME.yourTasks}</h2>
           <p className="text-small text-soft short:hidden">{HOME.tasksHint}</p>
           <ul className="flex flex-col gap-2.5 short:gap-2">
             {tiles.map((tile) => (
@@ -530,10 +564,12 @@ function Aside() {
   );
 }
 
+/* A task the person kept, as a row on the panel's ground: paper, so it reads
+   as a thing on the panel rather than a hole in it (2026-11-28). */
 const OWN_TASK =
-  "flex min-h-14 w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-line "
-  + "bg-canvas px-4 py-2 text-left transition-[box-shadow,border-color,transform] duration-200 "
-  + "hover:border-accent/50 hover:shadow-lift active:translate-y-px short:min-h-12 short:py-1";
+  "flex min-h-14 w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-line "
+  + "bg-surface px-4 py-2 text-left transition-[background-color,border-color,transform] duration-200 "
+  + "hover:border-accent hover:bg-sunk active:translate-y-px short:min-h-12 short:py-1";
 
 /** The person's own setting: be asked before every move (2026-10-14). */
 function AskEachSetting() {
@@ -591,8 +627,8 @@ function There({ site }: { site: CatalogueSite | null }) {
   };
 
   return (
-    <div className="simba-scroll flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto rounded-2xl border
-                    border-line bg-surface px-9 py-7 shadow-card short:gap-3 short:px-6 short:py-4"
+    <div className="simba-sheet simba-scroll flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto
+                    px-9 py-7 short:gap-3 short:px-6 short:py-4"
          data-testid="home-there">
       <div className="flex items-center justify-between gap-4">
         <Button variant="quiet" size="md" wide={false} onClick={() => chooseSite(null)}
@@ -618,7 +654,7 @@ function There({ site }: { site: CatalogueSite | null }) {
           <p className="flex items-center gap-4" data-testid="site-chosen">
             <SiteIcon address={site.address} name={site.name} genre={site.genre} size={52} />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-title font-semibold text-ink short:text-lead">
+              <span className="truncate font-display text-title font-normal tracking-[-0.01em] text-ink short:text-lead">
                 {site.name}
               </span>
               <span className="truncate text-small text-soft">{hostOf(site.address)}</span>
@@ -633,9 +669,9 @@ function There({ site }: { site: CatalogueSite | null }) {
 
       {!site && (
         <label className="flex flex-col gap-2">
-          <span className="text-small font-medium text-soft">{SITES.anotherAddress}</span>
-          <input className="simba-field-frame w-full rounded-xl bg-transparent px-6 py-4
-                            text-lead text-ink shadow-card outline-none placeholder:text-soft
+          <span className="simba-label">{SITES.anotherAddress}</span>
+          <input className="simba-field-frame w-full rounded-md bg-transparent px-6 py-4
+                            text-lead text-ink outline-none placeholder:text-soft
                             short:py-3"
                  value={where} autoFocus={!where}
                  onChange={(event) => setWhere(event.target.value)}
@@ -685,8 +721,7 @@ function There({ site }: { site: CatalogueSite | null }) {
         <p className="text-small font-medium text-soft">
           {tasks.length > 0 || again ? SITES.ownWords : SITES.ownWordsOnly}
         </p>
-        <div className="simba-field-frame flex items-center gap-4 rounded-xl py-2 pr-2.5 pl-6
-                        shadow-card">
+        <div className="simba-field-frame flex items-center gap-4 rounded-md py-2 pr-2.5 pl-6">
           <span className="shrink-0 text-soft" aria-hidden><SpeechIcon /></span>
           <input ref={box}
                  className="min-w-0 flex-1 bg-transparent py-4 text-lead text-ink outline-none
@@ -700,7 +735,7 @@ function There({ site }: { site: CatalogueSite | null }) {
               to the box, it does not look switched off. */}
           <button type="button" aria-disabled={!ready} data-testid="there-start"
                   onClick={() => (ready ? start() : box.current?.focus())}
-                  className="flex min-h-14 shrink-0 items-center gap-2 rounded-xl bg-accent px-7 text-small
+                  className="flex min-h-14 shrink-0 items-center gap-2 rounded-md bg-accent px-7 text-body
                              font-semibold text-accent-ink shadow-lift transition-colors
                              hover:bg-accent-hover active:translate-y-px">
             {HOME.start}
@@ -712,8 +747,10 @@ function There({ site }: { site: CatalogueSite | null }) {
   );
 }
 
+/* One thing this website can do. A hairline row like every other list on the
+   screen (2026-11-28); the heights are the measured ones and unchanged. */
 const SUGGESTION =
-  "flex h-full min-h-[112px] w-full flex-col justify-center gap-1 rounded-xl border "
-  + "border-edge bg-surface px-6 py-4 text-left shadow-card "
-  + "transition-[box-shadow,border-color,transform] duration-200 hover:border-accent/50 "
-  + "hover:shadow-lift active:translate-y-px short:min-h-[88px] short:py-2";
+  "flex h-full min-h-[112px] w-full flex-col justify-center gap-1.5 rounded-lg border "
+  + "border-line bg-surface px-6 py-4 text-left "
+  + "transition-[background-color,border-color,transform] duration-200 hover:border-accent "
+  + "hover:bg-sunk active:translate-y-px short:min-h-[88px] short:py-2";

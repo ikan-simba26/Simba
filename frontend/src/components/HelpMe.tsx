@@ -80,7 +80,7 @@ export function HelpMe({ bar }: { bar: HandOver }) {
                             short:gap-2 short:p-4" data-testid="help-paying">
             {amount && (
               <div className="flex flex-col gap-1">
-                <span className="text-caption font-semibold text-rail-mint">{HELP.paying}</span>
+                <span className="simba-label-rail">{HELP.paying}</span>
                 <span className="text-display font-semibold leading-none tracking-[-0.01em] text-white tabular-nums
                                  short:text-heading" data-testid="help-amount">{amount}</span>
                 <span className="text-small text-rail-soft">{HELP.payingTo(bar.site)}</span>

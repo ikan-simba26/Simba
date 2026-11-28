@@ -66,7 +66,7 @@ function Row({ tile, first, last, onRename, onMove, onRemove, onSave }: {
     else setName(tile.label);
   };
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-edge bg-surface px-4 py-3
+    <li className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3
                    shadow-card short:py-2" data-testid="tile-row">
       {/* The picture the home screen gives it, by its name as kept. */}
       <PictureChip kind={pictureForName(tile.label)} taught={!("flow" in tile)} />

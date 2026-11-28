@@ -55,19 +55,25 @@ export function CardView({ model, number, saved = false }: {
   return (
     <aside aria-label={copy.title} data-testid="the-card" data-shape={model.shape}
            data-complete={complete ? "true" : undefined}
-           className={`flex h-full w-[320px] flex-col overflow-hidden rounded-xl bg-surface shadow-card
+           className={`flex h-full w-[320px] flex-col overflow-hidden rounded-xl bg-surface
                        ${complete ? "border-2 border-turn" : "border border-line"}`}>
-      <div className="flex shrink-0 items-center justify-between gap-3 bg-accent px-5 py-3 text-accent-ink
-                      short:py-2">
-        <span className="text-small font-semibold">{copy.title}</span>
+      {/* The card's head is a heading on paper with a rule under it, not a
+          filled pine bar (2026-11-28, "the ledger"). Filled, it was the second
+          solid block of the accent on a task screen, level with the button to
+          press, and the card is a thing to read rather than a thing to do.
+          The card itself is the ticket; a coloured banner across it was the
+          one part that read as a web page. */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line
+                      px-5 py-3 short:py-2">
+        <span className="font-display text-lead font-normal leading-tight text-ink">{copy.title}</span>
         {complete ? (
-          <span className="rounded-full bg-turn-tint px-3 py-0.5 text-small font-semibold text-turn-ink"
+          <span className="rounded-sm bg-turn-tint px-2 py-0.5 text-small font-semibold text-turn-ink"
                 data-testid="card-status">{saved && number ? CARD.confirmed : CARD.complete}</span>
         ) : model.done ? (
-          <span className="rounded-full bg-done-tint px-3 py-0.5 text-small font-semibold text-done-ink"
+          <span className="rounded-sm bg-done-tint px-2 py-0.5 text-small font-semibold text-done-ink"
                 data-testid="card-status">{CARD.found}</span>
         ) : (
-          <span className="text-small opacity-90" data-testid="card-status">{CARD.filling}</span>
+          <span className="text-small text-soft" data-testid="card-status">{CARD.filling}</span>
         )}
       </div>
 

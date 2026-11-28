@@ -100,13 +100,25 @@
   --pic-other: #3e5560;
   --pic-other-tint: #e2e9ec;
 
-  /* No glow in the default look: a flat ground. */
-  --glow: none;
-  /* A hairline ring and a low, short shadow: a card sits on the page, it does
-     not float above it. */
-  --shadow-card: 0 0 0 1px rgb(18 30 28 / 0.07), 0 1px 2px rgb(18 30 28 / 0.04),
-    0 10px 24px -16px rgb(18 30 28 / 0.14);
-  --shadow-lift: 0 0 0 1px rgb(18 30 28 / 0.1), 0 2px 4px rgb(18 30 28 / 0.05),
+  /* The ground (2026-11-28, "the ledger"). Not a blob and not a glow: one
+     very low-contrast wash running away from the forest rail, so the page has
+     a direction of light and the rail reads as the spine it is. Measured at
+     about 1.2% luminance across the whole width — under the threshold at
+     which a flat fill and a gradient can be told apart side by side, which is
+     the point: it gives the page depth without giving it a feature. */
+  --glow:
+    radial-gradient(120% 90% at 98% 104%, rgb(31 90 67 / 0.05) 0%, rgb(31 90 67 / 0) 58%),
+    linear-gradient(104deg, rgb(31 90 67 / 0.07) 0%,
+      rgb(31 90 67 / 0.02) 40%, rgb(31 90 67 / 0) 74%);
+  /* Depth is a hairline, not a shadow (2026-11-28). Eleven floating cards on
+     one screen is what made the screen read as an app rather than a page, and
+     a shadow on everything means nothing is in front. `--shadow-card` is now
+     the hairline alone, so every region that asks for it gets an edge and no
+     lift; `--shadow-lift` is kept at full strength and is for the one thing
+     that genuinely rises off the page — the button to press. */
+  --shadow-card: 0 0 0 1px rgb(18 30 28 / 0.09);
+  --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 0 0 1px rgb(18 30 28 / 0.1), 0 2px 4px rgb(18 30 28 / 0.05),
     0 14px 28px -14px rgb(18 30 28 / 0.22);
   --shadow-press: 0 0 0 1px rgb(18 30 28 / 0.08);
 }
@@ -157,9 +169,15 @@
     --pic-other: #b0c4cc;
     --pic-other-tint: #1f2c31;
 
-    --glow: none;
-    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 28px -16px rgb(0 0 0 / 0.6);
-    --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 32px -14px rgb(0 0 0 / 0.7);
+    /* Dark: the wash is light rather than colour, from the same angle. */
+    --glow:
+      radial-gradient(120% 90% at 98% 104%, rgb(167 215 184 / 0.04) 0%,
+        rgb(167 215 184 / 0) 58%),
+      linear-gradient(104deg, rgb(167 215 184 / 0.055) 0%,
+        rgb(167 215 184 / 0.015) 40%, rgb(167 215 184 / 0) 74%);
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.08);
+    --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 32px -14px rgb(0 0 0 / 0.7);
     --shadow-press: 0 0 0 1px rgb(255 255 255 / 0.08);
   }
 }
@@ -252,11 +270,14 @@
      Georgia, which every Windows machine has; never a fetched font. */
   --font-display: "Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif;
 
-  /* Corners. Soft everywhere; nothing on screen is sharp. */
+  /* Corners, and only these four, each with one job (2026-11-28): `sm` for a
+     mark or a chip, `md` for anything to press or type in, `lg` for a thing
+     in a list, `xl` for a region of the page. Brought in from 20px, which at
+     a region's size read as a soft app panel rather than a sheet of paper. */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-xl: 16px;
 
   /* Spacing is Tailwind's 4px scale, used only at these steps:
      1 2 3 4 6 8 10 12 16 24 — 4 8 12 16 24 32 40 48 64 96px. */
@@ -280,6 +301,128 @@ body {
   -webkit-font-smoothing: antialiased;
   /* The overlay is the whole window; nothing should ever scroll sideways. */
   overflow-x: hidden;
+}
+
+/* --- the ledger: materials and the label tier (2026-11-28) -------------- */
+/*
+ * The screen is a well-set printed form, not a surface of floating cards.
+ * Three materials and one divider, and a region picks exactly one:
+ *
+ *   .simba-sheet   the subject of the screen — paper, with a hairline edge
+ *   .simba-panel   something beside the subject — a tinted ground, no edge
+ *   .simba-rule    a divider that runs the width of what it divides
+ *
+ * None of them carries a shadow. What rises off the page is the button to
+ * press, and nothing else, so the thing to press is the only thing in front.
+ *
+ * In `@layer components`, so a Tailwind utility still beats them. Unlayered,
+ * `.simba-label`'s own colour outranked every `text-*` utility beside it, and
+ * the card's "Confirmed" pill lost its `text-turn-ink` to the grey the label
+ * tier sets by default.
+ */
+
+@layer components {
+  .simba-sheet {
+    background-color: var(--surface);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  /*
+   * The forest rail (2026-11-28). Flat, it was a large dead block down the
+   * side of every screen — the biggest single area in the window and the one
+   * with nothing happening in it.
+   *
+   * Three things, none of them a feature: a light that falls from the top
+   * left, so the rail is lit from the same direction as the canvas beside it;
+   * a deepening at its foot, which settles it; and a hairline of light down
+   * its right edge, which is what gives it a cut edge against the bone rather
+   * than a seam. All of it is under 4% and none of it moves.
+   */
+  .simba-rail {
+    background-color: var(--rail);
+    background-image:
+      linear-gradient(168deg, rgb(255 255 255 / 0.05) 0%, rgb(255 255 255 / 0) 38%),
+      linear-gradient(0deg, rgb(0 0 0 / 0.28) 0%, rgb(0 0 0 / 0) 26%);
+    box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.08);
+  }
+
+  .simba-panel {
+    background-color: var(--sunk);
+    border-radius: var(--radius-xl);
+  }
+
+  .simba-rule {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /*
+   * The label tier the design was missing.
+   *
+   * Every piece of microtext — a field's name, a section's name, "So far", a
+   * kind of website — was 15 to 16px grey sans at the same weight as the body
+   * text beside it, so a screen read as a wall of small grey words with no
+   * saying which were labels and which were content. Tracked small capitals are
+   * what a form uses to mark a label, and they cannot be mistaken for something
+   * to read.
+   *
+   * It is for text that NAMES a thing — a noun phrase: "Your task", "So far",
+   * "Its address", a field's name, a kind of website, a count. It is never for
+   * text addressed to the person. "Good evening, Raham", "Which website would
+   * you like to use?", "Or tell me in your own words" and "Here's what I
+   * found" are sentences said to somebody, and in tracked capitals they shout;
+   * all four were put in this tier on 2026-11-28 and taken back out the same
+   * day. The greeting also broke `test_home`, which reads it as rendered —
+   * which is the useful signal here, because a label a test cannot read as
+   * words is one a person reads as shouting.
+   *
+   * Not `text-transform: uppercase` on arbitrary content: a label is written in
+   * sentence case in `copy.ts` and capitalised here, so a screen reader still
+   * reads it as words rather than as letters, and a name inside one ("CNIC")
+   * is unharmed.
+   *
+   * At the caption size, not smaller. Tracked capitals read as a label at 13px
+   * and the temptation is to use it, but nothing on this product's screens goes
+   * under 15px, and a label this audience cannot read is not a label.
+   */
+  .simba-label {
+    font-size: var(--text-caption);
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+
+  /*
+   * The compact variant, for a label in a fixed-width column — level 1's
+   * fields, which sit in a 210px column beside their box.
+   *
+   * Keeps the weight and the tracking and drops the capitals. Measured in the
+   * real window on 2026-11-28: "Student ID or Username" is about 165px in
+   * sentence case and about 250px in tracked capitals, so the full tier wrapped
+   * it onto two lines and made every level-1 field row taller. Level 1 is the
+   * compact level — inline fields are its whole brief — so the one thing it
+   * cannot afford is a label that costs a line.
+   */
+  .simba-label-compact {
+    font-size: var(--text-caption);
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--soft);
+  }
+
+  /* The same tier on the forest rail, where `--soft` has no contrast. */
+  .simba-label-rail {
+    font-size: var(--text-caption);
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--rail-mint);
+  }
 }
 
 /* A box to type in (2026-10-15). On the sunk colour, darker than the card,
@@ -314,10 +457,13 @@ body {
   transition: border-color 0.2s, outline-color 0.2s;
 }
 
-/* The window's ground: the canvas, and the light from the top of it. In the
-   light themes the light is white (2026-10-15): it was the accent at 10-20%,
-   which shaded the top of every screen ten levels darker than the canvas and
-   read, under the step card, as a smudge. */
+/* The window's ground: the canvas, and the wash across it (`--glow`).
+   Flat until 2026-11-28, when the whole screen was one dead fill and nothing
+   composed the page. Now one low-contrast wash running away from the forest
+   rail at 104 degrees, so the page has a direction of light and the rail
+   reads as its spine. Not the 2026-10-15 mistake, which put the accent at
+   10-20% at the top of every screen and read as a smudge under the step
+   card: this one is under 1.5% luminance and nowhere near the step. */
 .simba-canvas {
   background-image: var(--glow);
   background-repeat: no-repeat;

@@ -33,9 +33,12 @@ export function Bookings() {
                      className="flex flex-col gap-2 rounded-lg border border-edge bg-surface px-6
                                 py-4 shadow-press">
               <div className="flex items-baseline justify-between gap-4">
-                <h2 className="text-lead font-semibold text-ink short:text-body">{booking.title}</h2>
+                <h2 className="font-display text-lead font-normal tracking-[-0.01em] text-ink short:text-body">{booking.title}</h2>
+                {/* In ink, not pine (2026-11-28): a figure is something to read
+                    exactly, not something to press, and ink is the highest
+                    contrast there is. */}
                 {booking.amount && (
-                  <span className="text-lead font-semibold text-accent tabular-nums short:text-body">
+                  <span className="text-lead font-semibold text-ink tabular-nums short:text-body">
                     {booking.amount}
                   </span>
                 )}

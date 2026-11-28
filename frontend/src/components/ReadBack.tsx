@@ -49,11 +49,11 @@ export function ReadBack({ step, values, answered, onChange, onAction }: {
       <div className="grid grid-cols-2 gap-4 short:gap-3">
         {step.fields.map((field) => (
           <label key={field.id} className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-small font-medium text-soft">{field.label}</span>
+            <span className="simba-label">{field.label}</span>
             <input value={values[field.id] ?? ""} maxLength={field.id === "name" ? 28 : 60}
                    disabled={answered} data-testid={`read-back-${field.id}`}
                    onChange={(event) => onChange(field.id, event.target.value)}
-                   className="simba-field-frame rounded-xl px-5 py-3 text-body text-ink shadow-card
+                   className="simba-field-frame rounded-md px-5 py-3 text-body text-ink
                               outline-none short:py-2" />
           </label>
         ))}
