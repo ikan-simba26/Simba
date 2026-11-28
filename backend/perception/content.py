@@ -216,6 +216,24 @@ class Content:
         return self.says(wanted) or _tight(wanted) in _tight(self.text)
 
 
+    def as_shown(self, text: str) -> str | None:
+        """The page's own words for text a reader retyped loosely, or None.
+
+        A model copying "Rs.15,000/-" writes "Rs 15,000" or "rs. 15000", and
+        each was refused and asked again, one paid call each (20 of 63 refusals
+        on 26 Nov). The same letters and figures, in the same order, with only
+        spaces and punctuation between them, are the same words: the page's
+        version is returned, so what is kept is exactly what the page shows.
+        Never inside a longer word or number ("15,000" is not in "115,000").
+        """
+        wanted = re.sub(r"[\W_]", "", (text or "").lower())
+        if len(wanted) < 2 or len(text) > 160:
+            return None
+        pattern = r"[\W_]*".join(re.escape(char) for char in wanted)
+        found = re.search(rf"(?<![^\W_]){pattern}(?![^\W_])", self.text, re.IGNORECASE)
+        return found.group(0).strip() if found else None
+
+
 #: A space beside a character that is neither a letter, a figure nor a space.
 _BESIDE_PUNCTUATION = re.compile(r"\s*([^\w\s])\s*")
 
@@ -419,11 +437,11 @@ def _tables(document: Document, transient: set[int]) -> list[Table]:
         if not _shown(document, node_index, transient):
             continue
 
-        rows = _rows_under(document, node_index)
-        if not rows:
+        grid = _grid(document, node_index)
+        if not grid:
             continue
 
-        headers, body = _split_header(rows)
+        title, headers, body = _split_grid(grid)
         caption = ""
         for child in document.subtree(node_index):
             if document.tag(child) == "caption":
@@ -432,39 +450,141 @@ def _tables(document: Document, transient: set[int]) -> list[Table]:
 
         built = [_pair_row(headers, cells) for cells in body]
         tables.append(
-            Table(headers=tuple(headers), rows=tuple(built), caption=caption)
+            Table(headers=tuple(headers), rows=tuple(built), caption=caption or title)
         )
     return tables
 
 
-def _rows_under(document: Document, table_index: int) -> list[list[tuple[bool, str]]]:
-    """Every row as (is_header_cell, text), in order, nested tables excluded."""
-    rows: list[list[tuple[bool, str]]] = []
+# --- a table as the browser lays it out (2026-11-27) -------------------------
+#
+# A cell can span rows (`rowspan`) or columns (`colspan`). Read cell by cell, a
+# row under a spanning cell is one cell short, and every value after the gap
+# slides one column left: on the passport office's fee table "10 Years" was read
+# as the serial number and "Rs.13,500/-" as the category, and the answer said
+# the 36-page passport's fee beside the wrong period. NADRA's fee table names
+# its columns over two rows ("Priorities" spanning Normal, Urgent, Executive).
+# Laid out as a grid, each spanning cell fills every slot it covers, so every
+# value sits under its own column, as a person sees it.
+
+
+@dataclass(frozen=True, eq=False)
+class _Cell:
+    """One cell of the page; the same object fills every slot it spans."""
+
+    header: bool
+    text: str
+
+
+#: A span larger than this is a page's mistake, not a layout.
+MAX_SPAN = 50
+
+
+def _span(document: Document, node_index: int, name: str) -> int:
+    try:
+        return max(1, min(int(document.attribute(node_index, name) or 1), MAX_SPAN))
+    except ValueError:
+        return 1
+
+
+def _row_nodes(document: Document, table_index: int) -> list[int]:
+    """The table's own shown rows, in order, nested tables' rows excluded."""
+    rows: list[int] = []
     for node_index in sorted(document.subtree(table_index)):
         if node_index == table_index or not document.is_element(node_index):
             continue
-        tag = document.tag(node_index)
-        role = document.attribute(node_index, "role")
-        if tag != "tr" and role != "row":
+        if document.tag(node_index) != "tr" and document.attribute(node_index, "role") != "row":
             continue
-        # A row belonging to a table nested inside this one is that table's.
         if _nearest_table(document, node_index) != table_index:
             continue
-        if not _shown(document, node_index):
-            continue
+        if _shown(document, node_index):
+            rows.append(node_index)
+    return rows
 
-        cells: list[tuple[bool, str]] = []
-        for child in document.children.get(node_index, ()):
+
+def _grid(document: Document, table_index: int) -> list[list[_Cell]]:
+    """Every row as the slots a person sees, spanning cells repeated."""
+    grid: list[list[_Cell]] = []
+    from_above: dict[tuple[int, int], _Cell] = {}
+    for row_node in _row_nodes(document, table_index):
+        number = len(grid)
+        row: list[_Cell] = []
+
+        def carry_down() -> None:
+            while (number, len(row)) in from_above:
+                row.append(from_above.pop((number, len(row))))
+
+        for child in document.children.get(row_node, ()):
             if not document.is_element(child):
                 continue
-            child_tag = document.tag(child)
-            child_role = document.attribute(child, "role")
-            if child_tag in CELL_TAGS or child_role in CELL_ROLES:
-                is_header = child_tag == "th" or child_role in HEADER_ROLES
-                cells.append((is_header, document.text_of(child, limit=200)))
-        if cells:
-            rows.append(cells)
-    return rows
+            tag = document.tag(child)
+            role = document.attribute(child, "role")
+            if tag not in CELL_TAGS and role not in CELL_ROLES:
+                continue
+            carry_down()
+            cell = _Cell(header=tag == "th" or role in HEADER_ROLES,
+                         text=document.text_of(child, limit=200))
+            down = _span(document, child, "rowspan")
+            for _ in range(_span(document, child, "colspan")):
+                for below in range(1, down):
+                    from_above[(number + below, len(row))] = cell
+                row.append(cell)
+        carry_down()
+        if row:
+            grid.append(row)
+    return grid
+
+
+def _one_cell(row: list[_Cell]) -> bool:
+    """A row that is one cell across the whole table: a title or a section."""
+    return len(row) >= 2 and all(cell is row[0] for cell in row)
+
+
+def _split_grid(
+    grid: list[list[_Cell]],
+) -> tuple[str, list[str], list[list[tuple[bool, str]]]]:
+    """The table's title, its column names, and its body rows.
+
+    A row names the columns only if every cell in it is a header cell with
+    text, and it is not the last row, as before 2026-11-27. Two
+    such rows in a row name the columns together, the lower one more exactly:
+    NADRA's "Priorities" over "Urgent" names that column "Urgent". Where two
+    columns would end with one name, each keeps its upper one too.
+    """
+    at = 0
+    title = ""
+    while at < len(grid) - 1 and _one_cell(grid[at]) and grid[at][0].header:
+        title = title or grid[at][0].text
+        at += 1
+    heading_rows: list[list[_Cell]] = []
+    while (at < len(grid) - 1
+           and all(cell.header and cell.text for cell in grid[at])
+           and not _one_cell(grid[at])):
+        heading_rows.append(grid[at])
+        at += 1
+
+    width = max(len(row) for row in grid)
+    parts: list[list[str]] = []
+    for column in range(width):
+        names: list[str] = []
+        for row in heading_rows:
+            text = row[column].text if column < len(row) else ""
+            if text and text not in names:
+                names.append(text)
+        parts.append(names)
+    headers = [names[-1] if names else "" for names in parts] if heading_rows else []
+    repeated = {name for name in headers if name and headers.count(name) > 1}
+    headers = [" ".join(parts[column]) if name in repeated else name
+               for column, name in enumerate(headers)]
+
+    body: list[list[tuple[bool, str]]] = []
+    for row in grid[at:]:
+        cells: list[_Cell] = []
+        for cell in row:
+            # Without column names a spanning cell is one piece of text, read once.
+            if headers or not cells or cells[-1] is not cell:
+                cells.append(cell)
+        body.append([(cell.header, cell.text) for cell in cells])
+    return title, headers, body
 
 
 def _nearest_table(document: Document, node_index: int) -> int:
@@ -474,27 +594,6 @@ def _nearest_table(document: Document, node_index: int) -> int:
         if document.attribute(ancestor, "role") in {"table", "grid"}:
             return ancestor
     return -1
-
-
-def _split_header(
-    rows: list[list[tuple[bool, str]]]
-) -> tuple[list[str], list[list[tuple[bool, str]]]]:
-    """Decide which row names the columns, if any.
-
-    A row only names the columns if *every* cell in it is a header cell. The
-    billing replica's `particulars` table alternates `th`/`td` across a single
-    row — `Consumer name | M. R. WASIM | Tariff | A-1a(01)` — so it has no
-    header row at all; each row is its own sequence of label/value pairs and
-    `_header_cell_pairs` reads it that way. Going on cell count alone would
-    name the second column "M. R. WASIM" and mislabel every row under it,
-    which is worse than not reading the table, because it looks like an answer.
-    """
-    if not rows:
-        return [], []
-    first, rest = rows[0], rows[1:]
-    if rest and all(is_header and text for is_header, text in first):
-        return [text for _, text in first], rest
-    return [], rows
 
 
 def _pair_row(headers: list[str], cells: list[tuple[bool, str]]) -> Row:
@@ -578,6 +677,11 @@ def _pairs(document: Document, tables: list[Table], transient: set[int]) -> list
                 if header and value:
                     pairs.append(Pair(label=header, value=value))
 
+    # The section a fact box's rows sit under, per table (2026-11-27): Wikipedia's
+    # "• Megacity 13,004,135" means the population only under its "Population
+    # (2023)" row, so the label carries it: "Population (2023) — Megacity".
+    sections: dict[int, str] = {}
+    first_rows: set[int] = set()
     for node_index in range(len(document)):
         if not document.is_element(node_index) or not _shown(document, node_index, transient):
             continue
@@ -586,7 +690,22 @@ def _pairs(document: Document, tables: list[Table], transient: set[int]) -> list
         if tag == "dl":
             pairs += _definition_pairs(document, node_index)
         elif tag == "tr" or document.attribute(node_index, "role") == "row":
-            pairs += _header_cell_pairs(document, node_index)
+            table = _nearest_table(document, node_index)
+            heading = _section_heading(document, node_index)
+            if heading is not None:
+                # A table's first row across it is its title, not a section.
+                if table not in first_rows:
+                    first_rows.add(table)
+                else:
+                    sections[table] = heading
+                continue
+            first_rows.add(table)
+            section = sections.get(table, "")
+            for pair in _header_cell_pairs(document, node_index):
+                label = clean_label(pair.label)
+                if section and label:
+                    label = f"{section} — {label}"
+                pairs.append(Pair(label=label or pair.label, value=pair.value))
 
     seen: set[tuple[str, str]] = set()
     unique: list[Pair] = []
@@ -596,6 +715,33 @@ def _pairs(document: Document, tables: list[Table], transient: set[int]) -> list
             seen.add(key)
             unique.append(pair)
     return unique
+
+
+#: A reference mark a page puts after a word: "[9]", "[ f ]", "[note 2]".
+_REFERENCE = re.compile(r"\[\s*[\w ]{1,8}\s*\]")
+
+
+def clean_label(text: str) -> str:
+    """A label as a person would say it: no reference marks, no leading bullet."""
+    text = _REFERENCE.sub("", text or "")
+    text = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", " ".join(text.split())))
+    return text.lstrip("•·-–— ").strip()
+
+
+def _section_heading(document: Document, row_index: int) -> str | None:
+    """The text of a row that is one header cell across the table, else None."""
+    cells = [child for child in document.children.get(row_index, ())
+             if document.is_element(child)
+             and (document.tag(child) in CELL_TAGS
+                  or document.attribute(child, "role") in CELL_ROLES)]
+    if len(cells) != 1:
+        return None
+    only = cells[0]
+    if document.tag(only) != "th" and document.attribute(only, "role") not in HEADER_ROLES:
+        return None
+    if _span(document, only, "colspan") < 2:
+        return None
+    return clean_label(document.text_of(only, limit=120)) or None
 
 
 def _definition_pairs(document: Document, list_index: int) -> list[Pair]:

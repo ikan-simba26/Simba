@@ -98,6 +98,10 @@ export const HOME = {
   /** Under the website box, once a task is typed. */
   pickForTask: "Choose a website below, or type its address.",
   chosenFor: (where: string) => `I'll do it on ${where}.`,
+  /** A name typed that is no listed website (2026-11-27): the backend finds it. */
+  findingFor: (name: string) => `I'll find the website called "${name}".`,
+  /** Several listed websites match what was typed: one is chosen first. */
+  pickOneOf: (count: number) => `${count} websites match. Choose one below.`,
   examplePlaceholder: "For example: trains from Lahore to Karachi tomorrow",
   pickSite: "Or pick a website",
   /** Under the heading (2026-11-18, B2): any address works; the listed ones are tried. */
@@ -504,6 +508,22 @@ export const REPLY = {
   canDoOrWhere: "Tell me the website, or choose one of these",
   /** A task that needs a website and named none (2026-11-26): the person
    *  chooses one, and what they asked is kept. */
+  /** The website itself, checked before anything opens (2026-11-27). */
+  thatName: "that name",
+  noSuchSite: (host: string) => `I can't find a website called ${host}.`,
+  didYouMean: (host: string) => `Did you mean ${host}?`,
+  noSuchSiteDetail: "Check how it's spelled, or choose one from the list. I've kept what you asked.",
+  useThis: (host: string) => `Yes, use ${host}`,
+  twoSites: "You named two websites. Which one should I use?",
+  twoSitesDetail: (written: string, box: string) =>
+    `What you asked says ${written}, and the website box says ${box}.`,
+  useSite: (host: string) => `Use ${host}`,
+  oneAtATime: "I can use one website at a time. Choose one, and you can ask about the other after.",
+  siteDown: (host: string) => `${host} isn't answering just now.`,
+  siteDownDetail: "It may be busy or down for a while. Nothing was done. You can try again in a few minutes.",
+  offline: "I can't reach the internet.",
+  offlineDetail: "Check this computer's internet connection, then try again. Nothing was done.",
+  chooseAnother: "Choose another website",
   needsSite: "Which website should I use for this?",
   needsSiteDetail: "Choose one on the first screen, or type its address there. I've kept what you asked.",
   chooseSite: "Choose a website",
@@ -675,6 +695,12 @@ export const STOPPED = {
   suggestion: "I won't do any more on this. You can ask me for something else.",
   /** The backend ended the task, and it was not the person's choice. */
   failedHeading: "I couldn't finish this.",
+  /** The connection to SIMBA's helper dropped partway (2026-11-27). */
+  lostHeading: "I lost my connection partway, so I stopped.",
+  lostDetail: "Nothing was booked, paid or sent. I can start it again from the beginning.",
+  /** …after the person had agreed to something being done. */
+  lostAfterDoing: "I may already have done what you agreed to. Check the website before you try again.",
+  startAgain: "Start it again",
   /**
    * The person pressed stop, and it has.
    *

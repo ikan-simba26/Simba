@@ -67,7 +67,15 @@ def test_no_robots_txt_allows_everything(remote):
 
 
 @pytest.mark.parametrize("status", [401, 403])
-def test_a_refused_robots_txt_is_a_no(remote, status):
+def test_a_robots_txt_the_server_does_not_give_states_no_rules(remote, status):
+    """RFC 9309, 2.3.1.3 (2026-11-27): NADRA's shield answers 403 to a program
+    asking for robots.txt; that is no rule, not "no"."""
+    assert allowed(f"{remote(status)}/train")
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_a_server_error_on_robots_txt_is_a_no(remote, status):
+    """RFC 9309, 2.3.1.4: an unreachable robots.txt is read as everything disallowed."""
     assert not allowed(f"{remote(status)}/train")
 
 

@@ -89,8 +89,11 @@ export class BackendConnection {
     // Said without its query (2026-11-24): the installed app's address
     // carries the launch token, which is never shown or logged.
     const shown = url.split("?")[0];
-    socket.onclose = () =>
-      this.handlers.onStatus(opened ? "closed" : "error", opened ? undefined : `could not reach ${shown}`);
+    // The close code is passed on (2026-11-27): a connection that dropped
+    // partway through a task is said, and its code is the first clue why.
+    socket.onclose = (event) =>
+      this.handlers.onStatus(opened ? "closed" : "error",
+                             opened ? `closed with code ${event.code}` : `could not reach ${shown}`);
     socket.onerror = () => this.handlers.onStatus("error", `could not reach ${shown}`);
     socket.onmessage = (event) => this.receive(event.data);
   }

@@ -363,10 +363,37 @@ def build_elements(
     merged.sort(key=lambda pair: pair[0])
 
     elements: list[Element] = []
-    for _, element in merged:
+    for node_index, element in merged:
+        if parsed is not None and not element.label and element.role in _ROW_NAMED:
+            element.label = _row_words(parsed, node_index)
         element.id = len(elements) + 1
         elements.append(element)
     return elements
+
+
+#: Roles that take the words of their row when they have no name of their own.
+_ROW_NAMED = {"radio", "checkbox", "switch", "menuitemradio", "menuitemcheckbox"}
+#: The most words a row may hold to be a name, and how far up it is looked for.
+_ROW_MOST_CHARS = 60
+_ROW_MOST_LEVELS = 5
+
+
+def _row_words(parsed: Document, node_index: int) -> str:
+    """The words of the row a nameless radio or tick box sits in (2026-11-28,
+    live Readings: its payment panel is rows of an icon, a `<span>` with the
+    method's name and a read-only radio with no label, read as four nameless
+    radios). The nearest ancestor, within a few levels, whose visible text is
+    short enough to be a name; none, and the box stays nameless."""
+    if node_index >= len(parsed.parents):
+        return ""
+    for level, ancestor in enumerate(parsed.ancestors(node_index)):
+        if level >= _ROW_MOST_LEVELS:
+            break
+        text = parsed.text_of(ancestor, limit=_ROW_MOST_CHARS + 1)
+        if not text:
+            continue
+        return text if len(text) <= _ROW_MOST_CHARS else ""
+    return ""
 
 
 def _from_inferred(found: Inferred, report: OverlayReport) -> Element:

@@ -754,6 +754,23 @@ def found(values: list[str]) -> str:
     return f"{shown} and {len(values) - SHOWN_VALUES} more"
 
 
+def table_sentence(headers: list[str], grid: list[list[str]], which: int) -> str:
+    """An answer laid out from a page's table, said in one sentence of its own
+    cells (2026-11-27): "36 Pages, 10 Years: Urgent Fee Rs.22,500/-." Up to
+    four rows are each said; more are said to be below."""
+    def name(line: list[str]) -> str:
+        return ", ".join(cell for cell in line[:which] if cell)
+
+    def values(line: list[str]) -> str:
+        return ", ".join(f"{header} {cell}" for header, cell
+                         in zip(headers[which:], line[which:]) if cell)
+
+    if len(grid) <= SHOWN_VALUES:
+        return "; ".join(f"{name(line)}: {values(line)}" for line in grid) + "."
+    return (f"The page lists {len(grid)}, each below with its "
+            f"{', '.join(headers[which:]).lower()}.")
+
+
 # --- a move a planner chose, as an instruction ------------------------------
 
 
@@ -814,6 +831,9 @@ SITE_DOWN = ("The website says it is down or under maintenance right now, so I s
              "Nothing was changed. Please try again later.")
 #: `task.failed.reason` when a website would not open at all (2026-11-16).
 COULD_NOT_OPEN = "I couldn't open that website. I didn't change anything."
+#: A website that turns programs away (2026-11-27): said at the start.
+TURNED_AWAY = ("This website turns programs like me away, so I can't do this for you. "
+               "Nothing was done. You can still use it yourself.")
 #: `help.requested.reason` when no AI service answered in time (2026-11-14).
 AI_TOO_SLOW = "The AI service is taking too long to answer just now, so I've stopped."
 #: A key the AI service refuses: over its spending limit, out of credit, or not
@@ -971,6 +991,9 @@ def plain_move(kind: str, role: str, label: str, value: str | None = None, *,
 
 #: `help.requested.reason` when the page is a bot check, a CAPTCHA, a
 #: one-time code or a refusal (2026-11-13). SIMBA never gets past one.
+#: A page that would not let itself be read, twice (2026-11-27).
+PAGE_NOT_ANSWERING = ("The website stopped answering, so I've stopped here. "
+                      "Nothing was changed.")
 BLOCKED = ("The website wants to check that a person is using it. That part is "
            "yours to do, so I've stopped here.")
 # --- handing the page to the person (2026-11-13) ------------------------------
@@ -1777,3 +1800,62 @@ def not_sure_it_went_through(action: str, why: str) -> str:
     return (f"I pressed “{action}” once, but I can't confirm it went through. "
             f"{why + ' ' if why else ''}Please check the website or your email before "
             f"trying again, so it isn't done twice.")
+
+
+# --- the payment page, read across its frames (2026-11-28, `pay_page.py`) ----------------
+
+#: The help-me sentence when the payment form asks for more than the card
+#: (Stripe's asks for an email first).
+HELP_PAYMENT_FORM = "Fill in the payment form here: your card, and anything else it asks for."
+#: The pay screen's row, and My bookings' line, for how the payment stands.
+PAYMENT_LABEL = "Payment"
+PAYMENT_PAID = "Paid by card"
+PAYMENT_PRESSED = ("Pay was pressed but the result wasn't seen. Check with the website or "
+                   "your bank before paying again.")
+#: After a decline the page states.
+NOTHING_WENT_THROUGH = "No payment went through."
+
+
+def card_page_not_trusted(host: str) -> str:
+    """Card boxes on a website that is neither the shop's nor a payment
+    company's, or not over https: the form is not shown to be filled in."""
+    return (f"The card form is on {host}, which isn't this website or a payment company I "
+            f"know. I stopped, and nothing was paid.")
+
+
+def payment_missing(said: str) -> str:
+    """The form said something is missing after Pay: the person's, again."""
+    return f"{site_says(said)} Please fill it in here. I'll ask you again before paying."
+
+
+def declined(said: str) -> str:
+    """A payment the page says was declined, in its own words."""
+    return f"{site_says(said)} {NOTHING_WENT_THROUGH} {NOT_RETRIED}"
+#: The help-me sentence for a bank's check after Pay that is neither a code
+#: box nor a CAPTCHA (a 3-D Secure page with its own buttons).
+HELP_BANK_CHECK = "Your bank wants to check it's you. Please do what it asks here."
+
+
+def pay_way_missing(way: str) -> str:
+    """The way to pay the goal names is not on the page (2026-11-28)."""
+    return f"I can't find a way to pay by {way} here. How do you want to pay?"
+
+
+PAY_WAY_MISSING_DETAIL = "I won't pay another way unless you choose it. Nothing is ordered yet."
+
+
+#: The cart warning's third answer (2026-11-28): keep only the thing chosen.
+THE_ONE_YOU_CHOSE = "the one you chose"
+
+
+def cart_keep_only(item: str) -> str:
+    return f"Keep only {short_name(item) or item}"
+
+
+def keep_only_told(item: str) -> str:
+    """For the model, after the person chose to keep only one thing."""
+    return (f'The person wants only "{item}" in the cart. Remove every other item with its '
+            f'own Remove or Delete button, one at a time, and only then check out. Never '
+            f'remove "{item}".')
+#: The cart question when the count is not known (2026-11-28).
+CART_MORE = "Your cart has more in it than the one you asked for."

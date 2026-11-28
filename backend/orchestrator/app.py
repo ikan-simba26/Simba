@@ -75,7 +75,7 @@ from backend.orchestrator.ai_settings import (
 )
 from backend.orchestrator.llm_loop import REGISTRATION_TASK, LLMPlanner, OpenGoalBrief
 from backend.orchestrator.recipes import RecipeStore
-from backend.orchestrator import robots
+from backend.orchestrator import robots, site_check
 from backend.orchestrator.bookings import BookingStore
 from backend.estimator import page_model
 from backend.estimator.pairing import Recorder, recording_enabled
@@ -172,6 +172,15 @@ def log_runs() -> None:
 
 
 log_runs()
+
+
+@app.on_event("startup")
+async def watch_for_freezes() -> None:
+    """A frozen backend writes where it froze to the log (`watchdog.py`)."""
+    import asyncio
+
+    from backend.orchestrator import watchdog
+    watchdog.watch(asyncio.get_running_loop())
 
 # The installed app's host passes its own PID; if the host goes — even by a
 # crash, which stops nothing — the backend goes with it (2026-11-13). Unset in
@@ -378,6 +387,24 @@ def site_for(payload: dict, goal: str, catalogue: CatalogueStore | None = None) 
         except CatalogueError:
             continue
     return None
+
+
+async def website_refused(connection: Connection, goal: str, site: str) -> bool:
+    """Whether `site` cannot be used now, the person told why (2026-11-27):
+    its robots.txt says no, or it does not exist, does not answer, or this
+    computer is offline. Until 2026-11-27 all four were "asks programs like
+    me not to use that page"."""
+    said = await robots.verdict(site)
+    if said == "allowed":
+        return False
+    if said == "not_allowed":
+        await connection.send("goal.answered", GoalAnswered(
+            kind="not_allowed", goal=goal, flows=[], site=site))
+        return True
+    await connection.send("goal.answered", GoalAnswered(
+        kind="clarify", goal=goal, flows=[], site=site,
+        reason=await site_check.trouble(site)))
+    return True
 
 
 def open_goal_provider():
@@ -699,9 +726,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             # programs use it. Every move is still found and checked there.
             elsewhere = site_for(payload, "")
             if elsewhere is not None and _place(elsewhere) != _place(routine.start):
-                if not await robots.allowed(elsewhere):
-                    await connection.send("goal.answered", GoalAnswered(
-                        kind="not_allowed", goal=goal, flows=[], site=elsewhere))
+                if await website_refused(connection, goal, elsewhere):
                     continue
                 log.info("routine moved from %s to %s", host_of(routine.start),
                          host_of(elsewhere))
@@ -721,7 +746,18 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             # again: they have already answered the question.
             decided = Route("flow", chosen, (chosen,), "chosen")
         else:
-            site = site_for(payload, goal, catalogue)
+            # Which website, checked before anything opens (2026-11-27,
+            # `site_check.py`): a name in the box, two websites named, one that
+            # does not exist or does not answer, each said as what it is.
+            settled = await site_check.settle(payload.get("site"), goal, catalogue)
+            if settled.problem is not None:
+                log.info("website not settled: %s%s", settled.problem,
+                         f" ({host_of(settled.site)})" if settled.site else "")
+                await connection.send("goal.answered", GoalAnswered(
+                    kind="clarify", goal=goal, flows=[], site=settled.site,
+                    reason=settled.problem, suggestion=settled.suggestion))
+                continue
+            site = settled.site
             # `SIMBA_ROUTER=keywords` (tests, a machine with no network) keeps
             # the old keyword reading on purpose; the app never sets it.
             reader = (open_goal_provider() if use_model() and not is_small_talk(goal)
@@ -778,9 +814,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
             # A goal on a website with no written plan for it (2026-11-13):
             # the AI planner, if one is set up and the site allows it; else
             # SIMBA says it cannot do it yet and offers a helper there.
-            if not await robots.allowed(site):
-                await connection.send("goal.answered", GoalAnswered(
-                    kind="not_allowed", goal=goal, flows=[], site=site))
+            if await website_refused(connection, goal, site):
                 continue
             open_provider = open_goal_provider()
             if open_provider is not None:
@@ -817,9 +851,15 @@ async def ws_endpoint(websocket: WebSocket) -> None:
                  getattr(open_provider, "label", "the model"),
                  "" if auto else ", every move asked")
         async with open_page(site) as page:
-            await run_brief(page, connection, brief, site, recorder, rules,
-                            vault=Vault(), window=window_watch(page), auto=auto,
-                            teach_site=site)
+            try:
+                await run_brief(page, connection, brief, site, recorder, rules,
+                                vault=Vault(), window=window_watch(page), auto=auto,
+                                teach_site=site)
+            except Exception:
+                # A run that dies is written down whole (2026-11-27): live NADRA
+                # went silent with nothing anywhere saying why.
+                log.exception("open goal on %s failed", host_of(site))
+                raise
         log.info("open goal: %d model calls, %d moves from a recipe",
                  brief.planner.calls_made if brief.planner else 0,
                  brief.planner.recipe_steps if brief.planner else 0)

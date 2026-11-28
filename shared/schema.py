@@ -260,6 +260,14 @@ class GoalAnswered(BaseModel):
     # The one question to ask, with `reason` "unclear" (2026-11-26): written
     # by the model that read the goal, checked by nothing but its length.
     question: Optional[str] = None
+    # Additive and optional (2026-11-27). With kind "clarify", reasons about
+    # the website itself, checked before anything opens: "no_such_site" (no
+    # website has that name), "two_sites" (the goal names one website and the
+    # website box another: `site` is the box's, `suggestion` the goal's),
+    # "site_down" (it does not answer), "offline" (this computer cannot reach
+    # the internet). `suggestion` is the address the person may have meant,
+    # or the other website named: an address, never words.
+    suggestion: Optional[str] = None
 
 
 class Finding(BaseModel):

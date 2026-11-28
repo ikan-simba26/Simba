@@ -142,6 +142,11 @@ arrives on it.
 of them for `greeting` and `unsupported`, the candidates for `clarify`.
 `goal` is what was typed, so a clarifying choice can send it back unchanged.
 
+*Additive, 2026-11-27:* with `kind` `clarify`, a `reason` about the website
+itself — `no_such_site`, `two_sites`, `site_down`, `offline` — and an optional
+`suggestion`: the address the person may have meant, or (with `two_sites`) the
+other website named. `site` is the one tried, or the website box's.
+
 **It carries no words.** The overlay writes every sentence and every card
 from `copy.ts`, where the rest of what the person reads is kept and tested —
 so the real backend and the mock cannot disagree about what is said, and no

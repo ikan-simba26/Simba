@@ -31,15 +31,15 @@ from typing import TYPE_CHECKING, Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 
 from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import Page
+from playwright.async_api import Frame, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from backend.estimator.page_features import PageFeatures
 from backend.estimator.page_features import features as page_features
 from backend.estimator.pairing import Recorder
 from backend.estimator.rules import Decision, LevelRules
-from backend.orchestrator import (bookings, contract, helpme, payment, profile, safety,
-                                  task_spec, voice)
+from backend.orchestrator import (bookings, contract, helpme, pay_page, payment, profile,
+                                  safety, task_spec, voice)
 from backend.orchestrator.safety import (  # noqa: F401 - named here too
     BLOCKED_BOX_WORDS,
     BLOCKED_WORDS,
@@ -234,6 +234,12 @@ def features_of(view: PageView) -> PageFeatures | None:
 #: How long a live page is given to stop arriving before it is read anyway,
 #: and how often it is looked at meanwhile (2026-11-14).
 SETTLE_LIMIT_S = 6.0
+#: The longest one look at a settling page may take.
+SETTLE_LOOK_S = 2.0
+#: The longest a page is given to be read (2026-11-27). A read that does not
+#: come back is tried once more, then the run stops and says so: on live NADRA
+#: a read never came back and the spinner turned until the checker gave up.
+READ_LIMIT_S = 25.0
 SETTLE_POLL_S = 0.3
 #: How many looks running must find it the same: about a second of quiet. Two
 #: was not enough for a page that fills itself in a moment after it loads.
@@ -280,9 +286,11 @@ async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
     same = 0
     while time.monotonic() - started < limit_s:
         try:
-            now = await page.evaluate(SETTLE_JS)
-        except PlaywrightError:
-            now = None  # between two pages: look again
+            # One look never waits long (2026-11-27, live NADRA: a look that never
+            # came back kept the spinner turning for good).
+            now = await asyncio.wait_for(page.evaluate(SETTLE_JS), SETTLE_LOOK_S)
+        except (PlaywrightError, asyncio.TimeoutError):
+            now = None  # between two pages, or busy: look again
         if now is not None and now[0] == "complete" and not now[-1] and now == last:
             same += 1
             if same >= SETTLE_SAME:
@@ -292,6 +300,10 @@ async def settled(page: Page, limit_s: float = SETTLE_LIMIT_S) -> float:
         last = now
         await asyncio.sleep(SETTLE_POLL_S)
     return time.monotonic() - started
+
+
+class PageNotAnswering(Exception):
+    """The page did not let itself be read within `READ_LIMIT_S`."""
 
 
 #: How many more times a page that came back with nothing on it is waited for,
@@ -311,7 +323,12 @@ async def read_page(page: Page, planner: object) -> tuple[list[Element], "Snapsh
     waits = getattr(planner, "waits_for_page", False)
     if waits:
         await settled(page, SETTLE_LIMIT_S)
-    elements, snapshot, view = await perceive(page)
+    try:
+        elements, snapshot, view = await perceive(page)
+    except PageNotAnswering:
+        log.info("page did not answer a read in %.0fs: trying once more", READ_LIMIT_S)
+        await settled(page, SETTLE_LIMIT_S)
+        elements, snapshot, view = await perceive(page)
     tries = 0
     while waits and not elements and tries < EMPTY_PAGE_RETRIES:
         tries += 1
@@ -331,10 +348,14 @@ async def perceive(page: Page) -> tuple[list[Element], Snapshot, PageView]:
     to decide whether an action changed anything: a field that is a fresh
     object every read would make every page look different from itself.
     """
-    view = await read_async(page)
+    try:
+        view = await asyncio.wait_for(read_async(page), READ_LIMIT_S)
+        title = await asyncio.wait_for(page.title(), SETTLE_LIMIT_S)
+    except asyncio.TimeoutError as error:
+        raise PageNotAnswering(page.url) from error
     snapshot = Snapshot(
         url=page.url,
-        title=await page.title(),
+        title=title,
         labels=tuple(element.label for element in view.elements),
         content=view.content,
         values=tuple(element.value for element in view.elements),
@@ -978,7 +999,8 @@ async def checked_on_page(page: Page, facts: list[Detail]) -> list[Detail]:
     return out
 
 
-async def amounts_on_page(page: Page, most: int = 3, goal: str = "") -> list[Detail]:
+async def amounts_on_page(page: "Page | Frame", most: int = 3,
+                          goal: str = "") -> list[Detail]:
     """The page's own amounts, as it states them, for a final screen no plan
     wrote: "Total: Rs 450" is Total, Rs 450. Read from the page's text, never
     from a box anyone typed in. A total, then what makes it up (shipping, tax),
@@ -1077,7 +1099,12 @@ _SITE_MESSAGES_JS = r"""() => {
   };
   const said = '[role=alert], [aria-live=assertive], .error, .errors, .error-message, '
     + '.invalid-feedback, .text-danger, .alert-danger, .alert-error, .field-error, '
-    + '.validation-message, .help-block.error, .woocommerce-error, .message-error';
+    + '.validation-message, .help-block.error, .woocommerce-error, .message-error, '
+    // Toasts: a message a site flashes in a corner (2026-11-28, live Readings).
+    + '.iziToast-message, .Toastify__toast, .toast-message, .toast-body, .ant-message-notice, '
+    + '.ant-notification-notice-message, .ant-notification-notice-description, .notyf__message, '
+    + '.swal2-html-container, .el-message__content, .el-notification__content, '
+    + '.MuiAlert-message, .snackbar, .noty_body, .growl-message, .alertify-notifier .ajs-message';
   for (const e of document.querySelectorAll(said)) if (shown(e)) add(e.innerText);
   for (const e of document.querySelectorAll('input, select, textarea')) {
     if (!shown(e)) continue;
@@ -1097,6 +1124,58 @@ async def site_messages(page: Page) -> list[str]:
     Empty when it says nothing, or when the page cannot be read."""
     try:
         said = await page.evaluate(_SITE_MESSAGES_JS)
+    except PlaywrightError:
+        return []
+    return [str(text) for text in said or [] if text]
+
+
+#: Keeps what a site flashes and takes away again: a toast, an alert, a live
+#: region's words (2026-11-28, live Readings: "Change" answered "Please first
+#: add an address" in a corner for a few seconds; SIMBA read the page after it
+#: had gone, saw nothing new, and pressed "Change" again). Installed on the
+#: page as it is; the words are kept until read.
+_WATCH_JS = r"""() => {
+  if (window.__simbaWatch) return true;
+  window.__simbaSaid = [];
+  const looks = '[role=alert], [role=status], [aria-live], .iziToast, .Toastify__toast, .toast, '
+    + '.ant-message, .ant-notification, .notyf__toast, .swal2-popup, .el-message, '
+    + '.el-notification, .MuiSnackbar-root, .MuiAlert-root, .snackbar, .noty_bar, .alert';
+  const keep = (node) => {
+    if (!(node instanceof Element)) node = node && node.parentElement;
+    if (!node) return;
+    const box = node.matches(looks) ? node : node.closest(looks);
+    if (!box) return;
+    const text = (box.innerText || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 3 || text.length > 200) return;
+    if (!window.__simbaSaid.includes(text)) window.__simbaSaid.push(text);
+    if (window.__simbaSaid.length > 5) window.__simbaSaid.shift();
+  };
+  window.__simbaWatch = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === 'characterData') keep(r.target);
+      for (const n of r.addedNodes) { keep(n); if (n.querySelectorAll)
+        for (const inner of n.querySelectorAll(looks)) keep(inner); }
+    }
+  });
+  window.__simbaWatch.observe(document.documentElement,
+    {childList: true, subtree: true, characterData: true});
+  return true;
+}"""
+
+
+async def watch_messages(page: Page) -> None:
+    """Start keeping what the page flashes (`_WATCH_JS`). Never raises."""
+    try:
+        await page.evaluate(_WATCH_JS)
+    except PlaywrightError:
+        pass
+
+
+async def flashed_messages(page: Page) -> list[str]:
+    """What the page flashed since it was last asked, and forget it."""
+    try:
+        said = await page.evaluate(
+            "() => { const s = window.__simbaSaid || []; window.__simbaSaid = []; return s; }")
     except PlaywrightError:
         return []
     return [str(text) for text in said or [] if text]
@@ -1955,6 +2034,44 @@ class StoppedWhileAway(Exception):
     """The person pressed stop on the step that said the window was back."""
 
 
+#: How long a "checking your browser" page is given to pass by itself.
+WALL_WAIT_S = 10
+#: A wall is short: past this much text, the page is the website.
+WALL_MOST_TEXT = 1500
+#: A website turning programs away (2026-11-27): no way past it for SIMBA.
+WALL_BLOCKED = re.compile(
+    r"(access denied|you don.t have permission to access|sorry, you have been blocked|"
+    r"request blocked|this request (?:was|has been) blocked|request unsuccessful|"
+    r"error 1020|pardon our interruption|automated (?:access|queries|requests))", re.IGNORECASE)
+#: A check in front of the website, which may pass by itself or be the person's.
+WALL_CHECKING = re.compile(
+    r"(just a moment|checking (?:your|if the site connection is) |verify(?:ing)? (?:that )?you are "
+    r"(?:a )?human|are you a robot|attention required|ddos protection|"
+    r"please (?:wait|stand by) while we verify|press (?:&|and) hold)", re.IGNORECASE)
+
+
+async def page_wall(page: Page) -> str | None:
+    """`checking`, `blocked`, or None when the page is the website."""
+    try:
+        seen = await page.evaluate(
+            "() => [document.title || '', (document.body ? document.body.innerText : '')"
+            ".slice(0, 4000)]")
+    except Exception:  # noqa: BLE001 - a page that cannot be read is not a wall
+        return None
+    if not (isinstance(seen, list) and len(seen) == 2
+            and all(isinstance(part, str) for part in seen)):
+        return None
+    title, text = seen[0], seen[1]
+    if len(" ".join(text.split())) > WALL_MOST_TEXT:
+        return None
+    said = f"{title}\n{text}"
+    if WALL_CHECKING.search(said):
+        return "checking"
+    if WALL_BLOCKED.search(said):
+        return "blocked"
+    return None
+
+
 class _Run:
     """One task's conversation with the person: what is on screen, and the
     few things every part of a run says the same way."""
@@ -2010,6 +2127,20 @@ class _Run:
         #: did not match. Never shown, logged or sent.
         self.password: str | None = None
         self.state: str | None = None
+        #: The goal and the address the run opened (2026-11-28): a payment's
+        #: receipt is named by the goal, and a card form must be on this
+        #: website or a payment company's (`pay_page.card_page_problem`).
+        self.goal: str = ""
+        self.home: str | None = None
+        #: The receipt kept just before Pay is pressed, as "pressed", and
+        #: settled when the page says how it went (2026-11-28): a run that
+        #: crashes or loses the page after the press leaves it in My bookings,
+        #: saying to check before paying again.
+        self.pending: str | None = None
+        #: Checks handed to the person so far (2026-11-28): the first page's
+        #: wall (`past_the_wall`) counts toward the loop's `MOST_CHECKS`, so a
+        #: check that stays is handed over twice in all, not three times.
+        self.checks = 0
         #: How many things have been put on screen: steps and questions both.
         self.shown = 0
         #: How many were said there would be, in `task.started`. Read once and
@@ -2205,14 +2336,19 @@ class _Run:
         log.info("handed back: %s", reason)
         return "done"
 
-    async def after_payment(self, caveat: str = voice.PAID_CAVEAT) -> None:
+    async def after_payment(self, caveat: str = voice.PAID_CAVEAT,
+                            said: str | None = None, context: str = "") -> None:
         """The person has paid, or says so, or SIMBA did after "pay now": what
-        the page now says, in its own words — or that it does not say."""
-        _, after, _ = await perceive(self.page)
-        said = done_words(after)
+        the page now says, in its own words — or that it does not say. `said`:
+        the page's sentence when it was read already (a payment company's,
+        in a frame). A payment the page confirms is kept in My bookings."""
+        if said is None:
+            _, after, _ = await perceive(self.page)
+            said = done_words(after)
         if said is None:
             await self.give_up(voice.PAYMENT_NOT_SEEN, unconfirmed=True)
             return
+        self.keep_receipt(f"{said} {context}".strip())
         await self.connection.send("task.completed", TaskCompleted(
             summary=f"paid {self.page.url}",
             duration_ms=int((time.monotonic() - self.started) * 1000),
@@ -2220,6 +2356,41 @@ class _Run:
             heading=voice.PAID,
             caveat=caveat,
             confirmation=voice.site_says(said)))
+
+    def keep_receipt(self, said: str, amounts: "list[Detail] | None" = None,
+                     pressed: bool = False) -> None:
+        """The payment in My bookings (2026-11-28): "pressed" just before the
+        press (`pressed`), "paid" once the page says so. Never a card, a code
+        or a personal detail (`bookings.BookingStore.add`). A receipt not kept
+        is not a failed payment, so nothing here raises."""
+        store = bookings.BookingStore()
+        try:
+            if pressed:
+                self.pending = store.add(
+                    self.goal, self.page.url,
+                    [*self.facts, *(amounts or []),
+                     Detail(label=voice.PAYMENT_LABEL, value=voice.PAYMENT_PRESSED)], None).id
+                return
+            if self.pending is not None:
+                store.settle(self.pending, voice.PAYMENT_LABEL, voice.PAYMENT_PAID, said)
+            else:
+                store.add(self.goal, self.page.url,
+                          [*self.facts, *(amounts or []),
+                           Detail(label=voice.PAYMENT_LABEL, value=voice.PAYMENT_PAID)], said)
+            self.pending = None
+        except Exception as error:  # noqa: BLE001 - a receipt not kept is not a failure
+            log.info("receipt not kept (%s)", type(error).__name__)
+
+    def drop_receipt(self) -> None:
+        """No payment went through (declined, or the form wanted more): the
+        "pressed" receipt goes."""
+        if self.pending is None:
+            return
+        try:
+            bookings.BookingStore().remove(self.pending)
+        except Exception as error:  # noqa: BLE001
+            log.info("receipt not dropped (%s)", type(error).__name__)
+        self.pending = None
 
     async def pay_by_hand(self, sentence: str | None = None,
                           caveat: str = voice.PAID_CAVEAT) -> None:
@@ -2287,10 +2458,25 @@ class _Run:
         website — and only on "Pay now" SIMBA presses the page's own Pay
         button. "Don't pay" ends the task and nothing was changed. A one-time
         code or a check is the person's again, in the same step. Ends the
-        run, one way or another."""
+        run, one way or another.
+
+        Since 2026-11-28 the card form may be a payment company's frame
+        (Stripe's test checkout): it must be this website's or a known
+        payment company's, over https; its amount and its result are read in
+        its frames (`pay_page`); a form that says something is missing after
+        Pay goes back to the person, and is asked about again; a receipt is
+        kept just before the press and settled after it."""
         host = urlsplit(self.page.url).netloc or "this website"
         fields = await payment.find_card_fields(self.page)
-        amounts = await amounts_on_page(self.page)
+        if fields:
+            where = pay_page.frame_of(self.page, fields[0].frame)
+            bad = pay_page.card_page_problem(where, self.page.url, self.home)
+            if bad is not None:
+                log.info("pay: a card form on %s, not shown", bad)
+                await self.connection.send("task.failed", TaskFailed(
+                    reason=voice.card_page_not_trusted(bad), recoverable=False))
+                return
+        amounts = await self.payment_amounts(fields)
         if not fields or not amounts:
             # No card form to point at, or no stated amount for a final
             # screen: the page is the person's, as it was.
@@ -2298,70 +2484,135 @@ class _Run:
                      else "no amount stated")
             await self.pay_by_hand()
             return
-        handed = await self.hand_over("payment", kind="card")
+        sentence = voice.HELP_PAYMENT_FORM if await pay_page.asks_more_than_the_card(
+            fields[0].frame) else None
+        before = await pay_page.read(self.page)
+        handed = await self.hand_over("payment", sentence, kind="card")
         if handed != "done":
             await self.connection.send("task.failed", TaskFailed(
                 reason=voice.handed_back(handed), recoverable=True))
             return
-        # The person may have pressed the page's own Pay, and done its code,
-        # while the page was theirs (2026-11-22, BUGS.md H1): then it is paid,
-        # and SIMBA says so rather than asking to pay again.
-        _, now, _ = await perceive(self.page)
-        if done_words(now) is not None:
-            log.info("pay: the person paid on the page themselves")
-            await self.after_payment()
+        for _ in range(3):
+            # The person may have pressed the page's own Pay, and done its
+            # code, while the page was theirs (2026-11-22, BUGS.md H1): then it
+            # is paid, and SIMBA says so rather than asking to pay again.
+            early = pay_page.outcome(before, await pay_page.read(self.page))
+            _, now, _ = await perceive(self.page)
+            if early.kind == "paid" or done_words(now) is not None:
+                log.info("pay: the person paid on the page themselves")
+                await self.after_payment(said=early.said if early.kind == "paid" else None,
+                                         context=" ".join(early.new))
+                return
+            fields = await payment.find_card_fields(self.page) or fields
+            # The page, as the person left it: the amount may have moved.
+            amounts = await self.payment_amounts(fields) or amounts
+            details = [*self.facts, *amounts, Detail(label=voice.FINAL_WEBSITE_LABEL, value=host)]
+            final = Move(instruction=voice.pay_final(host),
+                         detail=voice.FINAL_WAITS, operations=[], expect=Expectation(),
+                         fields=[], actions=voice.final_actions(voice.PAY_NOW, voice.DONT_PAY_NOW),
+                         changes=True, kind="confirm")
+            payload = await self.present(final, goal=goal, findings=findings, view=view,
+                                         final=details)
+            action = payload.get("action_id")
+            if action == voice.DECLINE_ID:
+                await self.connection.send("task.failed", TaskFailed(
+                    reason=voice.NOTHING_CHANGED, recoverable=True))
+                return
+            if action != voice.CONFIRM_ID:
+                await self.stopped()
+                return
+            found = await payment.find_pay_button(self.page, fields[0])
+            if found is None:
+                await self.pay_by_hand(voice.HANDOVER_PRESS_PAY, voice.PAID_CAVEAT_HELP_FINISHED)
+                return
+            button, label = found
+            line = Move(instruction=voice.PRESSING_PAY, detail="", operations=[],
+                        expect=Expectation(), fields=[], actions=[], kind="confirm",
+                        doing=voice.PRESSING_PAY)
+            await self.tick(line, findings=[], coming=[])
+            before = await pay_page.read(self.page)
+            self.keep_receipt("", amounts, pressed=True)
+            try:
+                await button.click(timeout=ACTION_TIMEOUT_MS)
+            except PlaywrightError:
+                self.drop_receipt()
+                await self.pay_by_hand(voice.HANDOVER_PRESS_PAY, voice.PAID_CAVEAT_HELP_FINISHED)
+                return
+            log.info("pay: pressed %r on %s", label[:30], host)
+            result = await self.after_pay_press(before)
+            if result.kind != "missing":
+                break
+            # The form wants more (an email, a postcode): nothing was paid.
+            # Back to the person, then "Pay now" asked again.
+            log.info("pay: the form says something is missing")
+            self.drop_receipt()
+            before = await pay_page.read(self.page)
+            handed = await self.hand_over("payment", voice.payment_missing(result.said or ""),
+                                          kind="card")
+            if handed != "done":
+                await self.connection.send("task.failed", TaskFailed(
+                    reason=voice.handed_back(handed), recoverable=True))
+                return
+        else:
+            await self.pay_by_hand()
             return
-        # The page, as the person left it: the amount may have moved.
-        amounts = await amounts_on_page(self.page) or amounts
-        details = [*self.facts, *amounts, Detail(label=voice.FINAL_WEBSITE_LABEL, value=host)]
-        final = Move(instruction=voice.pay_final(host),
-                     detail=voice.FINAL_WAITS, operations=[], expect=Expectation(),
-                     fields=[], actions=voice.final_actions(voice.PAY_NOW, voice.DONT_PAY_NOW),
-                     changes=True, kind="confirm")
-        payload = await self.present(final, goal=goal, findings=findings, view=view,
-                                     final=details)
-        action = payload.get("action_id")
-        if action == voice.DECLINE_ID:
-            await self.connection.send("task.failed", TaskFailed(
-                reason=voice.NOTHING_CHANGED, recoverable=True))
+        if result.kind == "stopped":
+            # Pay was pressed and the bank's check was left: how it went is
+            # not known, and the receipt says to check first.
+            await self.give_up(voice.PAYMENT_NOT_SEEN, unconfirmed=True)
             return
-        if action != voice.CONFIRM_ID:
-            await self.stopped()
+        if result.kind == "declined":
+            self.drop_receipt()
+            await self.give_up(voice.declined(result.said or ""))
             return
-        found = await payment.find_pay_button(self.page, fields[0])
-        if found is None:
-            await self.pay_by_hand(voice.HANDOVER_PRESS_PAY, voice.PAID_CAVEAT_HELP_FINISHED)
-            return
-        button, label = found
-        line = Move(instruction=voice.PRESSING_PAY, detail="", operations=[],
-                    expect=Expectation(), fields=[], actions=[], kind="confirm",
-                    doing=voice.PRESSING_PAY)
-        await self.tick(line, findings=[], coming=[])
-        try:
-            await button.click(timeout=ACTION_TIMEOUT_MS)
-        except PlaywrightError:
-            await self.pay_by_hand(voice.HANDOVER_PRESS_PAY, voice.PAID_CAVEAT_HELP_FINISHED)
-            return
-        log.info("pay: pressed %r on %s", label[:30], host)
+        await self.after_payment(voice.PAID_CAVEAT_HELP,
+                                 said=result.said if result.kind == "paid" else None,
+                                 context=" ".join(result.new))
+
+    async def payment_amounts(self, fields: "list[payment.CardField]") -> list[Detail]:
+        """The amounts a payment form states: in the card form's own frame
+        first (a payment company's frame states the total; Stripe's page
+        around it states none, 2026-11-28), then the page."""
+        if fields and fields[0].frame is not self.page.main_frame:
+            found = await amounts_on_page(fields[0].frame)
+            if found:
+                return found
+        return await amounts_on_page(self.page)
+
+    async def after_pay_press(self, before: "pay_page.Reading") -> "pay_page.Outcome":
+        """What the page says after SIMBA pressed Pay, read in all its frames:
+        paid, declined, the form missing something, or nothing it can be told
+        by (None). A bank's check is the person's, once; then the result is
+        read again. `stopped`: the person left the check."""
         try:
             await self.page.wait_for_load_state("domcontentloaded", timeout=10_000)
         except PlaywrightError:
             pass
         await settled(self.page)
-        for _ in range(MOST_CHECKS):
-            elements, after, _ = await perceive(self.page)
-            if not blocked(after, elements):
-                break
-            handed = await self.hand_over("check")
-            if handed != "done":
-                await self.connection.send("task.failed", TaskFailed(
-                    reason=voice.handed_back(handed), recoverable=True))
-                return
-        declined = await site_sentence(self.page, "declined")
-        if declined is not None:
-            await self.give_up(f"{voice.site_says(declined)} {voice.NOT_RETRIED}")
-            return
-        await self.after_payment(voice.PAID_CAVEAT_HELP)
+        checks = 0
+        while True:
+            result = await pay_page.wait_for_outcome(self.page, before,
+                                                     ignore_check=checks >= 1)
+            if result.kind == "check" or (result.kind is None and checks < MOST_CHECKS
+                                          and await self.main_page_blocked()):
+                checks += 1
+                kind = await helpme.kind_of_page(self.page)
+                if kind == "card":
+                    kind = "other"
+                handed = await self.hand_over(
+                    "check", voice.HELP_BANK_CHECK if kind == "other" else None, kind=kind)
+                if handed != "done":
+                    return pay_page.Outcome("stopped")
+                continue
+            if result.kind is None:
+                declined = await site_sentence(self.page, "declined")
+                if declined is not None:
+                    return pay_page.Outcome("declined", declined)
+            return result
+
+    async def main_page_blocked(self) -> bool:
+        elements, after, _ = await perceive(self.page)
+        return blocked(after, elements)
 
     async def pay(self, *, goal: str, findings: list[Finding], view: PageView) -> None:
         """A page with a card form (2026-11-16): SIMBA pays, with the person's
@@ -2495,6 +2746,7 @@ class _Run:
         """Open the site. False when it would not open: the run is ended, in
         plain words, and the caller returns."""
         self.total = estimated_steps
+        self.goal, self.home = goal, start_url
         await self.connection.send(
             "task.started",
             TaskStarted(goal=goal, estimated_steps=estimated_steps, stages=stages or []),
@@ -2519,6 +2771,42 @@ class _Run:
                 return False
         log.info("task started on %s, %d steps estimated; page open in %.1fs",
                  urlsplit(start_url).netloc, estimated_steps, time.monotonic() - opening)
+        return await self.past_the_wall()
+
+    async def past_the_wall(self) -> bool:
+        """Whether the website itself is in front of SIMBA, not a wall it puts
+        up for programs (2026-11-27). Said at the start, not found halfway:
+
+          * a check ("Just a moment…", "Verify you are human"): most pass by
+            themselves in a few seconds, so it is waited for; one that stays
+            is the person's, in the help-me step, like any CAPTCHA;
+          * a refusal ("Access denied", "Sorry, you have been blocked"): no
+            way past it for a program, so the run ends saying so, nothing done.
+
+        Only a short page counts: a wall is a sentence, not a website."""
+        wall = await page_wall(self.page)
+        waited = 0
+        while wall == "checking" and waited < WALL_WAIT_S:
+            await asyncio.sleep(1.0)
+            waited += 1
+            wall = await page_wall(self.page)
+        if wall == "checking":
+            log.info("a check before the website on %s did not pass by itself in %ds",
+                     urlsplit(self.page.url).netloc, waited)
+            self.checks += 1
+            handed = await self.hand_over("check")
+            if handed != "done":
+                await self.connection.send("task.failed", TaskFailed(
+                    reason=voice.handed_back(handed), recoverable=True))
+                return False
+            wall = await page_wall(self.page)
+        if wall == "blocked":
+            log.info("the website on %s turns programs away", urlsplit(self.page.url).netloc)
+            await self.connection.send("task.failed", TaskFailed(
+                reason=voice.TURNED_AWAY, recoverable=False))
+            return False
+        if waited:
+            log.info("a check before the website passed by itself in %ds", waited)
         return True
 
     def kept_answer(self, move: "Move", index: int, final: list[Detail] | None) -> dict | None:
@@ -2943,7 +3231,10 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     # the person would want (2026-10-14).
     ask_next = False
     # Pages handed to the person for a check (2026-11-13).
-    checks = 0
+    checks = run.checks
+    #: Differences from the goal the planner was given back to put right
+    #: before a final screen (2026-11-28), by requirement: once each.
+    put_right_tried: set[str] = set()
     signins = 0  # sign-ins handed to the person (2026-11-22)
     last_press = ""  # the words of the last press that worked (R16)
     # Pages whose "we've sent you an email" was explained (2026-11-14).
@@ -2985,7 +3276,13 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             break
         await set_state("thinking")
         reading = time.monotonic()
-        elements, before, view = await read_page(page, planner)
+        log.info("reading the page")
+        try:
+            elements, before, view = await read_page(page, planner)
+        except PageNotAnswering:
+            log.info("page did not answer twice: stopped")
+            await give_up(voice.PAGE_NOT_ANSWERING)
+            return
         read_s = time.monotonic() - reading
         findings = findings_in(before, task, found, rows)
         # A task that changes something has no answer to show on the way: what
@@ -3337,6 +3634,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             changed_since: list[str] = []
             reviewed = 0
             agreed = None
+            put_right = False
             while True:
                 review_elements = elements if reviewed == 0 else (await perceive(page))[0]
                 details = await review_details(page, planner, task, run, move, first_details,
@@ -3395,6 +3693,18 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                     if problems:
                         log.info("the page is not what was asked for: %d difference(s): %s",
                                  len(problems), " | ".join(problems))
+                        # One the planner can put right (2026-11-28, live
+                        # Readings: cash on delivery ticked by the page and a
+                        # book left in the cart): back to it, once each, before
+                        # any final screen; else the run stops, as before.
+                        keys = {f.key for f in against if f.said in problems}
+                        fix = getattr(planner, "put_right", None)
+                        if (fix is not None and keys and not keys & put_right_tried
+                                and fix(keys)):
+                            put_right_tried |= keys
+                            log.info("put right first: %s", ", ".join(sorted(keys)))
+                            put_right = True
+                            break
                         await give_up(voice.not_what_you_asked(problems))
                         return
                 item = getattr(planner, "item_name", None) or next(
@@ -3425,6 +3735,8 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                 if reviewed >= MOST_REVIEWS:
                     await give_up(voice.kept_changing(changed_since))
                     return
+            if put_right:
+                continue
             # "Do it" to a press that pays (2026-11-17): SIMBA presses it, as for
             # any change. The card form that follows is `run.pay`'s: the person
             # types the card in the help-me step, a pay screen follows, and

@@ -7908,3 +7908,195 @@ never run by keywords; keywords stay for greetings and the practice copies only.
   gives the planner, and its tiles are not recognised as cards; every answer was refused as not
   on the page. Options: perception reads the grid (Nahail's area), or Daraz stays "not working".
   Recommendation: leave it for after the defense.
+
+## 2026-11-27: code reads, compares and copies; the model decides what to do
+
+**Date:** 2026-11-27 (Raham's direction: build what makes SIMBA work on the sites, test live once
+at the end, on Haiku 5.5, nothing more spent than needed). Not committed at the time of writing.
+
+**Decision.** Work the model was asked to do by retyping is done by code, from the page:
+
+- **Tables as the browser lays them out** (`perception/content.py`, `_grid`): a cell that spans
+  rows or columns fills every slot it covers; column names over two rows name each column
+  together (NADRA's "Priorities" over "Urgent" is "Urgent"); a row that is one header cell across
+  the table is its title, or a section whose name goes before the facts under it ("Population
+  (2023) — Megacity"); `<style>`/`<script>` text is never content. Before, the passport office's
+  second rows slid one column left, which is why "10 Years" stood beside the 5-year fee.
+- **An answer whose values are cells of one table is laid out from that table**
+  (`orchestrator/table_answer.py`): the columns that say which row it is, then the value column
+  the goal names (all money columns when it names none), and the rows the goal names (all rows
+  when it names none). Every cell shown is the page's. The sentence is the model's when it
+  passes its check, otherwise one built from the same cells.
+- **An answer retyped loosely is kept in the page's own words** (`Content.as_shown`): the same
+  letters and figures in the same order with only spaces or punctuation between ("Rs 15,000" for
+  "Rs.15,000/-") are taken as the page writes them, with no second call. A value given under a
+  name the page does not put before it is still sent back (a test date is not the deadline).
+- **A comparison the goal asks to settle by price or year is settled by arithmetic**
+  (`orchestrator/compare.py`): on a results page (its address holds a search or a word of the
+  thing), every card read, scrolled once so lazy tiles load; amounts as Pakistani sites write
+  them (lacs, crore); a limit the goal sets ("under 80,000"); accessories left out unless asked
+  for; cheapest, most expensive, newest or oldest. No model call; the model chose a battery as
+  the cheapest laptop on 26 Nov (O8). A goal that asks no such order is still the model's.
+- **A pop-up in the way of a task that only looks is closed by its own Close** (`_closer`): only
+  Close, ×, "No thanks", "Not now", "Skip"; never Accept or Allow; never on a task that does
+  something; at most twice a run.
+- **The planner's rules are marked for the provider's cache** on Claude models through
+  OpenRouter (`llm.cached`): 88% of a Sonnet move's cost was sending the same rules again.
+- **Card prices keep their unit** ("PKR 24 lacs", not "PKR 24": PakWheels, P3).
+
+**Alternatives.** Keep asking the model and tighten the prompt (it is what the 26 Nov runs did,
+and the battery and the passport screen came from it); or per-site code (against the "any
+website" goal and the proposal).
+
+**Not asked for, decided:** `test_an_answer_is_still_word_for_word` now pins words the page does
+not have; "Rs 3896" for "Rs. 3896" is kept as the page writes it (new test beside it). A
+comparing sentence's amounts with commas are read whole ("65,000"); before, every such sentence
+beside the choice was dropped. NADRA and Rozee answered an automated browser with "Access Denied"
+and a Cloudflare check; nothing was done to get past either (the proposal's scope). NADRA opens
+in a real browser, so it stays in the live set; Rozee was dropped from it.
+
+**Flagged for review**
+- *Perception changes are Nahail's area*: the table grid, sections and `as_shown`. For her review.
+- *Should a pop-up be closed by code at all?* Options: (1) as now, only on a look-up task and only
+  by a Close-type press; (2) always ask the model. Recommendation: (1); cost: a Close press on a
+  pop-up that held what was needed would hide it (a look-up never needs a pop-up's form).
+
+**Added the same night, after the first live check (one run each, Haiku 5.5):**
+- **robots.txt read as RFC 9309 says** (`robots.py`): a robots.txt the server does not give (any
+  4xx, 401 and 403 included) states no rules; a 5xx or no answer is still "no", and every
+  `Disallow` is still obeyed. NADRA's shield answers 403 "Access Denied" to any program asking
+  for robots.txt (its pages open in a browser), and SIMBA refused its fee page though the site
+  forbids nothing. *Flagged:* the proposal promises to respect robots.txt; this reads it as the
+  standard and Google do. Options: (1) as now; (2) back to "401/403 is no", NADRA out.
+  Recommendation (1); cost: a site that hides robots.txt from programs on purpose is opened.
+  **Approved by Raham on 2026-11-27** (option 1; a student project's use of public pages).
+  Nahail and Aly still to be told.
+- **What a comparison is about** (`compare.relevant`): a listing must name every brand and model
+  the item names, as whole words ("phones" no longer matches "Earphones"), and not be another
+  kind of thing (earphones, a fitness band or a toy are not phones or watches). Live PriceOye
+  compared earphones and a Galaxy Fit as Samsung phones; live Daraz, a Spiderman "Wrist" toy.
+- **Nothing within the goal's limit is said plainly:** "Nothing listed is under Rs 50,000; the
+  cheapest I found is ...". "By price and model year" is read as by price, lowest first.
+- **A fact whose name says what was asked leads what the model is shown** (`about_the_goal`):
+  Wikipedia's "Population (2023) — Megacity: 13,004,135" never reached the model on the long
+  Lahore page, and it answered with the 1941 census.
+
+## 2026-11-27 (evening): which website, said as it is; a dropped run said; searches without limits
+
+Asked by Raham after live runs: a misspelt website was told it forbids programs, and a PriceOye
+run lost its connection and stayed on "working". He asked for the cases a person can produce to
+be thought through, not only the one seen.
+
+**What the person can do, and what SIMBA now does** (`site_check.py`, before anything opens):
+- *A misspelt website* (`price.oye.pk`): "I can't find a website called …", with the nearest that
+  exists ("Did you mean priceoye.pk?": stray dots joined, `www.` added or dropped, `.com`/`.com.pk`,
+  a listed website a letter or two off) and one press to use it, which also rewrites the goal's
+  address.
+- *A bare name* (`priceoye`, `nadra`): the list first, then the name under endings in a fixed
+  order, `.gov.pk`, `.pk`, `.com.pk`, `.com`, `.edu.pk`, `.org.pk`, `.org`, `.net`; the first that
+  exists and is a website, not a parked domain or one for sale, is used, at the address its home
+  page ends up at. The read-back names it before anything is done.
+- *A task naming one website, the box another*: asked which, two buttons. Only an address written
+  in the task counts, not a listed name in words ("meter readings" is not the Readings bookshop):
+  then the box is what was meant.
+- *A task naming two websites and no box* ("on priceoye.pk and daraz.pk"): asked which first,
+  "I can use one website at a time".
+- *A dotted word that is no website* ("iPhone 15 vs 15.Pro"): ignored if no such host exists.
+- *No such website, down, offline*: each said as itself; offline is told by asking two hosts that
+  are always there (`one.one.one.one`, `dns.google`) for their addresses.
+- *Several listed websites match the box's words*: SIMBA does not start; "N websites match.
+  Choose one below."
+- *A website that turns programs away* ("Access denied", "Sorry, you have been blocked"): the run
+  ends at the first page, saying so, nothing done. *A check in front of it* ("Just a moment",
+  "Verify you are human"): waited for 10s (most pass by themselves), then the person's in the
+  help-me step. Only on a short page (1,500 characters or fewer).
+- *The connection drops partway*: the overlay ends the task, says nothing was booked or paid
+  (or, after Do it, "I may already have done what you agreed to"), and offers Start it again from
+  the beginning, with the read-back asked again.
+- *A search*: the thing, not the limit ("Samsung phones under 50000" → "Samsung phones"); ranges
+  ("between 30k and 50k", "30 to 50 thousand"), floors ("above 30 lac") and Roman Urdu ("50 hazar se
+  kam", "sab se sasta", "mehnga") read; "iPhone 13 to 15" is not a price range. The search form's
+  own address first on a look-up, typing only when there is none.
+
+**Decisions not asked for**
+- The `goal.answered` kind for these is `clarify`, with new `reason` codes (`no_such_site`,
+  `two_sites`, `site_down`, `offline`) and one **additive optional field, `suggestion`** (an
+  address). No new kind: `AnswerKind` is unchanged.
+- Nothing listed within a range now says "the closest I found" (was "the cheapest"): for "above 30
+  lac" the nearest is not the cheapest.
+- Start it again is offered only after a dropped connection, not after the backend's own endings
+  (the person said no, or left a check).
+
+**Flagged for review**
+- *A bare name: guess or ask?* Options: (1) as now, the first real website in a fixed order of
+  endings, shown in the read-back; (2) ask whenever more than one ending is a real website
+  ("nadra" is five: nadra.com.pk, nadra.com, nadra.gov.pk, nadra.org, nadra.net; three are
+  real websites). Recommendation (1); cost: a company whose real site is `.com` while a different
+  `.pk` exists is guessed wrong, and the person must say no at the read-back.
+- *The home page of each guessed name is fetched* (to follow redirects and see parked domains),
+  with the user agent "Mozilla/5.0 SIMBA" and no personal data. Only for a bare name.
+- *Contract:* `GoalAnswered.suggestion` is additive and optional; Nahail and Aly to be told.
+
+
+## 2026-11-28: paying shown working without spending money (Raham's direction)
+
+**Direction** (Raham, 28 Nov): prove that a person can pay through SIMBA, as the advisor asked;
+live and real flows only (no practice shop as the proof); no spending limit; nothing really ordered
+or paid. Plan: `PAYMENT-PLAN.md`.
+
+**Settled:**
+- **Two tracks.** A real shop (Readings, then Railways) taken to the last press and declined there;
+  the Pay press itself on a real payment company's checkout in **test mode**: Stripe's public demo,
+  checkout.stripe.dev (checked 28 Nov: Stripe's own form in a js.stripe.com frame, `pk_test` key,
+  PKR prices). Test mode takes only Stripe's published test cards and moves no money.
+- **Not settled by me: SIMBA typing test cards.** The person types them, as with a real card: the
+  rule is the same whatever the card.
+- **A payment result is read in every frame** (`pay_page.py`), only from lines new since the press,
+  most serious first (declined over paid, a check over "please wait").
+- **Card boxes are filled only on the shop's website or a known payment company's, over https.**
+  The list is in `pay_page.KNOWN_PAYMENT_HOSTS` (Stripe, PayPal, Adyen, Checkout.com, CyberSource,
+  PayFast, Safepay, JazzCash, Easypaisa, 1Link, PayPro, Paymob, Simpaisa, Keenu, NIFT, and the IPGs
+  of Alfalah, HBL, UBL, Meezan, MCB). Anything else stops and names the host.
+- **A receipt is kept just before the press** in My bookings ("Pay was pressed but the result
+  wasn't seen. Check … before paying again"), settled to "Paid by card" with the website's number,
+  or removed on a decline or a form that wanted more. A crash after the press leaves it saying to
+  check. Uses the existing detail lines: **no contract change**.
+- **A form that says something is missing after Pay** goes back to the person; "Pay now" is asked
+  again before any second press (at most three rounds).
+- **A bank's check after Pay** is handed over once; its frame lingering after is waited past.
+- **The help-me sentence** says "the payment form … and anything else it asks for" when the form
+  has empty boxes besides the card's.
+
+**Flagged for review:**
+- The known-payment-company list is a judgement (too short refuses real shops, too long lets a fake
+  through). Recommendation: as listed; anything else stops and says where the card form is.
+- Stripe's demo is Stripe's page: one run per test card by hand, not repeated runs (CLAUDE.md).
+
+
+## 2026-11-28 (later): Readings first, to work every time; fixes general, not per site
+
+**Direction** (Raham): make Readings succeed end to end, then Railways. Asked "can't SIMBA figure it
+out by itself?": the live run's log shows the model did — it asked which format and whether to keep
+looking for card payment — and SIMBA's own layer refused both questions and let it go on. So every
+fix is to the general layer, for any website (BUGS.md R26-R29).
+
+**Settled:**
+- **The way to pay a goal names is a requirement** like an edition or a class: another way chosen on
+  the page stops the final screen. A page silent on how it will be paid is not held against it
+  (not `material`), so a review that does not say is still shown.
+- **SIMBA never switches the way to pay by itself.** The goal's way is pressed wherever it is; else
+  the page's "Change" once; else the person chooses among the ways shown, or stops. The person's
+  own choice then becomes the requirement.
+- **A question naming two or more of the page's buttons is asked with those buttons.** Presses that
+  move on (Add to Cart, Checkout, Pay, Continue …) are never options.
+- **A book is searched by its title**: the author after "by" is left out when two or more words
+  remain. "by card", "by bank transfer" are not authors.
+- **The overlay's order card (Aly's area) never takes "What I'll press" for the item.**
+
+**Open:** why Readings' "Change" did not show SIMBA the panel of ways to pay. Needs the real
+checkout read with Raham signed in.
+
+**Added the same day (perception, Nahail's area, flagged):** a radio or tick box with no name of its
+own takes the words of the row it sits in (≤ 60 characters, ≤ 5 levels up), so a payment panel built
+as rows is a list of named choices. And what a site flashes in a corner (a toast) is kept and given to
+the model after a move that changed nothing. Both general, for any website.

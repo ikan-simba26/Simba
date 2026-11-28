@@ -166,10 +166,21 @@ def test_text_the_page_hides_is_still_not_an_answer(site):
 
 
 def test_an_answer_is_still_word_for_word(site):
+    """Words the page does not have are refused, twice, and nothing is kept."""
     book = site.replace("index.html", "book.html")
-    provider = Scripted([answer("Rs 3896"), answer("3,896 rupees")])
+    provider = Scripted([answer("3,896 rupees"), answer("Rs 3896 only")])
     connection = run(book, provider)
     assert "task.completed" not in connection.types()
+
+
+def test_an_answer_retyped_loosely_is_kept_in_the_page_s_own_words(site):
+    """2026-11-27: "Rs 3896" for the page's "Rs. 3896" is the page's words with a
+    dot lost; it is kept as the page writes it, with no second call."""
+    book = site.replace("index.html", "book.html")
+    provider = Scripted([answer("Rs 3896")])
+    connection = run(book, provider, Answering([voice.CONFIRM_ID]))
+    assert connection.payload_of("task.completed")["findings"][0]["value"] == "Rs. 3896"
+    assert len(provider.feedback) == 1
 
 
 def test_twice_not_on_the_page_is_stuck_and_offers_a_helper(site):

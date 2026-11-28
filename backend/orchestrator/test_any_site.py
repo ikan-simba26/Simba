@@ -29,8 +29,18 @@ def client(tmp_path, monkeypatch):
     # with a provider; `test_open_goal.py` covers that run).
     async def allowed(address):
         return client_robots["allowed"]
+
+    async def verdict(address):
+        return "allowed" if client_robots["allowed"] else "not_allowed"
+
+    async def there(host):
+        return True
     client_robots = {"allowed": True}
     monkeypatch.setattr(app_module.robots, "allowed", allowed)
+    # Since 2026-11-27 the app asks `robots.verdict`, and settles the website
+    # by asking the name service (`site_check.exists`): both answered here.
+    monkeypatch.setattr(app_module.robots, "verdict", verdict)
+    monkeypatch.setattr(app_module.site_check, "exists", there)
     monkeypatch.setattr(app_module, "open_goal_provider", lambda: None)
     with TestClient(app_module.app) as test_client:
         test_client.robots = client_robots
@@ -127,7 +137,8 @@ def test_a_goal_on_a_website_with_no_plan_is_not_yet(client, goal, site, expecte
         after = ws.receive_json()
     assert answer["type"] == "goal.answered"
     assert answer["payload"] == {"kind": "not_yet", "goal": goal, "flows": [],
-                                 "site": expected_site, "reason": None, "question": None}
+                                 "site": expected_site, "reason": None, "question": None,
+                                 "suggestion": None}
     assert after["payload"]["kind"] == "greeting"
 
 
@@ -168,7 +179,8 @@ def test_a_website_that_asks_programs_not_to_is_not_used(client):
         answer = ws.receive_json()
     assert answer["payload"] == {"kind": "not_allowed", "goal": "Track my passport",
                                  "flows": [], "site": "https://dgip.gov.pk/",
-                                 "reason": None, "question": None}
+                                 "reason": None, "question": None,
+                                 "suggestion": None}
 
 
 def test_with_a_provider_a_goal_on_a_website_goes_to_the_ai_planner(client, monkeypatch):

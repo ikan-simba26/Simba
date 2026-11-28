@@ -202,7 +202,13 @@ function Where() {
   // The website the task will run on: the card chosen, the one card the
   // website box found, or the address typed in it.
   const target = picked ?? (words && !address && found.length === 1 ? found[0] : null);
-  const where = target?.address ?? (address ? typed.trim() : null);
+  // A name that is no listed website ("priceoye", 2026-11-27): sent as typed,
+  // and the backend finds the website by that name, or says it found none.
+  // Until then it was dropped, and the person asked to choose a website.
+  const byName = !target && words && !address && found.length === 0 ? typed.trim() : null;
+  // Several listed websites match: the person chooses, nothing is guessed.
+  const several = !target && words && !address && found.length > 1;
+  const where = target?.address ?? (address || byName ? typed.trim() : null);
 
   const go = () => {
     if (!said) {
@@ -210,6 +216,10 @@ function Where() {
       if (target) chooseSite(target.id);
       else if (address) chooseSite(ANOTHER, typed.trim());
       else box.current?.focus();
+      return;
+    }
+    if (several) {
+      siteBox.current?.focus();
       return;
     }
     // A task with no website: sent as it is. SIMBA's built-in tasks need none;
@@ -270,6 +280,7 @@ function Where() {
           <p id="home-site-chosen" className="min-h-5 text-small text-soft" role="status"
              data-testid="site-chosen-for-task">
             {said ? (target ? HOME.chosenFor(target.name) : address ? HOME.chosenFor(typed.trim())
+                     : byName ? HOME.findingFor(byName) : several ? HOME.pickOneOf(found.length)
                      : HOME.pickForTask) : ""}
           </p>
         </div>

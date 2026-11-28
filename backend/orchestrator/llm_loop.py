@@ -18,7 +18,7 @@ import asyncio
 import logging
 import re
 from collections import Counter
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 from dataclasses import dataclass, replace
 
 from backend.orchestrator import cards as cardlib
@@ -26,8 +26,10 @@ from backend.orchestrator import profile as profilelib
 from backend.orchestrator import recipes as recipelib
 from backend.orchestrator.llm import Action, LLMError, Provider
 from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
-                                       is_stepping, resolve)
-from backend.orchestrator import privacy, safety, task_spec, voice
+                                       flashed_messages, is_stepping, resolve, site_messages,
+                                       watch_messages)
+from backend.orchestrator import (compare, contract, privacy, safety, table_answer, task_spec,
+                                  voice)
 from backend.orchestrator.helpme import SIGN_IN_PRESS
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
@@ -824,7 +826,7 @@ SITE_DOWN_MOST = 30
 #: A model call the service refused for the key itself: over its spending limit,
 #: out of credit, or not accepted (2026-11-25, live: OpenRouter's "Key limit
 #: exceeded", HTTP 403, was said as "taking too long").
-KEY_REFUSED = re.compile(r"Error code: (401|402|403)|limit exceeded|insufficient (credit|quota)"
+KEY_REFUSED = re.compile(r"Error code: (401|402|403)\b|limit exceeded|insufficient (credit|quota)"
                          r"|invalid api key|no auth credentials", re.IGNORECASE)
 #: A model name the service does not offer (2026-11-26, OpenRouter: "... is not
 #: a valid model ID", HTTP 400; "No endpoints found", 404).
@@ -849,6 +851,13 @@ _OPTIONS_JS = """e => {
   return [];
 }"""
 CART_GO_ID = "cart:go"
+#: "Keep only the one I chose" (2026-11-28).
+CART_ONLY_ID = "cart:only"
+#: A question about which of the cart's things to keep (2026-11-28).
+CART_QUESTION = re.compile(r"\b(cart|basket|bag|trolley)\b", re.IGNORECASE)
+#: How many times the model is told to empty the rest of the cart before
+#: the person is asked again.
+MOST_CART_TOLD = 4
 #: Which of the person's kept values (2026-11-18), and "A new one".
 DETAIL_ID_PREFIX = "detail:"
 NEW_DETAIL_ID = "detail:new"
@@ -927,6 +936,12 @@ def _pieces(text: str) -> list[str]:
     return [piece for piece, _ in _pieces_in_runs(text)]
 
 
+#: Where a labelled fact sits among the parts `about_the_goal` weighs: after
+#: table rows (below 10**6) and sentences (from 10**6), so neither is confused
+#: with one (2026-11-27: shifting the sentences broke their joining, live NADRA).
+FACTS_AT = 10**8
+
+
 def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
     """The parts of a page about the goal, best first, within `room`
     characters (2026-11-18, BUGS.md W2): table rows under their headers, and
@@ -944,6 +959,16 @@ def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
             held = {i for i, p in enumerate(patterns) if p.search(line) or p.search(header)}
             parts.append((t * 1000 + r, ("Table: " + table.caption + "\n" if table.caption else "")
                           + header + "\n" + line, held))
+    # A labelled fact, before the loose sentences (2026-11-27, live Wikipedia:
+    # "Population (2023) — Megacity: 13,004,135" in the fact box never reached
+    # the model on a long page, and it answered with the 1941 census instead).
+    named: set[int] = set()
+    for f, pair in enumerate(content.pairs):
+        line = f"{pair.label}: {pair.value}"
+        held = {i for i, p in enumerate(patterns) if p.search(line)}
+        parts.append((FACTS_AT + f, line, held))
+        if any(p.search(pair.label) for p in patterns):
+            named.add(FACTS_AT + f)
     pieces = _pieces_in_runs(content.text or "")
     for s, (sentence, _) in enumerate(pieces):
         held = {i for i, p in enumerate(patterns) if p.search(sentence)}
@@ -958,11 +983,13 @@ def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
         if not rare:
             continue
         weight = sum(1.0 / counts[i] for i in held)
-        scored.append((-len(rare), -weight, position, text))
+        # A fact whose own name says what was asked comes first: it is the
+        # page's answer, where a sentence only mentions it.
+        scored.append((-len(rare), position not in named, -weight, position, text))
     chosen: list[tuple[int, str]] = []
     used = 0
     seen_headers: set[str] = set()
-    for _, _, position, text in sorted(scored):
+    for _, _, _, position, text in sorted(scored):
         if position < 10**6:
             # A table row: its headers once, then each row under them.
             header, line = text.rsplit("\n", 1)
@@ -980,7 +1007,7 @@ def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
     # "Deadline for Dec", and the date was the next piece's first words.
     taken = {position for position, _ in chosen}
     for position, _ in sorted(chosen):
-        if position < 10**6:
+        if not 10**6 <= position < FACTS_AT:
             continue
         s = position - 10**6
         for near in (s + 1, s - 1):
@@ -994,7 +1021,7 @@ def about_the_goal(content: Content, goal: str, room: int = ABOUT_CHARS) -> str:
     lines: list[str] = []
     last = None
     for position, piece in sorted(chosen):
-        if last is not None and position == last + 1 and position >= 10**6 and (
+        if last is not None and position == last + 1 and 10**6 <= position < FACTS_AT and (
                 pieces[position - 10**6][1] == pieces[last - 10**6][1]):
             lines[-1] += " " + piece
         else:
@@ -1047,6 +1074,27 @@ PERSONAL = re.compile(
     r"\b(name|e-?mail|phone|mobile|cell|contact|address|city|town|post ?code|postal|zip|"
     r"cnic|nic|passport|birth|dob|age|gender|user ?name|login|password|pin|card|cvv|iban|"
     r"account)\b", re.IGNORECASE)
+#: A search form that sends its words in the address (2026-11-27): its address,
+#: the name of its words box, and its hidden fields. None when the page has none.
+SEARCH_FORM_JS = r"""() => {
+  const named = /^(q|query|search|s|k|keyword|keywords|term|search_query|searchword|text|qs)$/i;
+  for (const f of document.forms) {
+    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get') continue;
+    const box = [...f.querySelectorAll('input')].find(i =>
+      ['search', 'text', ''].includes((i.getAttribute('type') || '').toLowerCase())
+      && i.name && named.test(i.name));
+    if (!box) continue;
+    const hidden = [...f.querySelectorAll('input[type=hidden]')]
+      .filter(h => h.name).map(h => [h.name, h.value]);
+    return {action: f.getAttribute('action') || '', name: box.name, hidden};
+  }
+  return null;
+}"""
+#: A press that only closes what is on top (2026-11-27), and how many a run.
+CLOSE_WORDS = re.compile(
+    r"^\s*(close|close (this )?(dialog|popup|pop-up|window|ad|banner|notice)|dismiss|"
+    r"no,? thanks|no thank you|not now|maybe later|skip|×|✕|✖|x)\s*[.!]?\s*$", re.IGNORECASE)
+MOST_CLOSES = 2
 #: A press that says yes for the person: cookies, notifications, a newsletter.
 #: Theirs to choose, so asked (`voice.ASK_COOKIES` is the written plans' way).
 CONSENT_WORDS = re.compile(
@@ -1056,7 +1104,12 @@ CONSENT_WORDS = re.compile(
 PAYMENT_METHOD = re.compile(
     r"(cash on delivery|cash on delievery|\bcod\b|pay (online|by card|with card|on delivery|"
     r"at the door|later)|credit card|debit card|card payment|bank transfer|easypaisa|"
-    r"jazz ?cash|wallet|raast|safepay)", re.IGNORECASE)
+    r"jazz ?cash|wallet|raast|safepay|^\s*cash\s*$|^\s*card\s*$)", re.IGNORECASE)
+#: A press that shows a page's other ways to pay (2026-11-28, Readings' "Change").
+CHANGE_WAY_WORDS = re.compile(
+    r"^\s*(change|change (payment|method|payment method)|other (payment )?(ways|methods|"
+    r"options)|more (payment )?options|select (a )?payment method|choose (a )?payment "
+    r"method)\s*$", re.IGNORECASE)
 #: Roles that are a choice among ways, not a button that finishes.
 METHOD_ROLES = {"radio", "checkbox", "option", "tab", "menuitemradio"}
 
@@ -1255,6 +1308,10 @@ def answer_sentence(value: str, sentence: str | None, goal: str,
     # `evidence`: a comparison's options, each value checked on the page it was
     # read from (2026-11-26): their amounts may be named beside the answer.
     allowed = " ".join(answer_parts(value)) + " " + goal + " " + evidence
+    # "Rs 65,000" is one amount, 65000, not 65 and 000 (2026-11-27: every
+    # comparison sentence naming an amount with a comma beside the choice
+    # was dropped).
+    allowed = re.sub(r"(?<=\d),(?=\d)", "", allowed)
     shown = set(re.findall(r"\d[\d,.]*\d|\d", page or ""))
     # But never another amount of money (2026-11-25, live Readings: "Rs.2065,
     # down from Rs.2295" put the crossed-out price beside the price): an amount
@@ -1269,7 +1326,8 @@ def answer_sentence(value: str, sentence: str | None, goal: str,
     # One sentence: no full stop but the last, the value's own aside.
     if any(mark in rest.rstrip(".!? ") for mark in (". ", "! ", "? ")):
         return None
-    if any(number not in allowed and number not in shown
+    if any(number not in allowed and number.replace(",", "") not in allowed
+           and number not in shown
            for number in re.findall(r"\d[\d,.]*\d|\d", rest)):
         return None
     return words if words[-1] in ".!?" else words + "."
@@ -1457,6 +1515,68 @@ async def _opens_a_picture(page, elements: list[Element], element: Element) -> b
     except Exception:  # noqa: BLE001 - cannot tell: as before
         return False
     return bool(PICTURE_ADDRESS.search(href or ""))
+
+
+#: Roles a choice the page offers may have when it is not radios or a list.
+_NAMED_ROLES = {"button", "link", "tab", "menuitem", "menuitemradio", "radio", "option"}
+#: Words of a press that moves on, not an option to choose between.
+_NOT_AN_OPTION = re.compile(
+    r"\b(add to (cart|bag|basket)|buy now|checkout|check out|place order|pay|continue|next|"
+    r"proceed|confirm|submit|home|log ?in|sign (in|up)|register|search|back|close|cancel)\b",
+    re.IGNORECASE)
+
+
+def item_words(goal: str) -> set[str]:
+    """The words a goal names its item by: not the asking words, not the
+    author after "by", not how it is paid (2026-11-28)."""
+    words = set(goal_words(goal)) - ASKING_WORDS
+    author = compare._BY_AUTHOR.search(goal or "")
+    if author:
+        named = {w.lower().strip(".'") for w in author.group(1).split()}
+        if not named & compare._NOT_AN_AUTHOR:
+            words -= named
+    return {w for w in words if not contract.payment_way(w) and w not in {
+        "pay", "credit", "debit", "card", "cash", "delivery", "bank", "transfer"}}
+
+
+def best_name(names: list[str], wanted: set[str]) -> str:
+    """The name that shares the most of `wanted`: at least two words, or the
+    only one when the item has one word ("The Alchemist")."""
+    need = 2 if len(wanted) >= 2 else 1
+    ranked = sorted(((len(set(goal_words(n)) & wanted), -i, n) for i, n in enumerate(names)
+                     if n and n.strip()), reverse=True)
+    return ranked[0][2] if ranked and ranked[0][0] >= need else ""
+
+
+def _named_choices(question: str, elements: list[Element]) -> list[Element]:
+    """The page's own buttons a question names, one per option, in the page's
+    order (2026-11-28, live Readings: "Paperback at Rs.1046 and Hardback at
+    Rs.184; which format?" were buttons, and the question was refused). A
+    button counts when its words, before any price, stand in the question."""
+    said = f" {_plain(question)} "
+    found: list[Element] = []
+    for element in elements:
+        if element.role not in _NAMED_ROLES:
+            continue
+        label = _without_icons(element.label or "").strip()
+        head = _plain(re.split(r"(?:rs\.?|pkr|\$|£|€)\s?\d|\d", label, maxsplit=1,
+                             flags=re.IGNORECASE)[0])
+        if len(head) < 3 or len(head.split()) > 6 or _NOT_AN_OPTION.search(label):
+            continue
+        if f" {head} " in said and head not in {_plain(e.label) for e in found}:
+            found.append(element)
+    # One kind only (2026-11-28, live Readings: "which edition … the payment list
+    # only shows 'Cash On Delivery'" put the cash radio among the books): a way
+    # to pay only when the question is about paying, and the largest group by
+    # role, the first found's on a tie.
+    if not re.search(r"\b(pay|paying|payment)\b.*\?|\bhow (do|would|should) (you|i) pay\b",
+                     question or "", re.IGNORECASE):
+        found = [e for e in found if not is_payment_method(e)]
+    if found:
+        roles = [e.role for e in found]
+        kind = max(dict.fromkeys(roles), key=roles.count)
+        found = [e for e in found if e.role == kind]
+    return found[:MOST_OPTIONS] if len(found) >= 2 else []
 
 
 def _radio_choices(choice: "_Choice", elements: list[Element]) -> list[Element]:
@@ -1654,6 +1774,16 @@ class OpenGoalPlanner(LLMPlanner):
         #: accepts though the last page no longer shows it.
         self.options: dict[str, dict[str, str]] = {}
         self.remembered: set[str] = set()
+        #: Every (name, price) a results page listed for it, uncapped, for the
+        #: comparison settled by code; and the results pages already scrolled.
+        self._listed: list[tuple[str, str]] = []
+        self._scrolled: set[str] = set()
+        #: Pop-ups closed by code this run (`_closer`).
+        self._closed = 0
+        #: The words last typed into a search box, and whether they were sent
+        #: by the search form's own address (`_search_by_address`).
+        self._last_search: str | None = None
+        self._searched_by_address = False
         # Noticing a run that is going nowhere (2026-11-14).
         self._seen: set[frozenset] = set()
         self._before: frozenset | None = None
@@ -1670,6 +1800,14 @@ class OpenGoalPlanner(LLMPlanner):
         self._method_asked = False
         self._method_options: dict[str, Element] = {}
         self._method_chosen: Element | None = None
+        #: The way to pay the person chose when the goal's could not be found
+        #: (2026-11-28); and whether the page's "Change" was pressed to look.
+        self._way_by_person: str | None = None
+        self._way_looked = False
+        #: What the final check gave back to put right (2026-11-28): the way
+        #: to pay the goal names, and a cart holding more than was asked.
+        self._way_due: str | None = None
+        self._cart_fix_due = False
         # "Which one?" (2026-11-17), the one-item rule and the cart check.
         self.page = None
         self._asked_which = False
@@ -1717,12 +1855,21 @@ class OpenGoalPlanner(LLMPlanner):
         self._pending_add = False
         self._cart_asked = False
         self._cart_ok = False
+        #: The one thing the person wants left in the cart, after "Keep only"
+        #: (2026-11-28); told to the model next turn; times told.
+        self._cart_only: str | None = None
+        self._cart_only_fresh = False
+        self._cart_only_told = 0
         self._new_facts: list[Detail] = []
         # A choice the site offers, asked of the person (2026-11-17).
         self._site_options: dict[str, str] = {}
         self._site_question: str = ""
         self._site_element: Element | None = None
         self._site_chosen: tuple[Element, str] | None = None
+        #: The page's own buttons a question named, by option id, and the one
+        #: the person chose, pressed next (2026-11-28).
+        self._named_options: dict[str, Element] = {}
+        self._named_chosen: Element | None = None
         #: What the person chose among a set of radio buttons, by the set's
         #: words: the same set is not asked twice (Pakistan Railways, 2026-11-22).
         self._radios_chosen: dict[frozenset[str], str] = {}
@@ -1813,6 +1960,11 @@ class OpenGoalPlanner(LLMPlanner):
         their names and prices are read off the page itself (`cards.py`)."""
         if self.page is None or not self._compares():
             return
+        if self._results_page() and self.page.url not in self._scrolled:
+            # Lazy tiles and their prices exist only once scrolled to (Daraz,
+            # BUGS.md D1): the whole results page, once, before it is read.
+            self._scrolled.add(self.page.url)
+            await cardlib.read_whole_page(self.page)
         try:
             found = await cardlib.find_cards(self.page)
         except Exception:  # noqa: BLE001 - no list here
@@ -1821,8 +1973,57 @@ class OpenGoalPlanner(LLMPlanner):
         # On what is looked for alone (2026-11-26, live Readings): the goal's
         # "paperback" matched every paperback on the page.
         about = cards_about(found, spec.item or self._task.goal, await self._site_words())
+        by_year = compare.wanted_order(self._task.goal, spec.compare_by if spec else None) in (
+            "newest", "oldest") or "year" in f"{self._task.goal} {spec.compare_by or ''}".lower()
         for card in about:
-            self._keep(card.name, [("Price", card.price)] if card.price else [])
+            facts = [("Price", card.price)] if card.price else []
+            year = compare.year_of(card.name)
+            if by_year and year is not None:
+                facts.append(("Year", str(year)))
+            self._keep(card.name, facts)
+        # Every card with a price, for the comparison settled by code, which
+        # judges what is the thing asked for itself (`compare.relevant`).
+        if self._results_page():
+            for card in found:
+                if card.price and (card.name, card.price) not in self._listed:
+                    self._listed.append((card.name, card.price))
+
+    def _results_page(self) -> bool:
+        """The page lists results for what is looked for: its address holds a
+        search, or a word of the thing (PakWheels' /md_alto/, Daraz's ?q=casio)."""
+        if self.page is None:
+            return False
+        url = self.page.url.lower()
+        if re.search(r"[?&](q|query|search|keyword|keywords|k|s|term)=", url):
+            return True
+        item = self._task.spec.item if self._task.spec else ""
+        return any(len(w) > 2 and w in url for w in goal_words(item or ""))
+
+    def _decided_by_code(self) -> _Choice | None:
+        """A comparison the goal asks to settle by price or year, settled by
+        arithmetic on the results page's own listings (2026-11-27), with no
+        model call: the model chose a battery as the cheapest laptop (O8)."""
+        if not self._compares() or not self._results_page() or len(self._listed) < 2:
+            return None
+        spec = self._task.spec
+        choice = compare.choose(self._listed, self._task.goal,
+                                (spec.item if spec else "") or self._task.goal,
+                                spec.compare_by if spec else None)
+        if choice is None:
+            return None
+        # The closing table: the options compared, the chosen first, in order.
+        kept = dict(self.options)
+        self.options = {}
+        for option in choice.options[:MOST_OPTIONS_KEPT]:
+            facts = kept.get(_plain(option.name), {})
+            self._keep(option.name, [(k, v) for k, v in facts.items() if k != "Option"]
+                       or [("Price", option.price)])
+        log.info("comparison settled by code: %s of %d (%s), %d left out",
+                 choice.order, len(choice.options), choice.chosen.price, choice.left_out)
+        action = Action(action="answer", element_id=0,
+                        value=f"{choice.chosen.name}{ANSWER_SEPARATOR}{choice.chosen.price}",
+                        reasoning=compare.sentence(choice), notes=None)
+        return _Choice(action=action, element=None)  # type: ignore[arg-type]
 
     def _from_evidence(self, part: str) -> tuple[str | None, str] | None:
         """A part of a comparison's answer that was read on an earlier page:
@@ -2056,6 +2257,16 @@ class OpenGoalPlanner(LLMPlanner):
             log.info("comparison: %d options, %d facts each at most", len(self.options),
                      len(table) - 1)
             return
+        laid_out = table_answer.from_table(self._content, values, self._task.goal)
+        if laid_out is not None:
+            # The page's own rows, not the values in a line (2026-11-27): the
+            # passport office's four urgent fees, each beside its pages and period.
+            self.answer = Finding(label=self._answer_label(), value=voice.found(laid_out.values),
+                                  values=laid_out.values)
+            self.answer_sentence = sentence or laid_out.sentence
+            self.answer_findings = laid_out.findings
+            log.info("answer: %d rows of the page's table", len(laid_out.findings[0].rows))
+            return
         if any(name for name, _ in named) and not (len(named) == 1 and self._chose_name):
             self.answer_findings = [Finding(label=name or self._answer_label(), value=value,
                                             values=[value]) for name, value in named]
@@ -2077,12 +2288,94 @@ class OpenGoalPlanner(LLMPlanner):
         """What the page says now. The loop calls this before each move."""
         self._content = content
 
+    async def _the_goals_way(self, elements: list[Element], wanted: str) -> Move:
+        """The way to pay the goal names, wherever the page puts it: a radio,
+        a row with an arrow, a tile, a link. Not on the page: the page's own
+        "Change", once. Still not: the person chooses among the ways the page
+        does show, or stops; SIMBA never pays another way for them."""
+        here = usable(elements, self._failed)
+        ways = [e for e in here if is_payment_method(e)]
+        match = next((e for e in ways if contract.payment_way(e.label or "") == wanted), None)
+        shown = contract.PAY_SHOWN.get(wanted, wanted)
+        if match is not None:
+            log.info("AI planner: pressing the way to pay the goal names (%s)", wanted)
+            self._made = ("click", match.role, match.label)
+            return await self._shape(_Choice(
+                action=Action(action="click", element_id=match.id,
+                              reasoning=f"You asked to pay by {shown}."),
+                element=match))
+        change = next((e for e in here if e.role in ("button", "link")
+                       and CHANGE_WAY_WORDS.search(_without_icons(e.label or ""))), None)
+        if change is not None and not self._way_looked:
+            self._way_looked = True
+            log.info("AI planner: the goal's way to pay (%s) is not shown; opening %r",
+                     wanted, change.label)
+            self._made = ("click", change.role, change.label)
+            return await self._shape(_Choice(
+                action=Action(action="click", element_id=change.id,
+                              reasoning=f"You asked to pay by {shown}; this shows the other "
+                                        f"ways to pay."),
+                element=change))
+        log.info("AI planner: the goal's way to pay (%s) is not on the page; asked", wanted)
+        options: dict[str, Element] = {}
+        for element in ways:
+            if element.label not in {e.label for e in options.values()}:
+                options[voice.PAY_ID_PREFIX + str(element.id)] = element
+        self._method_options = options
+        self._method_asked = True
+        actions = [StepAction(id=key, label=voice.short_name(_without_icons(e.label)) or e.label,
+                              kind="primary") for key, e in options.items()]
+        actions.append(voice.stop_choice())
+        return Move(instruction=voice.pay_way_missing(shown), detail=voice.PAY_WAY_MISSING_DETAIL,
+                    operations=[], expect=Expectation(), fields=[], actions=actions,
+                    question=True, kind="choose")
+
+    def _shows_ways_to_pay(self, elements: list[Element]) -> bool:
+        """Whether the page offers ways to pay, or a Change for them."""
+        here = usable(elements, self._failed)
+        return any(is_payment_method(e) for e in here) or any(
+            e.role in ("button", "link") and CHANGE_WAY_WORDS.search(_without_icons(e.label or ""))
+            for e in here)
+
+    def put_right(self, keys: set[str]) -> bool:
+        """The final check found the page is not what the goal asks
+        (2026-11-28): whether this planner will put it right first. Another
+        way to pay than the goal's: its way is chosen, wherever the page has
+        it, else the person says. More in the cart than asked: the person is
+        asked, with "Keep only"."""
+        taken = False
+        if "payment" in keys:
+            wanted = self._way_by_person or contract.payment_way(self._task.goal or "")
+            if wanted:
+                self._way_due, self._way_looked, taken = wanted, False, True
+        # Only with the one chosen known: "Keep only" is then the answer, and
+        # carrying on with all would meet the same check again.
+        if ("quantity" in keys and self.item_name
+                and not cardlib.goal_wants_many(self._task.goal)):
+            self._cart_fix_due, self._cart_asked, self._cart_ok, taken = True, True, False, True
+        return taken
+
+    def _cart_question(self, things: int | None, carry_on: bool = True) -> Move:
+        """The cart holds more than the goal asked for: carry on (unless the
+        final check found it), keep only the one chosen, or stop."""
+        actions = voice.actions(voice.CART_GO_ON)
+        actions[0] = StepAction(id=CART_GO_ID, label=voice.CART_GO_ON, kind="primary")
+        if not carry_on:
+            actions = actions[1:]
+        if self.item_name:
+            actions.insert(0, StepAction(id=CART_ONLY_ID, kind="primary",
+                                         label=voice.cart_keep_only(self.item_name)))
+        return Move(instruction=voice.cart_has(things) if things else voice.CART_MORE,
+                    detail="", operations=[], expect=Expectation(), fields=[], actions=actions,
+                    question=True, kind="confirm")
+
     def answered(self, action_id: str, values: dict) -> None:  # noqa: ARG002
         """The person's answer to "Is this what you wanted?", or to "How do you
         want to pay?"."""
         if action_id in self._method_options:
             self._method_chosen = self._method_options[action_id]
             self._method_options = {}
+            self._way_by_person = contract.payment_way(self._method_chosen.label or "")
             self._new_facts.append(Detail(
                 label=voice.FACT_PAYING,
                 value=voice.short_name(_without_icons(self._method_chosen.label))
@@ -2104,6 +2397,25 @@ class OpenGoalPlanner(LLMPlanner):
             if self._card_chosen.name and self._card_chosen.price:
                 self._new_facts.append(Detail(label=voice.FACT_PRICE,
                                               value=self._card_chosen.price))
+            return
+        if action_id in self._named_options:
+            chosen = self._named_options[action_id]
+            self._named_options = {}
+            label = _without_icons(chosen.label).strip()
+            if getattr(self, "_named_about_cart", False):
+                # Which of the cart's things to keep (2026-11-28, live Readings:
+                # the answer pressed that book's link, which opened its page,
+                # and the same question came back): keep only that one, and
+                # the rest are removed, each behind its final screen.
+                self._cart_only, self._cart_only_fresh = label, True
+                self._cart_only_told = 0
+                self.item_name = label
+                self._new_facts.append(Detail(label=voice.FACT_CHOSEN, value=label))
+                return
+            self._named_chosen = chosen
+            self._new_facts.append(Detail(
+                label=voice.short_name(self._site_question.rstrip("? ")) or voice.FACT_CHOSEN,
+                value=label))
             return
         if action_id in self._site_options:
             chosen = self._site_options[action_id]
@@ -2131,6 +2443,10 @@ class OpenGoalPlanner(LLMPlanner):
             return
         if action_id == CART_GO_ID:
             self._cart_ok = True
+            return
+        if action_id == CART_ONLY_ID:
+            self._cart_only = self.item_name or voice.THE_ONE_YOU_CHOSE
+            self._cart_only_fresh = True
             return
         if self._proposed is None:
             return
@@ -2203,13 +2519,41 @@ class OpenGoalPlanner(LLMPlanner):
             # expired. Please log in again!" over a booking that could not go on).
             setback = ("The website says you must log in. Use its Log in or Re-login "
                        "button now, before anything else.")
+        # What the site flashed since the last move, or says now (2026-11-28,
+        # live Readings: "Change" answered "Please first add an address" in a
+        # corner for a few seconds, and the model pressed it again).
+        said: list[str] = []
+        if self.page is not None and self._stalled:
+            said = list(dict.fromkeys([*await flashed_messages(self.page),
+                                       *await site_messages(self.page)]))[:3]
+        if self._cart_only_fresh and self._cart_only:
+            self._cart_only_fresh = False
+            setback = voice.keep_only_told(self._cart_only)
         if self._declined is not None:
             setback = (f'The person said "{self._declined}" is not what they wanted. '
                        "Keep looking, or do what the goal needs to find it.")
             self._declined = None
+        elif self._stalled and not setback and said:
+            log.info("AI planner: the website said %d thing(s) after the last move", len(said))
+            words = " ".join(f'"{text}"' for text in said)
+            setback = (f"Your last action changed nothing you can see, but the website said: "
+                       f"{words}. Do what it asks first (for example fill in or add what it "
+                       "says is missing), then try again.")
         elif self._stalled and not setback:
             setback = ("Your last action changed nothing, or brought you back to a page "
                        "you had already seen. Choose something different.")
+        if self.page is not None:
+            await watch_messages(self.page)
+        if self._cart_fix_due:
+            self._cart_fix_due = False
+            return self._cart_question(None, carry_on=False)
+        if self._way_due and self._shows_ways_to_pay(elements):
+            # Only where the page offers ways to pay, or its Change for them
+            # (2026-11-28, live Readings run 7: asked on the cart page, which
+            # has none, "I can't find a way to pay by card here"). Elsewhere it
+            # waits, and the model goes on to the checkout.
+            wanted, self._way_due = self._way_due, None
+            return await self._the_goals_way(elements, wanted)
         if self._method_chosen is not None:
             # The person chose how to pay: press that, on the page as it is now.
             wanted, self._method_chosen = self._method_chosen, None
@@ -2225,6 +2569,16 @@ class OpenGoalPlanner(LLMPlanner):
             self._pending_add = False
             if not setback:
                 self._added += 1
+        if self._named_chosen is not None:
+            # The person chose one of the page's own buttons a question named.
+            wanted, self._named_chosen = self._named_chosen, None
+            now = next((e for e in usable(elements, self._failed)
+                        if (e.role, e.label) == (wanted.role, wanted.label)), None)
+            if now is not None:
+                self._made = ("click", now.role, now.label)
+                return await self._shape(_Choice(
+                    action=Action(action="click", element_id=now.id,
+                                  reasoning="This is the one you chose."), element=now))
         if self._site_chosen is not None:
             # The person chose among the site's own options: do that.
             wanted, text = self._site_chosen
@@ -2320,6 +2674,29 @@ class OpenGoalPlanner(LLMPlanner):
         self._chose(choice)
         if choice is None:
             return None
+        if (choice.action.action == "type" and choice.element is not None
+                and _is_search(choice.element)):
+            # The thing, not the limits (2026-11-27, live PriceOye: "Samsung
+            # phones under 50000" was searched; a shop's search matches words
+            # and cannot read a price). The limit and the order are applied
+            # to the results, by `compare`.
+            typed = (choice.action.value or "").strip()
+            # A book by its title (2026-11-28, live Readings: "The Alchemist
+            # Paulo Coelho" found nothing, and the run wandered for 2½ minutes).
+            words = compare.without_author(compare.search_words(typed), self._task.goal or "")
+            if words and words != typed:
+                log.info("search words kept to the thing; the limits are read off the results")
+                choice = _Choice(action=choice.action.model_copy(update={"value": words}),
+                                 element=choice.element)
+            self._last_search = words or None
+            # The website's own search address first (2026-11-27): typing into
+            # a box a script draws failed twice on PriceOye and Wikipedia (21s)
+            # before the address, which worked at once, was tried. A form that
+            # sends its words in the address is the same search, opened.
+            if not self._doing():
+                direct = await self._search_by_address()
+                if direct is not None:
+                    choice = direct
         if choice.action.action == "open":
             address = (choice.action.value or "").strip()
             self._opened_addresses.add(address)
@@ -2421,6 +2798,20 @@ class OpenGoalPlanner(LLMPlanner):
                     "not ask again and do not press it again: go on to the next step"
                     + (f", the button that confirms or continues: {named}." if named else
                        ", such as the button that confirms or continues."))
+            named = [] if radios else _named_choices(choice.action.reasoning or "",
+                                                     usable(elements, self._failed))
+            if named:
+                self._named_about_cart = bool(CART_QUESTION.search(choice.action.reasoning or ""))
+                self._site_question = _question_alone(choice.action.reasoning)
+                self._named_options = {f"{OPTION_ID_PREFIX}{i}": e for i, e in enumerate(named)}
+                actions = [StepAction(id=key, label=_without_icons(e.label).strip(),
+                                      kind="primary") for key, e in self._named_options.items()]
+                actions.append(voice.stop_choice())
+                log.info("AI planner: the person asked to choose among %d of the page's buttons",
+                         len(named))
+                return Move(instruction=self._site_question, detail=voice.WHICH_ONE_SITE,
+                            operations=[], expect=Expectation(), fields=[], actions=actions,
+                            question=True, kind="choose")
             if radios:
                 self._site_question = _question_alone(choice.action.reasoning)
                 self._site_element = radios[0]
@@ -2453,13 +2844,24 @@ class OpenGoalPlanner(LLMPlanner):
                 log.info("AI choice refused: an ask with nothing to choose between")
                 return await self.next_move(
                     elements, history,
-                    "There is nothing on this page to choose between yet. Do not ask: search "
-                    "for what the goal names, or open the page that lists it, first.")
+                    "I could not show that question as buttons. If the person must choose "
+                    "between things this page offers, ask again naming each option exactly as "
+                    "the page's own buttons or links say it. Never choose it for them. If "
+                    "there is nothing here to choose between yet, search for what the goal "
+                    "names, or open the page that lists it, first.")
             self.stuck_reason = voice.AI_COULD_NOT
             return None
-        checking = await self._cart_check(choice)
+        checking = await self._cart_check(choice, elements, history)
         if checking is not None:
             return checking
+        if choice.element is not None and is_payment_method(choice.element):
+            # The goal names how to pay (2026-11-28, live Readings: "pay by
+            # credit card" went on with the ticked cash on delivery): another
+            # way is never pressed for it.
+            wanted = self._way_by_person or contract.payment_way(self._task.goal or "")
+            got = contract.payment_way(choice.element.label or "")
+            if wanted and got and got != wanted:
+                return await self._the_goals_way(elements, wanted)
         if (choice.element is not None and not self._method_asked
                 and is_payment_method(choice.element) and not names_a_method(self._task.goal)):
             self._method_asked = True
@@ -2566,7 +2968,10 @@ class OpenGoalPlanner(LLMPlanner):
             # What is being ordered, as its own page names it (2026-11-22): a
             # checkout often lists it without its name beside a price, and the
             # final review is where the person must see what they are buying.
-            wanted = set(goal_words(self._task.goal)) - ASKING_WORDS
+            # By the words of its title, not its author's or how it is paid
+            # (2026-11-28, live Readings: "About Paulo Coelho" was taken for
+            # The Alchemist, sharing two words of the goal to the title's one).
+            wanted = item_words(self._task.goal)
             try:
                 title = (await self.page.title()) if self.page is not None else ""
             except Exception:  # noqa: BLE001 - no title: the headings alone
@@ -2574,7 +2979,7 @@ class OpenGoalPlanner(LLMPlanner):
             # Readings' book page names the book in its title, not a heading.
             names = [h.text for h in (self._content.headings if self._content else [])]
             names.append(re.split(r"\s+[|–-]\s+", title or "")[0])
-            heading = next((n for n in names if len(set(goal_words(n)) & wanted) >= 2), "")
+            heading = best_name(names, wanted)
             item = self._chose_name or heading or getattr(self, "_opened_item", None)
             if item:
                 self.item_name = item
@@ -2779,9 +3184,33 @@ class OpenGoalPlanner(LLMPlanner):
                     expect=Expectation(), fields=[], actions=actions, question=True,
                     kind="choose")
 
-    async def _cart_check(self, choice: "_Choice") -> Move | None:
+    async def _cart_check(self, choice: "_Choice", elements: list[Element] | None = None,
+                          history: list[str] | None = None) -> Move | None:
         """About to start checking out with more in the cart than the goal
-        asked for: say so first, once."""
+        asked for: say so first, once. After "Keep only" (2026-11-28), checking
+        out waits until the cart holds only that one: the model is told to
+        remove the rest, a few times, then the person is asked again."""
+        if (self._cart_only and self.page is not None and choice.element is not None
+                and choice.action.action == "click"
+                and cardlib.CHECKOUT_WORDS.search(_without_icons(choice.element.label))):
+            cart = await cardlib.read_cart(self.page)
+            if cart is None or cart.things <= 1:
+                log.info("AI planner: the cart holds only what the person kept")
+                self._cart_only = None
+                return None
+            if self._cart_only_told < MOST_CART_TOLD and elements is not None:
+                self._cart_only_told += 1
+                log.info("AI choice refused: checking out with %d things in the cart",
+                         cart.things)
+                moved = await self.next_move(elements, history or [],
+                                             voice.keep_only_told(self._cart_only))
+                # Nothing it could do is no go-ahead: the person is asked again.
+                if moved is not None and not (
+                        moved.operations and moved.operations[0].element_id == choice.element.id):
+                    return moved
+            self._cart_only = None
+            self._cart_asked = False
+            self.stuck_reason = None
         if (self.page is None or self._cart_asked or self._cart_ok or choice.element is None
                 or choice.action.action != "click"
                 or cardlib.goal_wants_many(self._task.goal)
@@ -2794,6 +3223,9 @@ class OpenGoalPlanner(LLMPlanner):
         self._new_facts.append(Detail(label=voice.FACT_IN_CART, value=str(cart.things)))
         actions = voice.actions(voice.CART_GO_ON)
         actions[0] = StepAction(id=CART_GO_ID, label=voice.CART_GO_ON, kind="primary")
+        if self.item_name:
+            actions.insert(0, StepAction(id=CART_ONLY_ID, kind="primary",
+                                         label=voice.cart_keep_only(self.item_name)))
         return Move(instruction=voice.cart_has(cart.things), detail="; ".join(cart.names[:3]),
                     operations=[], expect=Expectation(), fields=[], actions=actions,
                     question=True, kind="confirm")
@@ -2947,14 +3379,106 @@ class OpenGoalPlanner(LLMPlanner):
         return ("\n\nWhat is known about this website, from earlier tries (the page in front of "
                 "you wins if it differs):\n" + self.notes)
 
+    async def _search_by_address(self) -> _Choice | None:
+        """A search the box would not take, sent by the search form's own
+        address (2026-11-27, live Wikipedia and PriceOye: typing into the box
+        failed twice and the run stopped). A search form that sends its words
+        in the address (method GET) is read off the page, its address built
+        with the words the model typed, and opened: what pressing Search would
+        have done. Read-only, on this website only, once a run, never on a
+        task that does something."""
+        if (self._last_search is None or self._searched_by_address or self._doing()
+                or self.page is None):
+            return None
+        self._searched_by_address = True
+        try:
+            form = await self.page.evaluate(SEARCH_FORM_JS)
+        except Exception:  # noqa: BLE001 - no form to read: the model goes on
+            return None
+        if not form:
+            return None
+        action = urljoin(self.page.url, form["action"] or self.page.url)
+        if urlsplit(action).netloc != urlsplit(self.page.url).netloc:
+            return None  # a search on another website is not this one's
+        pairs = [(name, value) for name, value in form["hidden"]] + [
+            (form["name"], self._last_search)]
+        address = action.split("?")[0] + "?" + urlencode(pairs)
+        log.info("search sent by the form's own address: %s", address)
+        action_ = Action(action="open", element_id=0, value=address, notes=None,
+                         reasoning="The search box would not take the words, so I'm "
+                                   "opening the website's search for them directly.")
+        return _Choice(action=action_, element=None)  # type: ignore[arg-type]
+
+    def _closer(self, elements: list[Element]) -> _Choice | None:
+        """A pop-up in the way of a task that only looks, closed by its own
+        Close, with no model call (2026-11-27: the passport run's first paid
+        move closed a pop-up). Only a press that closes: never one that
+        accepts or allows (consent is the person's), never on a task that
+        does something (the pop-up may be the sign-in it needs), and at most
+        twice a run, so a pop-up that comes back goes to the model."""
+        if self._doing() or self._closed >= MOST_CLOSES:
+            return None
+        on_top = [e for e in usable(elements, self._failed) if e.overlay]
+        if not on_top:
+            return None
+        close = next((e for e in on_top if e.role in ("button", "link")
+                      and CLOSE_WORDS.match(_without_icons(e.label or "") or e.label or "")
+                      and not CONSENT_WORDS.search(e.label or "")), None)
+        if close is None:
+            return None
+        self._closed += 1
+        log.info("pop-up closed by code: %s %r", close.role, close.label)
+        action = Action(action="click", element_id=close.id, value=None,
+                        reasoning="Something is covering the page, so I'm closing it first.",
+                        notes=None)
+        return _Choice(action=action, element=close)
+
+    def _as_shown(self, parts: list[str], ties: list) -> str | None:
+        """The answer with each part the page does not show word for word put
+        in the page's own words (2026-11-27), or None when one is not on the
+        page at all. A part with a name keeps the name only if the page puts it
+        right before the value; otherwise the value alone."""
+        if self._content is None:
+            return None
+        fixed: list[str] = []
+        for part, tied in zip(parts, ties):
+            if tied is not None:
+                fixed.append(part)
+                continue
+            whole = self._content.as_shown(part)
+            if whole is not None:
+                fixed.append(whole)
+                continue
+            label, mark, value = part.rpartition(LABEL_MARK)
+            shown = self._content.as_shown(value) if mark else None
+            if shown is None:
+                return None
+            named = f"{label.strip()}{LABEL_MARK}{shown}"
+            if tie(self._content, named) is None:
+                # The value is there under another name: never kept bare, or a
+                # test date given as the deadline would pass (test_labelled_answer).
+                return None
+            fixed.append(named)
+        return ANSWER_SEPARATOR.join(fixed) if fixed else None
+
     async def _choose(self, elements: list[Element], history: list[str],
                       setback: str | None) -> _Choice | None:
         """One action, retried once with the error fed back; an answer only
         if the page says it, word for word; an element only if it was listed."""
         feedback = setback
         valid = {element.id: element for element in usable(elements, self._failed)}
+        closer = self._closer(elements)
+        if closer is not None:
+            return closer
+        if setback:
+            by_address = await self._search_by_address()
+            if by_address is not None:
+                return by_address
         if self._compares():
             await self._harvest()
+            settled = self._decided_by_code()
+            if settled is not None:
+                return settled
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
                 + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal)
                 + self._collected())
@@ -2982,6 +3506,12 @@ class OpenGoalPlanner(LLMPlanner):
                 ties = [tie(self._content, part) or self._from_evidence(part)
                         for part in parts]
                 if parts and all(t is not None for t in ties):
+                    return _Choice(action=action, element=None)  # type: ignore[arg-type]
+                repaired = self._as_shown(parts, ties)
+                if repaired is not None:
+                    # Retyped loosely, kept in the page's own words: no second call.
+                    log.info("AI answer kept in the page's own words")
+                    action = action.model_copy(update={"value": repaired})
                     return _Choice(action=action, element=None)  # type: ignore[arg-type]
                 bad = next((p for p, t in zip(parts, ties) if t is None), said)
                 label, mark, value = " ".join(bad.split()).rpartition(LABEL_MARK)

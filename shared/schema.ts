@@ -212,6 +212,10 @@ export interface GoalAnswered {
   reason?: string | null;
   /** With reason "unclear" (2026-11-26): the one question to ask. */
   question?: string | null;
+  /** Additive and optional (2026-11-27). With reasons about the website
+   *  itself ("no_such_site", "two_sites", "site_down", "offline"): the address
+   *  the person may have meant, or the other website the goal named. */
+  suggestion?: string | null;
 }
 
 /**

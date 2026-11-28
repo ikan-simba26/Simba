@@ -23,6 +23,8 @@ Pure: no browser, no planner.
 
 import datetime
 
+import pytest
+
 from backend.orchestrator import contract
 from shared.schema import Detail
 
@@ -419,3 +421,47 @@ def test_the_item_beside_the_confirmation_without_the_agreed_total_is_uncertain(
     said = contract.judge("Checkout  Total: Rs.2065", after, [],
                           agreed=agreed(item="The Alchemist", total="2065.00"))
     assert said.kind == "uncertain", said
+
+
+# --- the way to pay the goal names (2026-11-28, live Readings) -----------------------------
+# "Order The Alchemist by Paulo Coelho and pay by credit card" reached a final
+# screen with "Cash On Delivery Rs.1534" chosen: the goal's way to pay was not a
+# requirement, so nothing held it.
+
+
+@pytest.mark.parametrize("goal, way", [
+    ("Order The Alchemist by Paulo Coelho and pay by credit card", "card"),
+    ("Buy a kettle, pay with my debit card", "card"),
+    ("Order Gitanjali on Readings, cash on delivery", "cash"),
+    ("Order the book and pay with JazzCash", "jazzcash"),
+    ("Buy it with Easypaisa", "easypaisa"),
+    ("Order the book, I'll pay by bank transfer", "bank"),
+])
+def test_the_way_to_pay_is_a_requirement(goal, way) -> None:
+    assert contract.intent_of(goal, TODAY).wanted["payment"] == way
+
+
+def test_no_way_named_is_no_requirement() -> None:
+    assert "payment" not in contract.intent_of("Order The Alchemist", TODAY).wanted
+
+
+def test_a_page_with_another_way_chosen_is_a_conflict() -> None:
+    intent = contract.intent_of("Order The Alchemist and pay by credit card", TODAY)
+    said = contract.conflicts(intent, "The Alchemist Rs.1384 Cash On Delivery Rs.1534 Change "
+                                      "Place Order", [], selected=["Cash On Delivery Rs.1534"])
+    assert said and "cash on delivery" in said[0].lower() and "card" in said[0].lower()
+    assert not contract.conflicts(intent, "The Alchemist Rs.1384 Credit or Debit Card",
+                                  [], selected=["Credit or Debit Card"])
+
+
+def test_a_nav_link_about_card_discounts_is_not_a_way_to_pay() -> None:
+    intent = contract.intent_of("Order The Alchemist, cash on delivery", TODAY)
+    text = "Bank Card Discounts  Send Gift Card  The Alchemist Rs.1384  Cash On Delivery Rs.1534"
+    assert not contract.conflicts(intent, text, [], selected=["Cash On Delivery Rs.1534"])
+
+
+def test_the_persons_own_answer_changes_the_way() -> None:
+    intent = contract.intent_of("Order The Alchemist and pay by credit card", TODAY)
+    paying = [Detail(label="Paying", value="Cash on delivery")]
+    assert intent.chose(paying).wanted["payment"] == "card"
+    assert intent.chose(paying, by_person=True).wanted["payment"] == "cash"

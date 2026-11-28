@@ -31,7 +31,7 @@ export function HelpMe({ bar }: { bar: HandOver }) {
   // The amount, as the final screen the person agreed to stated it
   // (2026-11-19): shown beside the card boxes, never worked out here.
   const amount = kind === "card"
-    ? finalDetails?.find((detail) => /(total|amount|fare|price|to pay)/i.test(detail.label))?.value
+    ? finalDetails?.find((detail) => /\b(total|amount|fare|price|to pay)\b/i.test(detail.label))?.value
     : undefined;
 
   // Tell the host where the frame is, now and whenever the window changes.

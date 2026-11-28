@@ -42,7 +42,7 @@ import type {
 } from "@shared/schema";
 
 import { BackendConnection, DEFAULT_WS_URL, type ConnectionStatus } from "./connection";
-import { FINAL, SITES, TEACH } from "./copy";
+import { FINAL, SITES, STOPPED, TEACH } from "./copy";
 import {
   type Profile, NEW_PROFILE, clearProfile, doneForgetting, forgetting, loadProfile,
   markForgetting, saveProfile, welcomeEnabled,
@@ -147,6 +147,10 @@ interface Store {
    * assistant had failed.
    */
   stoppedByPerson: boolean;
+  /** The connection to the backend dropped partway through a task
+   *  (2026-11-27, live PriceOye): the run ended with it, so the screen says
+   *  so and offers to start again, instead of "working" with nothing behind it. */
+  lostConnection: boolean;
   /**
    * The person answered "don't" on a final screen (2026-10-16): the task
    * ends, and nothing was changed. Set on the press, like a stop, and also
@@ -369,6 +373,8 @@ interface Store {
   dismissStepFailure: () => void;
   /** Back to the home screen without dropping the connection. */
   startOver: () => void;
+  /** The last task started, started again from its beginning (2026-11-27). */
+  startAgain: () => void;
   /**
    * Start watching the pointer and sampling on a timer. Called once, by the
    * app, and returns the function that stops it. Everything it measures is in
@@ -472,6 +478,7 @@ const EMPTY = {
   completed: null,
   failed: null,
   stoppedByPerson: false,
+  lostConnection: false,
   declined: false,
   error: null,
   stepFailure: null,
@@ -556,7 +563,8 @@ export const useStore = create<Store>((set, get) => {
     window.clearTimeout(retry);
     retry = window.setTimeout(() => {
       const now = get();
-      const idle = !now.task && !now.asking && !now.step && !now.completed && !now.failed
+      const idle = !now.task && !now.asking && !now.step && !now.completed
+        && (!now.failed || now.lostConnection)
         && !now.help && !now.teaching && !now.handover && now.checklist.length === 0;
       if (idle && !connection.isOpen && now.status !== "connecting") {
         connection.connect(now.wsUrl);
@@ -569,6 +577,23 @@ export const useStore = create<Store>((set, get) => {
       set({ status, statusDetail: detail });
       if (status === "open") wait = 1000;
       if (status === "closed" || status === "error") {
+        // Partway through a task (2026-11-27): the backend's run ends with its
+        // connection, so the task is over. Said, not left turning: live, the
+        // screen stayed on "Searching…" with nothing behind it. A task that
+        // ended properly has already said so (completed, failed, stuck, a
+        // reply), and the backend closes the connection after it.
+        const now = get();
+        const midTask = Boolean(now.task || now.asking || now.step || now.handover
+                                || now.checklist.length > 0)
+          && !now.completed && !now.failed && !now.help && !now.reply
+          && !now.stoppedByPerson && !now.declined && !now.teaching;
+        if (midTask) {
+          console.warn(`[simba] connection ${status} partway through a task: ${detail ?? ""}`);
+          set({ failed: { reason: now.committed ? STOPPED.lostAfterDoing : STOPPED.lostDetail,
+                          recoverable: !now.committed },
+                lostConnection: true, step: null, checklist: [], handover: null, state: null,
+                asking: null });
+        }
         keepConnected();
         if (status === "error") wait = Math.min(wait * 2, 10_000);
       }
@@ -863,6 +888,12 @@ export const useStore = create<Store>((set, get) => {
 
     // Clears the finished task but keeps the remembered goals, so "do
     // something else" lands on the home screen rather than an empty box.
+    startAgain: () => {
+      const started = lastStart;
+      if (started) get().startTask(started.goal, started.flow, started.tile, started.routine,
+                                   started.site);
+    },
+
     startOver: () => {
       // A run still waiting on the closing screen's offer (2026-10-16), or on
       // its offer to keep a tile (2026-10-18), is over: the connection closes.

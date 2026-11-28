@@ -58,7 +58,8 @@ async def read_whole_page(page: Page, steps: int = 12) -> None:
         pass
 
 _FIND_JS = r"""(most) => {
-  const PRICE = /(?:\brs\.?|\bpkr|₨|\busd|\bus\$|\$|£|€)\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:\brs\.?|\bpkr)\b/i;
+  // "PKR 24 lacs" is 24 lacs, not 24 (PakWheels, 2026-11-27): the unit is part of the price.
+  const PRICE = /(?:\brs\.?|\bpkr|₨|\busd|\bus\$|\$|£|€)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lacs?|lakhs?|crores?)\b)?|\d[\d,]*(?:\.\d+)?\s?-?\s?(?:\brs\.?|\bpkr)\b/i;
   const seen = (e) => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
     return r.width > 8 && r.height > 8 && s.visibility !== 'hidden' && s.display !== 'none';
@@ -115,7 +116,7 @@ _FIND_JS = r"""(most) => {
       if (pick) { control = pick.b; controlText = pick.t; }
     }
     if (!name) { const img = card.querySelector('img[alt]'); name = img ? img.alt.trim() : ''; }
-    const RS = /(?:\brs\.?|\bpkr|₨)\s?\d[\d,]*(?:\.\d+)?/i;
+    const RS = /(?:\brs\.?|\bpkr|₨)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lacs?|lakhs?|crores?)\b)?/i;
     const rs = text.match(RS);
     const match = rs || text.match(PRICE);
     // The price the person pays: a crossed-out old price ("<del>Rs.2295</del>

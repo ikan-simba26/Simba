@@ -515,3 +515,148 @@ Each test named below failed on the code of 24 Nov before its fix.
 - **P3 — open: PakWheels prices not always in the page text.** One run read price, year and place for 5 cars; the next said the list showed no prices and named the first listing.
 - **D1 — open: Daraz's results are not read.** The site was not blocked; the product grid's prices were not in the page text and its tiles are not cards. Three answers refused as not on the page; stopped at 202 s.
 - **E2 — the live checker's `railways-search-ai` needs `SIMBA_ENGINE=one`** (its note says so); run without it, it timed out at the written plan's read-back. Not a defect of the app.
+
+### 2026-11-27 (fixed the same night, uncommitted)
+- **D1 — fixed: Daraz's results.** Read by code once scrolled, compared by arithmetic; live right.
+- **P3 — fixed: PakWheels prices lost their unit** ("PKR 24" for "PKR 24 lacs"); live right.
+- **O8 — fixed: a battery chosen as the cheapest laptop.** Accessories and other kinds of thing
+  are not the thing asked for (`compare.relevant`); OLX live right.
+- **W6 — fixed: tables with cells spanning rows** slid every second row one column left (the
+  passport fee screen of 26 Nov); NADRA's two-row headings and Wikipedia's fact box too.
+- **W7 — fixed: an answer retyped loosely was refused and asked again** (20 of 63 refusals).
+- **W8 — fixed: a comparing sentence with an amount like "65,000" was always dropped.**
+- **W9 — fixed: robots.txt answered 403 was read as "no"** (NADRA); RFC 9309 says no rules.
+- **W10 — fixed: a page read with no time limit**; the spinner turned for good.
+- **W11 — fixed (made and found the same night): facts among sentences broke their joining**
+  (`about_the_goal`, IndexError); the run died silently. Failed runs are now logged whole.
+- **W12 — fixed: a search box that refuses typing** (Wikipedia, PriceOye): the form's own address.
+- **Open — mega.pk once failed to open** (`ERR_QUIC_PROTOCOL_ERROR`); the overlay was not told
+  the run had failed. A page that does not open should be said plainly.
+
+## 27 Nov (evening): the website box, and a run that lost its connection
+
+- **W13 — fixed (code; not yet re-run live): a misspelt website was said to forbid programs.**
+  Steps: task "Compare Samsung phones under Rs 50,000 … cheapest", website box `price.oye.pk`.
+  Expected: "I can't find a website called price.oye.pk. Did you mean priceoye.pk?" Actual: "price.oye.pk asks programs like me not to use that page": `robots.py` read a name that does not exist
+  (and a site that does not answer, and an offline computer) as "robots.txt says no". Fix:
+  `site_check.py` settles the website before anything opens; `robots.verdict` tells "not
+  allowed" from "not answering", and `site_check.trouble` says which of no such site, down or
+  offline.
+- **W14 — fixed (code; not yet re-run live): a dropped connection left "working" on screen for
+  good.** Live PriceOye 16:53: the overlay's WebSocket dropped partway (backend: `ClientDisconnected`
+  while sending `state.changed`; the watchdog saw no freeze over 15s), the run ended with it, and the
+  screen stayed on "Searching for Samsung phones…" with "I can't reach SIMBA's helper. Trying
+  again." Fix: the overlay ends a task whose connection drops ("I lost my connection partway, so
+  I stopped", nothing booked or paid, **Start it again**), and logs the close code. **Open: why it
+  dropped** is not known; the close code is now logged in the overlay's console for next time.
+- **W15 — fixed (code): a search typed with its price limit** ("Samsung phones under 50000") on a
+  shop's search, and typed into a box that refused it twice (21s) before its form's address was
+  tried. Now the thing is searched ("Samsung phones"), the limit is applied to the results, and
+  the form's address is used first on a look-up.
+- **P1 — fixed (code, tests): a payment company's result was never seen.** Read 28 Nov on
+  Stripe's public test checkout (checkout.stripe.dev): the amount, the card boxes, the Pay
+  button and every result are in a frame from js.stripe.com; the page around it states no
+  amount. `amounts_on_page`, `done_words`, `blocked` and `site_sentence` read only the main
+  document, so such a form went to "the page is yours" (no amount for the pay screen), and had it
+  been paid, "paid", "declined" and the bank's 3-D Secure check would all have gone unseen.
+  Fix: `pay_page.py` reads every frame; the amount from the card form's own frame.
+- **P2 — fixed (code, tests): a form that wants more after Pay** (Stripe's "Your email is
+  incomplete.") would have been "not confirmed". Now it goes back to the person in the help-me
+  step and "Pay now" is asked again before a second press.
+- **P3 — fixed (code, tests): card boxes on any website were shown to be filled in.** Now only
+  the shop's own website or a known payment company's, over https (`pay_page.card_page_problem`).
+- **W16 — fixed (27 Nov's own defect, found by `test_handover`): a check page that stays was
+  handed to the person three times**, once by the first page's wall check (`past_the_wall`,
+  27 Nov) and twice by the loop. The wall's handover now counts toward the loop's limit.
+- **W17 — fixed: a payment test would have written to the person's real My bookings.**
+  `conftest.py` now points `SIMBA_BOOKINGS` at `.scratch/` for every test.
+- **W18 — fixed (27 Nov's own defect, found by `test_any_site`): a `javascript:` address in the
+  website box was answered "I can't find a website called …"** instead of being ignored as
+  before. An address of another kind (`javascript:`, `data:`, `file:`) is ignored again;
+  `localhost:5000` still counts as a website. Also from 27 Nov: `test_any_site` did not expect the
+  new optional `suggestion` field and stubbed `robots.allowed` where the app now asks
+  `robots.verdict` (and asked the real name service): updated.
+- **R26 — fixed (code, tests): "pay by credit card" reached a final screen with Cash On Delivery.**
+  Live Readings, 28 Nov 03:37, Raham. The model pressed the ticked "Cash On Delivery" radio itself,
+  pressed "Change" twice (SIMBA's reading of the page did not change: the panel with "Credit or
+  Debit Card" never reached it, **open**), asked whether to keep looking (refused, as below), then
+  pressed Place Order with cash. Nothing held the goal's way to pay. Fix: the way to pay is a
+  requirement (`contract.payment_way`; another way chosen on the page stops the final screen); a
+  press on another way than the goal's is replaced by the goal's way wherever the page shows it
+  (a radio, a row, a tile, a link), else the page's "Change" once, else the person chooses among
+  the ways shown or stops (`llm_loop._the_goals_way`). Raham declined the final screen.
+- **R27 — fixed (code, tests): the person's choice of format was made for them.** The model asked
+  "Paperback at Rs.1046 and Hardback at Rs.184; which format?". The two were buttons, not radios
+  or a list, so the question was refused as "nothing to choose between", and the model added the
+  paperback itself. Fix: buttons a question names are the person's buttons
+  (`llm_loop._named_choices`); the refusal's words no longer send the model away from a page that
+  has the choice.
+- **R28 — fixed (code, tests): a book searched with its author found nothing** ("The Alchemist Paulo
+  Coelho"), and the run wandered through Advanced Search, Fiction and the home page for 2½ minutes.
+  Fix: the author after "by" is left out of a search (`compare.without_author`).
+- **R29 — fixed (code): the final screen said "Item: Place Order".** The item was taken as "About
+  Paulo Coelho" (two goal words) over "The Alchemist (Translation)" (one); with no item line, the
+  overlay's order card filled Item from "What I'll press". Fix: the item by the words of its title,
+  not the author's or the way to pay (`llm_loop.item_words`, `best_name`); the card's Item never
+  takes "What I'll press" (`journey.ts`).
+- **R30 — fixed (perception, tests): nameless radios.** Readings' "Select a payment method" panel
+  (read from its own code, 28 Nov) is five clickable rows, each an icon, the name in a `<span>` and
+  a read-only radio with no label; "Credit or Debit Card" has an arrow instead. SIMBA read four
+  radios with no name and one button, so cash could not be told from JazzCash. Now a radio or tick
+  box with no name takes the words of its row (`serializer._row_words`, 60 characters at most,
+  5 levels up).
+- **R31 — fixed (code, tests): what a site flashes was never read.** Readings' "Change" opens the
+  panel only when the checkout has an email, a shipping and a billing address; otherwise it shows
+  "Please first add an address" (or the email, or the shipping address) in a corner for a few
+  seconds. SIMBA read the page after it had gone, saw nothing new and pressed "Change" again. Now
+  what the page flashes is kept (`loop.watch_messages`, `flashed_messages`), toasts count as the
+  site's messages, and after a move that changed nothing the model is told the site's words.
+  **This is why the live run never saw the card option**: its checkout had no address and an
+  empty email box.
+- **R32 — fixed (code, tests): a cart with a book left from an earlier run could only be checked
+  out whole.** Live Readings, second run (04:44): the warning "Your cart already has 2 items"
+  offered only "Carry on with all of them" or Stop; Raham carried on and the checkout held two
+  books. Now it offers "Keep only <the book chosen>": the model is told to remove the rest (each
+  removal behind its own final screen, a change to the cart), and checking out waits until the
+  cart holds only that one; a model that cannot do it gives the question back to the person, never
+  a go-ahead (a refusal returning nothing was first taken as "go on": caught by the test).
+- **R33 — fixed (code, tests): question buttons mixed kinds.** "Which edition … the payment list only
+  shows 'Cash On Delivery'" became three buttons, the cash radio among the books. Now one kind only:
+  a way to pay only when the question is about paying, and one role.
+- Seen in the same run, **working**: the book searched by its title found both editions; the format
+  question came back as buttons on its second try; the item named "The Alchemist". SIMBA's window
+  was not signed in to Readings (guest checkout: empty Email box, Login button).
+- **R34 — fixed (code, tests): the final check stopped where it could have put things right.** Live
+  Readings, run 4 (05:16): the checkout opened in Readings' pop-up with Cash On Delivery ticked
+  and two books (one left from run 3; the cart warning does not read the pop-up's cart). The model
+  went straight for Place Order, so the way-to-pay code (which acts on a press of a way to pay)
+  never ran; the final check rightly refused ("cash on delivery chosen, not card"; "2 where you
+  asked for 1") and the run stopped. Now a difference the planner can put right goes back to it
+  once (`put_right`): the goal's way to pay is chosen (any shape, else Change, else asked); a cart
+  with more than asked is put to the person with "Keep only <the one chosen>" or Stop. Anything
+  else, or a second time, stops as before.
+- **R35 — open: typing was blocked in the help-me step on Readings' card form** (run 3, Raham's
+  screenshot: the page greyed, no box took a click). Read-only checks afterwards, in SIMBA's own
+  window: XPay's frame is the top element at 1280x800 and at the help-me sizes (952x592,
+  1190x740), so the page's size is not the cause; Readings' checkout is a Bootstrap modal over a
+  50% black backdrop. Not reproduced; needs a look while the step is on screen.
+- **Noted:** Readings' "Add new card" places a temporary Rs. 10 charge on the card for
+  verification (its own words). Pressing its "Save card" / "Proceed" is a real charge: never SIMBA's.
+- **T1 — stale tests, found 28 Nov:** `test_rail_booking.py` (3 tests) books "on Friday 27 November";
+  from 28 Nov that day reads as 27 November 2027 and the replica's 2026 page is rightly refused
+  ("not 27 November 2027"). Time-dependent tests, not a defect in SIMBA: to be pinned to a date
+  when Railways is worked on.
+- **R36 — fixed (code, test): "which of the cart's books to keep" pressed the book's link.** Live
+  Readings, run 6 (05:40): the answer opened that book's page, the model went back to the cart and
+  asked again. A question naming the page's buttons that is about the cart now means "keep only
+  that one": the rest are removed, each behind its final screen.
+- **W19 — fixed: backspace characters where `` was meant**, written by shell edits on earlier days
+  and found by a scan on 28 Nov: `llm_loop.KEY_REFUSED` (a refused AI key's "Error code: 401" never
+  matched), `HelpMe.tsx` (the amount beside the card boxes never shown), `journey.ts` (a yes/no
+  answer test). One more of today's own (`CART_QUESTION`) caught by its test. All files scanned clean.
+- **R37 — fixed (code): the way to pay was put right on the cart page.** Live Readings, run 7
+  (05:47): the extra book was deleted and the final check's put-right fired for both (payment,
+  quantity), but the card was then looked for on the cart page, which offers no ways to pay, and the
+  person was asked "I can't find a way to pay by card here" with only Stop. Now it waits until a page
+  shows ways to pay or their Change. **Pattern behind runs 4-7:** every live run adds a copy to the
+  same Readings guest cart and nothing empties it, so each started messier than the last.

@@ -229,7 +229,7 @@ export function factsFromAnswer(step: StepPresented, actionId: string,
 
 /** A button that agrees or carries on, rather than choosing something. */
 export function agrees(label: string): boolean {
-  return /^(yes|no|ok|okay|carry on|go ahead)|that's right|change something/i.test(label.trim());
+  return /^(yes|no|ok|okay|carry on|go ahead)\b|that's right|change something/i.test(label.trim());
 }
 
 /**
@@ -293,7 +293,9 @@ const TICKET: Matcher[] = [
 ];
 
 const RECEIPT: Matcher[] = [
-  { key: "item", label: "Item", test: /\b(item|items|product|title|you chose|book|what)\b/i },
+  // Not "What I'll press": the button is not the thing ordered (2026-11-28,
+  // live Readings: the card said "Item: Place Order").
+  { key: "item", label: "Item", test: /^(?!what i.?ll press\b).*\b(item|items|product|title|you chose|book|what)\b/i },
   { key: "price", label: "Price", test: /^(price|item price|subtotal|book price)\b/i },
   { key: "delivery", label: "Delivery", test: /\b(delivery|shipping)\b/i },
   { key: "payment", label: "Payment", test: /\b(payment|paying|pay by|pay with)\b/i },

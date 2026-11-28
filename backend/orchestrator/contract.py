@@ -82,6 +82,33 @@ _FORMATS = {"hardcover": "hardcover", "hardback": "hardcover", "hard cover": "ha
             "ebook": "ebook", "e-book": "ebook", "kindle": "ebook"}
 _FORMAT = re.compile(r"\b(" + "|".join(re.escape(k) for k in _FORMATS) + r")\b", re.IGNORECASE)
 
+#: Ways to pay, by what a goal or a page calls them (2026-11-28, live Readings:
+#: "pay by credit card" reached a final screen with cash on delivery chosen).
+#: Not "Bank Card Discounts" or "Gift Card": a nav link is not a way to pay.
+PAY_WAYS: tuple[tuple[str, re.Pattern], ...] = (
+    ("jazzcash", re.compile(r"\bjazz ?cash\b", re.IGNORECASE)),
+    ("easypaisa", re.compile(r"\beasy ?paisa\b", re.IGNORECASE)),
+    ("bank", re.compile(r"\b(online |direct )?bank transfer\b|\bbank deposit\b", re.IGNORECASE)),
+    ("card", re.compile(r"\b(credit|debit)( or (credit|debit))?( / (credit|debit))? cards?\b|"
+                        r"\bcard payment\b|\bpay(ing)? (online )?(by|with) (a |my )?(credit |"
+                        r"debit )?card\b|\bvisa\b|\bmaster ?card\b|\bby card\b",
+                        re.IGNORECASE)),
+    ("cash", re.compile(r"\bcash on deli(very|every)\b|\bcod\b|\bpay(ing)? on delivery\b|"
+                        r"(?<!jazz)(?<!jazz )\bcash\b(?!\s*back)", re.IGNORECASE)),
+)
+PAY_SHOWN = {"card": "card", "cash": "cash on delivery", "bank": "bank transfer",
+             "jazzcash": "JazzCash", "easypaisa": "Easypaisa"}
+_PAY_LABEL = re.compile(r"\b(pay|paying|payment)\b", re.IGNORECASE)
+
+
+def payment_way(text: str) -> str | None:
+    """The way to pay a goal or a page's line names, or None."""
+    return next((key for key, words in PAY_WAYS if words.search(text or "")), None)
+
+
+def _payment_ways(text: str) -> set[str]:
+    return {key for key, words in PAY_WAYS if words.search(text or "")}
+
 _TRAVEL = re.compile(r"\b(train|trains|bus|buses|flight|flights|ticket|tickets|seat|seats|"
                      r"berth|journey|railway|railways|coach)\b", re.IGNORECASE)
 _SHOPPING = re.compile(r"\b(order|buy|purchase|add .{0,30} to (my )?(cart|basket|bag)|get me)\b",
@@ -176,6 +203,8 @@ class Intent:
                     found["date"] = days[0].isoformat()
             elif _QTY_LABEL.search(label) and re.search(r"\d+", value):
                 found["quantity"] = re.search(r"\d+", value).group(0)
+            elif _PAY_LABEL.search(label) and payment_way(value):
+                found["payment"] = payment_way(value)
         for key, value in found.items():
             if key in self.stated and not by_person:
                 continue
@@ -214,6 +243,10 @@ def intent_of(goal: str, today: datetime.date | None = None, kind: str | None = 
     most = _MOST.search(text)
     if most:
         wanted["most"] = amount_key(most.group("amount"))
+    if kind in ("shopping", "travel"):
+        way = payment_way(text)
+        if way:
+            wanted["payment"] = way
     unresolved: list[str] = []
     if kind == "shopping":
         said = _QUANTITY_GOAL.search(text)
@@ -347,6 +380,26 @@ def _one_of(name: str, wanted: str, selected: set[str], anywhere: set[str],
                                       f"{shown(sorted(anywhere))}.")
 
 
+def _payment_finding(wanted: str, chosen: set[str], anywhere: set[str]) -> Finding:
+    """The way to pay against the page: what is chosen when the page says;
+    else the one way it names, when it names only one. Several named with
+    none chosen is not held against it: pages list every way they take ("We
+    accept Visa, Mastercard, cash on delivery")."""
+    def shown(ways) -> str:
+        return " or ".join(PAY_SHOWN.get(x, x) for x in sorted(ways))
+    if chosen:
+        if chosen - {wanted}:
+            return Finding("payment", "mismatch", f"The page has {shown(chosen - {wanted})} "
+                                                  f"chosen, not {shown([wanted])}.")
+        return Finding("payment", "match")
+    if len(anywhere) == 1 and wanted not in anywhere:
+        return Finding("payment", "mismatch", f"The page shows {shown(anywhere)}, not "
+                                              f"{shown([wanted])} as you asked.")
+    return Finding("payment", "match" if wanted in anywhere else "missing",
+                   "" if wanted in anywhere else
+                   f"The page does not show {shown([wanted])}.")
+
+
 def material(intent: Intent) -> tuple[str, ...]:
     """The requirements a press that books or orders must see met on the page
     itself, not merely not contradicted (2026-11-25, the second independent
@@ -405,6 +458,14 @@ def assess(intent: Intent, text: str, details: list[Detail],
     if "format" in wanted:
         found.append(_one_of("format", wanted["format"], _formats(f"{items} {picked}"),
                              _formats(seen_text), lambda xs: ", ".join(xs)))
+    if "payment" in wanted:
+        # Not `material`: a review that does not say how it will be paid is
+        # not held against it; another way chosen, or several with none
+        # chosen, is (2026-11-28).
+        chosen_ways = _payment_ways(picked) | {
+            way for d in details if _PAY_LABEL.search(d.label or "")
+            for way in _payment_ways(d.value)}
+        found.append(_payment_finding(wanted["payment"], chosen_ways, _payment_ways(seen_text)))
     if "class" in wanted:
         chosen = {_norm(m.group(1)) for m in _all(_CLASS_LINE, text)}
         chosen |= {_norm(m.group(1)) for d in details if _CLASS_LABEL.search(d.label or "")

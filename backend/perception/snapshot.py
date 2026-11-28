@@ -37,6 +37,8 @@ COMPUTED_STYLES = [
 
 ELEMENT_NODE = 1
 TEXT_NODE = 3
+#: Elements whose text is code or never on the screen, whatever their style.
+NEVER_TEXT = frozenset({"script", "style", "noscript", "template"})
 
 Rect = tuple[float, float, float, float]
 
@@ -152,6 +154,11 @@ class Document:
             current = stack.pop()
             style = self.styles.get(current)
             if current != node_index and style and not visible(style):
+                continue
+            # A `<style>` or `<script>` inside the content has no box, so no
+            # style says it is hidden, yet its text is code, never words on the
+            # screen (Wikipedia's infobox carries its CSS inline, 2026-11-27).
+            if self.is_element(current) and self.tag(current) in NEVER_TEXT:
                 continue
             if self.node_types[current] == TEXT_NODE:
                 pieces.append(self.node_values[current])

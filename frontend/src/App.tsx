@@ -468,6 +468,99 @@ function ReplyShell({ heading, goal, testid, children }: {
   );
 }
 
+/** Reasons about the website itself (2026-11-27): checked before anything
+ *  opens, and each said as what it is. Until then a misspelled website was
+ *  told it "asks programs like me not to use that page". */
+const SITE_TROUBLE = ["no_such_site", "two_sites", "site_down", "offline"];
+
+/** The goal with the address it wrote changed to the one chosen, so what runs
+ *  says the website it runs on and is not asked about twice. */
+function onSite(goal: string, written: string, chosen: string): string {
+  const from = hostOf(written).replace(/^www\./, "");
+  const index = goal.toLowerCase().indexOf(from.toLowerCase());
+  return index < 0 ? goal : goal.slice(0, index) + hostOf(chosen) + goal.slice(index + from.length);
+}
+
+function SiteTrouble() {
+  const { reply, startTask, startOver, chooseSiteFor } = useStore();
+  if (!reply) return null;
+  const site = reply.site ?? "";
+  const other = reply.suggestion ?? "";
+  const back = (
+    <Button variant="secondary" size="md" wide={false} onClick={startOver}>{ONWARD}</Button>
+  );
+  const another = (
+    <Button variant="secondary" size="md" wide={false} data-testid="choose-another"
+            onClick={() => chooseSiteFor(reply.goal)}>
+      {REPLY.chooseAnother}
+    </Button>
+  );
+  const again = (
+    <Button size="md" wide={false} data-testid="site-again"
+            onClick={() => startTask(reply.goal, undefined, undefined, undefined, site || undefined)}>
+      {REPLY.tryAgain}
+    </Button>
+  );
+  if (reply.reason === "two_sites") {
+    // Both written in the task ("on priceoye.pk and daraz.pk"), or one written
+    // and the other in the website box.
+    const has = (address: string) =>
+      reply.goal.toLowerCase().includes(hostOf(address).replace(/^www\./, "").toLowerCase());
+    const bothWritten = has(site) && has(other);
+    return (
+      <ReplyShell heading={REPLY.twoSites} goal={reply.goal} testid="two-sites">
+        <p className="text-lead text-ink short:text-body">
+          {bothWritten ? REPLY.oneAtATime : REPLY.twoSitesDetail(hostOf(other), hostOf(site))}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button size="md" wide={false} data-testid="use-written"
+                  onClick={() => startTask(reply.goal, undefined, undefined, undefined, other)}>
+            {REPLY.useSite(hostOf(other))}
+          </Button>
+          <Button size="md" wide={false} data-testid="use-box"
+                  onClick={() => startTask(bothWritten ? reply.goal : onSite(reply.goal, other, site),
+                                           undefined, undefined, undefined, site)}>
+            {REPLY.useSite(hostOf(site))}
+          </Button>
+          {back}
+        </div>
+      </ReplyShell>
+    );
+  }
+  if (reply.reason === "no_such_site") {
+    return (
+      <ReplyShell heading={REPLY.noSuchSite(site ? hostOf(site) : REPLY.thatName)} goal={reply.goal}
+                  testid="no-such-site">
+        <p className="text-lead text-ink short:text-body">
+          {other ? REPLY.didYouMean(hostOf(other)) : REPLY.noSuchSiteDetail}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          {other && (
+            <Button size="md" wide={false} data-testid="use-suggestion"
+                    onClick={() => startTask(site ? onSite(reply.goal, site, other) : reply.goal,
+                                             undefined, undefined, undefined, other)}>
+              {REPLY.useThis(hostOf(other))}
+            </Button>
+          )}
+          {another}
+          {back}
+        </div>
+      </ReplyShell>
+    );
+  }
+  const offline = reply.reason === "offline";
+  return (
+    <ReplyShell heading={offline ? REPLY.offline : REPLY.siteDown(hostOf(site))} goal={reply.goal}
+                testid={offline ? "offline" : "site-down"}>
+      <p className="text-lead text-ink short:text-body">
+        {offline ? REPLY.offlineDetail : REPLY.siteDownDetail}</p>
+      <div className="flex flex-wrap items-center gap-4">
+        {again}
+        {!offline && another}
+        {back}
+      </div>
+    </ReplyShell>
+  );
+}
+
 /** The AI is set up but could not read the goal (2026-11-26): why, plainly,
  *  with the setup and a second try; nothing was opened. */
 function AiFailed() {
@@ -522,6 +615,7 @@ function Reply() {
   // Set up, but it could not read the goal (2026-11-26): why, and the way on.
   const aiFailed = reply.reason?.startsWith("ai_") ? reply.reason : null;
   if (aiFailed) return <AiFailed />;
+  if (reply.reason && SITE_TROUBLE.includes(reply.reason)) return <SiteTrouble />;
   // A task that needs a website and named none (2026-11-26).
   if (reply.reason === "needs_site") {
     return (
@@ -1644,7 +1738,7 @@ function Found({ label, size, children }: {
 }
 
 function Failed() {
-  const { failed, startOver } = useStore();
+  const { failed, startOver, lostConnection, startAgain } = useStore();
   const framed = useFramed();
   return (
     <div className="flex flex-col gap-8 short:gap-5">
@@ -1653,11 +1747,24 @@ function Failed() {
           <AlertIcon size={34} />
         </span>
         <h1 className="text-display font-display font-normal tracking-[-0.01em] text-stuck">
-          {STOPPED.failedHeading}
+          {lostConnection ? STOPPED.lostHeading : STOPPED.failedHeading}
         </h1>
         <p className="text-lead text-ink">{failed?.reason}</p>
       </Card>
-      <OnwardButton onClick={startOver} />
+      {/* Started again from its beginning (2026-11-27), when the connection
+          dropped partway: the read-back is asked again. Never after something
+          was done (`recoverable` is then false). The backend's own endings
+          (the person said no, or left a check) are theirs and are not offered it. */}
+      {lostConnection && failed?.recoverable ? (
+        <div className="flex flex-wrap items-center gap-4">
+          <Button size="md" wide={false} data-testid="start-again" onClick={startAgain}>
+            {STOPPED.startAgain}
+          </Button>
+          <OnwardButton onClick={startOver} />
+        </div>
+      ) : (
+        <OnwardButton onClick={startOver} />
+      )}
     </div>
   );
 }

@@ -10201,3 +10201,177 @@ token and another origin refused (403), the overlay's own open; passports-fee PA
 readings-compare PASS (93 s).
 
 **Spent on 26 Nov in all, the packaged app's transcripts included: $1.53 over 113 calls.**
+
+## 2026-11-27: readers, comparisons and copies by code — live, one run per site, Haiku 5.5
+
+Real Electron window (`run.ps1`, restarted for each code change), `tools/evaluation/live_check.py`,
+OpenRouter `anthropic/claude-haiku-5.5` (Raham set it in `.env` for the night). Nothing ordered,
+booked, signed into or paid. Every answer was read by hand: a "PASS" the checker gave to a wrong
+answer is counted as wrong. Uncommitted at the time of writing.
+
+| Site | Before the night (26 Nov, Sonnet) | Last run tonight | Seconds | What SIMBA said |
+|---|---|---|---|---|
+| dgip.gov.pk urgent fee | four fees, labels of two rows run together | **right** | 44 | the four urgent fees, each beside its pages and period (pop-up closed by code) |
+| nadra.gov.pk (new) | — | **right** | 34 | New CNIC: Urgent 1,150/-, Executive 2,150/-, as rows with the days |
+| en.wikipedia.org (new) | — | **right** | 46 | 13,004,135 (2023, Megacity), the 2023 row alone |
+| priceoye.pk (new) | — | **right** | 66 | cheapest Samsung phone under Rs 50,000: Galaxy A06 Rs 22,499 (search sent by the form's address) |
+| PakWheels | 1 good comparison in 3 | **right** | 52 | cheapest Alto in Lahore, 2010 VXR PKR 8.5 lacs, 15 cars with year (by code) |
+| Daraz | 0 of 1 (results not read, D1) | **right** | 49 | cheapest Casio men's watch Rs. 8,999 (by code) |
+| OLX | 1 right-shaped in 3, and that one wrong | **right** | 27 | cheapest laptop Rs 39,000 among 23 (by code) |
+| mega.pk (surprise) | — | **right** | 38 | nothing under Rs 40,000; the cheapest Infinix 53,999 PKR (by code) |
+| shophive.com (surprise) | — | **right** | 33 | cheapest HP laptop Rs 149,999 among 48 (by code) |
+
+**Along the way (32 live runs in all):** PriceOye compared earphones and a Galaxy Fit as phones
+and Daraz a Spiderman "Wrist" toy (fixed: `compare.relevant`); Wikipedia answered the 1941
+census (fixed: facts lead what the model is shown); NADRA refused by its robots.txt 403 (fixed:
+RFC 9309), then a run died with an IndexError from tonight's own change while the spinner turned
+(fixed, and a failed run is now logged whole); runs stopped while the window was minimised (by
+design, W5; a page read now has a time limit); Wikipedia's and PriceOye's search box refused
+typing (fixed: the search form's own address); two runs lost the connection to OpenRouter;
+mega.pk once did not open (`ERR_QUIC_PROTOCOL_ERROR`). One run per site: these are first
+results on the final code, not rates.
+
+**Cost:** 80 model calls, **$0.067** for the night (`call_cost_usd`, OpenRouter's own figure).
+Most comparisons now end with no model call for the answer.
+
+**Tests:** 326 passed, 2 skipped, on every file touched (perception, planner, comparison, table
+answers, robots, watchdog, live checker). No full suite was run.
+
+## 2026-11-27 (evening): settling the website, measured on real names (no live task run)
+
+Direct calls to `site_check` against the real name service and home pages, from this machine.
+No SIMBA task was run; nothing below is a pass rate.
+
+| Website box | Task | Settled as |
+|---|---|---|
+| `price.oye.pk` | Compare Samsung phones … | no such site, suggested `priceoye.pk` |
+| `priceoye` | Compare Samsung phones … | `priceoye.pk` |
+| `nadra` | fee for a new ID card | `nadra.gov.pk` |
+| `daraz.pk` | … on priceoye.pk | two websites: asked |
+| *(empty)* | … on priceoye.pk and daraz.pk | two websites: asked |
+| `wikipedia.org` | … according to en.wikipedia.org | `wikipedia.org` (same website) |
+| *(empty)* | iPhone 15 vs 15.Pro on priceoye.pk | `priceoye.pk` ("15.Pro" no website) |
+| `nosuchsitexyzq.pk` | fee | no such site, nothing near |
+
+Bare-name guesses, time to an answer (first real website in the order of endings):
+nadra → nadra.gov.pk 1.4s; priceoye → priceoye.pk 0.7s; daraz → www.daraz.pk 4.1s; dgip →
+dgip.gov.pk 5.0s; hec → www.hec.gov.pk 0.8s; pakwheels → www.pakwheels.com 4.0s; an unknown name
+0.7s. First version (every ending asked to the end, `.pk` first): 2.0-16.5s, and "nadra",
+"hec" guessed as nadra.com.pk and hec.com.pk, both wrong. Real-looking names exist under many
+endings: nadra under 5 of 8, daraz 5, hec 5, priceoye 4.
+
+Search words (`compare.search_words`): "Samsung phones under Rs 50,000" → "Samsung phones";
+"cheapest iPhone 13 between 1 lakh and 1.5 lakh" → "iPhone 13", range 100,000-150,000; "50 hazar
+se kam sab se sasta Infinix mobile" → "Infinix mobile", most 50,000, cheapest; "iPhone 13 to 15"
+kept whole (no money in it).
+
+## 2026-11-28: the 27 Nov evening build, run live by Raham (real window, one run each)
+
+Run by hand after the build fix (a duplicate `tryAgain` in `copy.ts` stopped `npm run build`; the 27 Nov check had used `tsc --noEmit`, which missed it). Model as set in `.env`. Raham's report: **all six right.** No times, model calls or costs were recorded.
+
+| Task | Website box | DEMO-TASKS # | Result |
+|---|---|---|---|
+| Compare Samsung phones under Rs 50,000 and tell me the cheapest | `price.oye.pk` | 1 | right ("Did you mean priceoye.pk?") |
+| Find the cheapest Honda City on pakwheels.com | `olx.com.pk` | 4 | right (asked which website) |
+| Compare iPhone 13 prices on priceoye.pk and daraz.pk | *(empty)* | 3 | right (one website at a time) |
+| What is the fee for a new ID card? | `nadra` | 2 | right (nadra.gov.pk found) |
+| 50 hazar se kam sab se sasta Infinix mobile | `priceoye.pk` | 9 | right |
+| How much is the urgent passport fee on the passports website? | *(empty)* | 14 | right |
+
+One run each is not a rate.
+
+
+## 2026-11-28: paying through a payment company's frame (tests; read-only probe of Stripe's test checkout)
+
+**Read-only probe of the real page** (checkout.stripe.dev/checkout, headless, nothing typed or
+pressed), with SIMBA's own finders:
+
+| What | Result |
+|---|---|
+| Frames on the page | 7 (Stripe's checkout in `js.stripe.com/v3/embedded-checkout-inner.html`) |
+| Card boxes found | number, expiry, security code, all in Stripe's frame |
+| Card form address check | allowed (js.stripe.com: a known payment company, https) |
+| Amounts on the page around it | **none** (before today: "the page is yours", no pay screen) |
+| Amounts in the card form's frame | Total due PKR 8,219.11; Subtotal PKR 9,132.34 |
+| Form asks for more than the card | yes (email, shipping address) → the "whole form" help-me sentence |
+| Pay button found | "Pay" |
+| robots.txt | 404 → allowed |
+
+**Tests, written before the code:**
+
+| File | What | Result |
+|---|---|---|
+| `test_pay_page.py` (new) | owner of a host; card form allowed/refused by address (10 cases); outcome of new lines (paid, declined ×5, decline beside thank-you, bank check by frame or words, missing, working) | 29 passed |
+| `test_pay_in_frame.py` (new) | Stripe-shaped checkout routed inside the browser, the person's part done on the real page: paid + receipt with number; whole-form sentence; card digits in no message, log or booking; bank check then paid; failed check said in the company's words; declined and insufficient funds said and nothing kept; email missing → back to the person, Pay now asked again, second press only then; Don't pay after that; card form on an unknown host refused | 10 passed, 29 s |
+| Existing payment tests (`test_handover`, `test_card_payment`, `test_gateway`, `test_paying`, `test_payment_method`, `test_final_step`, `test_order_outcome`) | regression | 111 passed, 1 failed → fixed (W16, a 27 Nov defect), then `test_handover` 9 passed |
+| Wider loop tests (`test_do_whole_task`, `test_live_doing`, `test_verified_action`, `test_booking`, `test_any_site`, `test_sign_up`, `test_confirmation`, `test_proof`, `test_checklist`, `test_open_goal`, `test_safety`) | regression | 111 passed, 8 failed, all in `test_any_site` from 27 Nov's website settling (stale: the new optional `suggestion` field, `robots.verdict` not stubbed; real: a `javascript:` website box no longer ignored, W18) → fixed, `test_any_site` 18 passed |
+| Frontend `tsc -b tsconfig.app.json tsconfig.electron.json` | build check | clean |
+
+**Not run:** any payment in the real window; the full backend suite.
+
+**Live, real window, run by Raham (28 Nov, after the build):** DEMO-TASKS #24-29 on Stripe's
+test checkout. Raham's report: **all working.** One run each; times, model calls and which
+optional cases were tried were not recorded.
+
+
+## 2026-11-28 (later): live Readings order with "pay by credit card" — what went wrong, and the fixes (tests)
+
+**Live run** (Raham, real window, Haiku 5.5, 03:37-03:42): "Order The Alchemist by Paulo Coelho and
+pay by credit card" on readings.com.pk. 20 model calls, 19 steps, about 5 minutes; final screen
+reached with **Cash On Delivery** and "Item: Place Order"; Raham pressed Don't. Nothing ordered.
+From the model log: the search "The Alchemist Paulo Coelho" found nothing (about 2½ minutes lost in
+Advanced Search, Fiction, home page); the format question and the "keep looking for card?"
+question were both refused; after "Change", SIMBA's element list was the same but for one element.
+
+**Fixes, tests written first:**
+
+| File | What | Result |
+|---|---|---|
+| `test_contract.py` | the way to pay as a requirement (6 goals), none named, another way chosen, a nav link about card discounts, the person's own answer | 57 passed (all) |
+| `test_payment_method.py` | another way pressed → the goal's way pressed; not shown → the page's Change once; nowhere → the person's choice, then pressed; "Cash" alone a way | 8 passed (all) |
+| `test_named_choice.py` (new) | buttons a question names are the person's; the one chosen pressed and kept; one button is not a choice | 3 passed |
+| `test_compare.py` | a book searched by its title (6 cases, "by card" not an author) | 20 passed (all) |
+| Wider (`test_llm_loop`, `test_which_one`, `test_class_choice`, `test_do_whole_task`, `test_live_doing`, `test_verified_action`, `test_search_results`, `test_open_goal`, `test_asking`, `test_pay_in_frame`) | regression | 216 passed, 1 failed (a too strict payment check: a page naming both ways), fixed; `test_contract` + `test_verified_action` 70 passed |
+| Frontend `tsc -b` | build check | clean |
+
+**Not run:** Readings again in the real window; the full suite. **Open:** why "Change" did not
+show SIMBA Readings' panel of ways to pay (needs the checkout read while signed in).
+
+**Then, from Readings' own code** (its `layout` script, read in the browser pane, no sign-in):
+the payment panel's markup, and why "Change" showed nothing (it opens only with an email, a
+shipping and a billing address; otherwise a corner message for a few seconds). Card payments go
+through XPay (js.xstak.com). A copy of the panel through SIMBA's reader, before the fix: 4 radios
+with no name + 1 button "Credit or Debit Card"; after: Cash, Bank Transfer, JazzCash, Easypaisa
+radios named, Cash ticked.
+
+| File | What | Result |
+|---|---|---|
+| `perception/test_row_label.py` (new) | Readings' panel: nameless radios take their row's words; an own label kept; a long row names nothing | 3 passed |
+| `orchestrator/test_flashed.py` (new) | a message flashed for 0.3 s is still read once; a toast showing counts as the site's message | 2 passed |
+| `backend/perception` (all) | regression after the reader change | 137 passed, 4 skipped |
+| Planner, order, sign-in, saved details, any-site, handover (16 files) | regression | 211 passed |
+
+**Second live run** (Raham, 04:44-04:49, stopped by him): title search found both editions; the
+edition asked as buttons (second try) and answered; the cart warning (2 items: one left from the
+first run) answered "carry on"; guest checkout (not signed in); a three-button question mixing the
+cash radio with the books; stopped. Fixes R32, R33:
+
+| File | What | Result |
+|---|---|---|
+| `test_cart_keep_only.py` (new) | the warning offers "Keep only"; the model told to remove the rest and checkout held; with one left, checkout goes ahead | 3 passed |
+| `test_named_choice.py` | buttons of another kind not mixed in | 4 passed |
+| Planner and order tests (12 files) | regression | 125 passed |
+
+**Third live run — reached the real card form** (Raham, real window, Haiku 5.5, 05:05:23):
+"Order The Alchemist by Paulo Coelho and pay by credit card" on readings.com.pk.
+
+| | Run 1 (03:37) | Run 3 (05:05) |
+|---|---|---|
+| Search | "The Alchemist Paulo Coelho": nothing; 2½ min wandering | "The Alchemist": both editions |
+| Edition / format | chosen by the AI | asked as two buttons, answered by Raham |
+| Way to pay | Cash On Delivery, Place Order | Change → "Credit or Debit Card" chosen by SIMBA |
+| End | final screen with cash, "Item: Place Order" | **help-me step on XPay's card form** (js.xstak.com), Raham pressed Stop |
+| Time to the end | 5 min 11 s | **1 min 48 s** to the card form |
+| Model calls | 20 | **6** |
+
+Nothing was typed into the card form and nothing was ordered or paid. One run, not a rate.

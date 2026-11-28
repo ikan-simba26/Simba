@@ -61,6 +61,11 @@ ROUTINES_FOR_TESTS.unlink(missing_ok=True)
 # test reads or writes the person's saved card. A test of SIMBA paying itself
 # sets `SIMBA_PAY_MODE=card` and a card vault of its own.
 os.environ.setdefault("SIMBA_PAY_MODE", "handover")
+# Nor My bookings (2026-11-28): a payment now keeps a receipt there, and a
+# test that paid would add a card to the person's real home screen.
+BOOKINGS_FOR_TESTS = Path(__file__).resolve().parents[1] / ".scratch" / "bookings-tests.json"
+os.environ.setdefault("SIMBA_BOOKINGS", str(BOOKINGS_FOR_TESTS))
+BOOKINGS_FOR_TESTS.unlink(missing_ok=True)
 os.environ.setdefault(
     "SIMBA_CARD_VAULT", str(Path(__file__).resolve().parents[1] / ".scratch" / "card-tests.json"))
 

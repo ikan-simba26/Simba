@@ -559,6 +559,23 @@ def label_for(base_url: str | None) -> str:
     return host or "OpenAI"
 
 
+def cached(messages: list[dict]) -> list[dict]:
+    """The messages with the system prompt marked for the provider's cache
+    (2026-11-27). The rules a planner sends are the same on every move of a
+    run, and 88% of what a Sonnet move cost on 26 Nov was sending (6,000 prompt
+    tokens to 164 back, `logs/llm-*.jsonl`); a cached prompt is billed at a
+    fraction of the price on every move after the first. OpenRouter passes the
+    mark to Anthropic as is; nothing else in a message changes."""
+    out: list[dict] = []
+    for message in messages:
+        content = message.get("content")
+        if message.get("role") == "system" and isinstance(content, str) and content:
+            message = {**message, "content": [
+                {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}]}
+        out.append(message)
+    return out
+
+
 def _usage_of(completion) -> tuple[int, int, float | None]:
     """Prompt and completion tokens of a chat completion, and what the
     provider says it charged when it says (OpenRouter's `usage.cost`)."""
@@ -847,6 +864,8 @@ class OpenAICompatibleProvider:
             effort = os.environ.get("SIMBA_LLM_EFFORT", "low").strip().lower()
             if effort in ("low", "medium", "high") and "claude" in self._model:
                 extra["reasoning"] = {"effort": effort}
+            if "claude" in self._model:
+                messages = cached(messages)
         return await self._client.chat.completions.create(
             model=self._model,
             max_tokens=MAX_TOKENS,

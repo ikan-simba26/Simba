@@ -315,3 +315,38 @@ def test_cash_on_delivery_with_the_total_is_not_a_delivery_charge() -> None:
     assert _DELIVERY_LINE.search("Delivery charges: Rs. 150").group("amount") == "Rs. 150"
     assert _DELIVERY_LINE.search("Shipping Rs.150").group("amount") == "Rs.150"
 
+
+
+# --- a difference SIMBA can put right before the final screen (2026-11-28) -----------------
+# Live Readings, run 4: the checkout opened with "Cash On Delivery" ticked, the
+# model went straight for Place Order, and the run stopped with "The page has
+# cash on delivery chosen, not card". Now the planner chooses the goal's way
+# first; the final screen follows, with card.
+
+PAYS_BY_CASH = """<!doctype html><html><head><title>Book shop</title></head><body>
+<h1>Your order</h1>
+<p id="item">The Alchemist x 1</p>
+<p>Total: <span id="total">Rs. 1450</span></p>
+<div id="way"><label><input type="radio" name="pm" checked> Cash On Delivery Rs. 1450</label></div>
+<button id="card" onclick="
+  window.cardChosen = (window.cardChosen || 0) + 1;
+  document.getElementById('way').innerHTML =
+    '<label><input type=radio name=pm checked> Credit or Debit Card</label>';">Credit or Debit Card</button>
+<button id="place" onclick="
+  window.presses = (window.presses || 0) + 1;
+  document.body.innerHTML =
+    '<h2>Thank you for your order</h2><p>Your order no. is 4711</p>';">Place order</button>
+</body></html>"""
+
+
+def test_another_way_to_pay_on_the_page_is_put_right_before_the_final_screen() -> None:
+    person = Person([voice.DECLINE_ID])
+    presses = run(PAYS_BY_CASH, Shopper(), person,
+                  goal="Order The Alchemist for me and pay by credit card")
+    finals = person.finals()
+    assert presses == 0
+    assert not any("not what you asked" in str(p) for p in person.of("help.requested")), \
+        person.of("help.requested")
+    assert len(finals) == 1
+    assert "Credit or Debit Card" in " ".join(review_of(finals[0]).values()) or \
+        "card" in str(finals[0]).lower()
