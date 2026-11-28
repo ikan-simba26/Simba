@@ -133,6 +133,16 @@ _DATE_LABEL = re.compile(r"\b(date|day|departure|departs|travel|journey|leaving)
 _CLASS_LABEL = re.compile(r"\b(class|seat ?type|seat class|coach)\b", re.IGNORECASE)
 _QTY_LABEL = re.compile(r"\b(qty|quantity|copies)\b", re.IGNORECASE)
 
+
+def names_class(text: str) -> bool:
+    """Whether these words name a travel class ("AC Lower / Standard (Berth)")."""
+    return bool(_CLASS.search(text or ""))
+
+
+def is_class_label(label: str) -> bool:
+    """Whether a detail's name says it is the class (`Intent.chose`)."""
+    return bool(_CLASS_LABEL.search(label or ""))
+
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 

@@ -31,6 +31,7 @@ from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
                                        watch_messages)
 from backend.orchestrator import (compare, contract, privacy, safety, table_answer, task_spec,
                                   voice)
+from backend.orchestrator import rail_checkout
 from backend.orchestrator.helpme import SIGN_IN_PRESS
 from backend.orchestrator.plan import About, Expectation, Operation, Target
 from backend.perception.content import Content
@@ -1187,6 +1188,13 @@ def page_signature(elements: list[Element]) -> frozenset:
     return frozenset((e.role, e.label, e.qualifier, e.panel, e.overlay) for e in elements)
 
 
+def page_values(elements: list[Element]) -> frozenset:
+    """What the page's boxes hold, by box: kept apart from `page_signature`,
+    since a value alone never makes a page another page (a search box keeps
+    what was typed), but a value never held before is a move that got on."""
+    return frozenset((e.role, e.label, e.value) for e in elements if e.value)
+
+
 def _said_in(value: str, text: str) -> bool:
     plain = lambda words: " ".join(str(words).lower().split())  # noqa: E731
     return bool(plain(value)) and plain(value) in plain(text)
@@ -1663,6 +1671,12 @@ def _radio_facts(question: str, chosen: str) -> list[Detail]:
     label = (asked.group(1).strip().capitalize()
              if asked and len(asked.group(1).split()) <= 3 else
              voice.short_name((question or "").rstrip("? ")) or voice.FACT_CHOSEN)
+    # A class chosen under a question that does not say "class" ("Economy is
+    # sold out on this train; only AC Lower is open: that one?") is still the
+    # class (2026-11-28 live): the final check takes the person's answer for
+    # the goal's "economy" only under a class's name.
+    if contract.names_class(chosen) and not contract.is_class_label(label):
+        label = voice.FACT_CLASS
     price = _OPTION_PRICE.search(chosen)
     if price is None:
         return [Detail(label=label, value=chosen)]
@@ -1817,6 +1831,10 @@ class OpenGoalPlanner(LLMPlanner):
         self._searched_by_address = False
         # Noticing a run that is going nowhere (2026-11-14).
         self._seen: set[frozenset] = set()
+        # The page with what its boxes hold, for a choice from a list, which
+        # changes a value and nothing a signature holds (2026-11-28).
+        self._held_seen: set[tuple[frozenset, frozenset]] = set()
+        self._held_before: frozenset = frozenset()
         self._before: frozenset | None = None
         self._made: tuple[str, str, str] | None = None
         #: The move before this turn's page, kept past `_weigh` (R16).
@@ -1831,6 +1849,13 @@ class OpenGoalPlanner(LLMPlanner):
         self._method_asked = False
         self._method_options: dict[str, Element] = {}
         self._method_chosen: Element | None = None
+        #: Pakistan Railways' ways to pay (2026-11-28, `rail_checkout`): asked
+        #: once, by their buttons' ids; the one chosen, to press; and whether
+        #: it was pressed and taken.
+        self._rail_ways: dict[str, rail_checkout.Way] = {}
+        self._rail_asked = False
+        self._rail_way: rail_checkout.Way | None = None
+        self._rail_way_taken = False
         #: The way to pay the person chose when the goal's could not be found
         #: (2026-11-28); and whether the page's "Change" was pressed to look.
         self._way_by_person: str | None = None
@@ -2432,6 +2457,11 @@ class OpenGoalPlanner(LLMPlanner):
     def answered(self, action_id: str, values: dict) -> None:  # noqa: ARG002
         """The person's answer to "Is this what you wanted?", or to "How do you
         want to pay?"."""
+        if action_id in self._rail_ways:
+            self._rail_way = self._rail_ways[action_id]
+            self._rail_ways = {}
+            self._new_facts.append(Detail(label=voice.FACT_PAYING, value=self._rail_way.name))
+            return
         if action_id in self._method_options:
             self._method_chosen = self._method_options[action_id]
             self._method_options = {}
@@ -2486,9 +2516,11 @@ class OpenGoalPlanner(LLMPlanner):
                         _plain(v) for v in self._site_options.values())] = chosen
                     self._new_facts.extend(_radio_facts(self._site_question, chosen))
                 else:
-                    self._new_facts.append(Detail(
-                        label=voice.short_name(self._site_question.rstrip("? "))
-                        or voice.FACT_CHOSEN, value=chosen))
+                    named = (voice.short_name(self._site_question.rstrip("? "))
+                             or voice.FACT_CHOSEN)
+                    if contract.names_class(chosen) and not contract.is_class_label(named):
+                        named = voice.FACT_CLASS  # as `_radio_facts`
+                    self._new_facts.append(Detail(label=named, value=chosen))
                     if self._site_element.role == "option":
                         self._lists_chosen[frozenset(
                             _plain(v) for v in self._site_options.values())] = chosen
@@ -2519,8 +2551,10 @@ class OpenGoalPlanner(LLMPlanner):
 
     # --- going nowhere -------------------------------------------------------
 
-    def _weigh(self, now: frozenset, setback: str | None) -> None:
-        """Whether the last move got anywhere, from the page as it is now."""
+    def _weigh(self, now: frozenset, setback: str | None,
+               held: frozenset = frozenset()) -> None:
+        """Whether the last move got anywhere, from the page as it is now;
+        `held` is what its boxes hold (`page_values`)."""
         made, before = self._made, self._before
         self._last_made = made
         self._made = None
@@ -2542,10 +2576,18 @@ class OpenGoalPlanner(LLMPlanner):
                 got_on = (before, made) not in self._typed or now not in self._seen
                 self._typed.add((before, made))
             else:
-                got_on = now not in self._seen
+                # A press that closed a list after choosing from it brings the
+                # page back as it was, but with the box filled (Pakistan
+                # Railways' stations, 2026-11-28 live: From, its station, To,
+                # its station, stopped as three moves that went nowhere). It
+                # got on if a box holds something new, never seen before.
+                got_on = now not in self._seen or (
+                    held != self._held_before and (now, held) not in self._held_seen)
             self._led.setdefault(made, []).append(got_on)
             self._stalled = 0 if got_on else self._stalled + 1
         self._seen.add(now)
+        self._held_seen.add((now, held))
+        self._held_before = held
         self._before = now
 
     def _repeats(self, key: tuple[str, str, str]) -> bool:
@@ -2564,7 +2606,7 @@ class OpenGoalPlanner(LLMPlanner):
         self._opened = bool(self._made and self._made[0] == "click" and on_top
                             and not self._was_on_top and not setback)
         self._was_on_top = on_top
-        self._weigh(page_signature(elements), setback)
+        self._weigh(page_signature(elements), setback, page_values(elements))
         if (self._content is not None and SITE_DOWN.search(self._content.text or "")
                 and len(usable(elements)) <= SITE_DOWN_MOST):
             # The website says it is down: its reason, said plainly, and no
@@ -2593,6 +2635,14 @@ class OpenGoalPlanner(LLMPlanner):
         if self.page is not None and self._stalled:
             said = list(dict.fromkeys([*await flashed_messages(self.page),
                                        *await site_messages(self.page)]))[:3]
+        if (self.page is not None and rail_checkout.on_railways(self.page.url)
+                and any(rail_checkout.NO_TRAINS_WORDS.search(text) for text in said)):
+            # The website's own "No Train Information" after a search: the
+            # stations and day have no train, and pressing Search again does
+            # not change it (2026-11-28, live: Lahore Cantt to Karachi City).
+            log.info("AI planner: Railways says no train for these stations and day")
+            self.stuck_reason = voice.RAIL_NO_TRAINS
+            return None
         if self._cart_only_fresh and self._cart_only:
             self._cart_only_fresh = False
             setback = voice.keep_only_told(self._cart_only)
@@ -2614,6 +2664,9 @@ class OpenGoalPlanner(LLMPlanner):
         if self._cart_fix_due:
             self._cart_fix_due = False
             return self._cart_question(None, carry_on=False)
+        rail = await self._railways(elements)
+        if rail is not None or self.stuck_reason == voice.RAIL_WAY_NOT_TAKEN:
+            return rail
         if self._way_due and self._shows_ways_to_pay(elements):
             # Only where the page offers ways to pay, or its Change for them
             # (2026-11-28, live Readings run 7: asked on the cart page, which
@@ -3605,6 +3658,64 @@ class OpenGoalPlanner(LLMPlanner):
             picked.append(element)
         return picked[:MOST_OPTIONS] if len(picked) >= 2 else []
 
+    async def _railways(self, elements: list[Element]) -> Move | None:
+        """Pakistan Railways past the passenger page, by code (2026-11-28,
+        `rail_checkout`, read from the website's own code): on the seat page
+        once every passenger has a seat (the loop takes them), its "Submit
+        orders", which holds them and keeps its final screen; on the pay page,
+        "How do you want to pay?" with every way the page offers and its total,
+        then that way pressed on the page and its "Pay", which keeps its final
+        screen. None anywhere else, or when the page is not as read, and the
+        model goes on as before."""
+        if self.page is None or not self._doing() or not rail_checkout.on_railways(self.page.url):
+            return None
+        where = rail_checkout.stage(self.page.url)
+        if where == "seat":
+            state = await rail_checkout.seats(self.page)
+            if state is None or state.unseated or not state.submit:
+                return None
+            return await self._press_rail(elements, rail_checkout.SUBMIT_WORDS,
+                                          "Your seat is chosen. This holds it for you as an "
+                                          "order; nothing is paid yet.")
+        if where != "pay":
+            return None
+        shown = await rail_checkout.ways_shown(self.page)
+        if shown is None or not shown.ways or shown.paying:
+            return None
+        if self._rail_way is not None:
+            way, self._rail_way = self._rail_way, None
+            if not await rail_checkout.choose_way(self.page, way):
+                self.stuck_reason = voice.RAIL_WAY_NOT_TAKEN
+                return None
+            self._rail_way_taken = True
+        if self._rail_way_taken:
+            return await self._press_rail(elements, rail_checkout.PAY_BUTTON_WORDS,
+                                          "This is the way you chose to pay.")
+        if self._rail_asked:
+            return None
+        self._rail_asked = True
+        self._rail_ways = {way.key: way for way in shown.ways}
+        actions = [StepAction(id=way.key, label=way.button, kind="primary")
+                   for way in shown.ways]
+        actions.append(voice.stop_choice())
+        log.info("AI planner: Railways' ways to pay asked, %d ways", len(shown.ways))
+        return Move(instruction=voice.PAY_HOW, detail=voice.rail_pay_detail(shown.time),
+                    operations=[], expect=Expectation(), fields=[], actions=actions,
+                    question=True, kind="choose")
+
+    async def _press_rail(self, elements: list[Element], words: re.Pattern,
+                          reasoning: str) -> Move | None:
+        """The page's own button with these words, as a move the loop gates."""
+        button = next((e for e in usable(elements, self._failed)
+                       if e.role in ("button", "link")
+                       and words.match(_without_icons(e.label or "") or e.label or "")), None)
+        if button is None:
+            return None
+        self._made = ("click", button.role, button.label)
+        return await self._shape(_Choice(
+            action=Action(action="click", element_id=button.id, reasoning=reasoning),
+            element=button))
+
     def _pay_question(self, ways: list[Element]) -> Move:
         """"How would you like to pay?" with the ways the page shows."""
         self._method_asked = True
@@ -3783,6 +3894,26 @@ class OpenGoalPlanner(LLMPlanner):
                                 + ", ".join(empty) + ". Fill them in or choose them first, "
                                 "then press this.")
                     continue
+            # A question whose answers are the classes is about the class, even
+            # tied to the Rank box beside them (2026-11-28 live: "Economy is sold
+            # out, AC Lower is left: that one, or stop?" was refused with the
+            # Rank, and the class check then stopped the run unasked).
+            about_class = action.action == "ask" and any(
+                valid[o].role == "radio" for o in (action.options or []) if o in valid)
+            if (self.page is not None and rail_checkout.on_railways(self.page.url)
+                    and not about_class
+                    and not rail_checkout.MILITARY_GOAL.search(self._task.goal or "")
+                    and await rail_checkout.military_box(resolve(self.page, elements, chosen.id))):
+                # Raham, 2026-11-28 live: the class dialog's Rank list was opened
+                # and asked about ("Which rank number?"); 02 chosen, the passenger
+                # page then wanted a Military Coupon and the run could not go on.
+                # A rank is for the forces only; a civilian goes on without one.
+                log.info("AI choice refused: Railways' Rank, for military passengers only")
+                feedback = (f'"{_label(chosen.label)}" is the Rank (or its Count or Military '
+                            "Coupon), only for military passengers. This person is not one: "
+                            "leave it empty and never ask about it. Choose the class and "
+                            "press Confirm, or press Next.")
+                continue
             return _Choice(action=action, element=chosen)
         self.stuck_reason = (voice.AI_MODEL_REFUSED if no_model else voice.AI_REFUSED
                              if refused else voice.AI_TOO_SLOW)            if unanswered == 2 else voice.AI_COULD_NOT

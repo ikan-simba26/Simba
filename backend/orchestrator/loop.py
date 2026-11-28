@@ -39,7 +39,7 @@ from backend.estimator.page_features import features as page_features
 from backend.estimator.pairing import Recorder
 from backend.estimator.rules import Decision, LevelRules
 from backend.orchestrator import (bookings, contract, helpme, pay_page, payment, profile,
-                                  safety, task_spec, voice)
+                                  rail_checkout, safety, task_spec, voice)
 from backend.orchestrator.safety import (  # noqa: F401 - named here too
     BLOCKED_BOX_WORDS,
     BLOCKED_WORDS,
@@ -2273,8 +2273,8 @@ class _Run:
         return paused
 
     async def give_up(self, reason: str, unconfirmed: bool = False) -> None:
-        log.info("task ended stuck after %.1fs%s", time.monotonic() - self.started,
-                 ", not confirmed" if unconfirmed else "")
+        log.info("task ended stuck after %.1fs%s: %s", time.monotonic() - self.started,
+                 ", not confirmed" if unconfirmed else "", (reason or "")[:120])
         await self.set_state("stuck")
         await self.connection.send(
             "help.requested",
@@ -2371,6 +2371,17 @@ class _Run:
         if said is None:
             _, after, _ = await perceive(self.page)
             said = done_words(after)
+        if rail_checkout.on_railways(self.home) and not on_replica(self.page.url):
+            # Pakistan Railways (2026-11-28): its own page that waited for the
+            # payment was replaced by the payment company's, so the order is
+            # read in My orders on the website itself, which decides.
+            await asyncio.sleep(3)
+            order = await rail_checkout.order_status(self.page)
+            if order is not None and order.paid:
+                said = voice.rail_order_said(order.number, order.state)
+            elif order is not None and order.state in ("unpaid", "cancelled"):
+                await self.give_up(voice.RAIL_ORDER_UNPAID, unconfirmed=True)
+                return
         if said is None:
             await self.give_up(voice.PAYMENT_NOT_SEEN, unconfirmed=True)
             return
@@ -2542,7 +2553,8 @@ class _Run:
             action = payload.get("action_id")
             if action == voice.DECLINE_ID:
                 await self.connection.send("task.failed", TaskFailed(
-                    reason=voice.NOTHING_CHANGED, recoverable=True))
+                    reason=voice.RAIL_NOT_PAID if rail_checkout.on_railways(self.home)
+                    else voice.NOTHING_CHANGED, recoverable=True))
                 return
             if action != voice.CONFIRM_ID:
                 await self.stopped()
@@ -3264,6 +3276,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     signins = 0  # sign-ins handed to the person (2026-11-22)
     refusals_righted = 0  # refusals the planner was sent to put right (2026-11-28)
     last_press = ""  # the words of the last press that worked (R16)
+    seats_tried = False  # Railways' seat taken by code (2026-11-28)
     # Pages whose "we've sent you an email" was explained (2026-11-14).
     emailed: set[str] = set()
     # An order press and what came of it (2026-11-18, the real Readings order:
@@ -3357,6 +3370,14 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         here = safety.site_of(page.url)
         if not on_replica(page.url) and here and not sites:
             sites.add(here)
+        elif (here and here not in sites and PAY_WORDS.search(last_press)
+              and pay_page.payment_company_page(page.url, run.home)):
+            # The website's own Pay opened a payment company's page (2026-11-28,
+            # Pakistan Railways to JazzCash or Easypaisa): the way the person
+            # chose to pay, not a website to ask about. Everything on it is the
+            # person's (below).
+            log.info("the website's Pay opened a payment company's page")
+            sites.add(here)
         elif (not on_replica(page.url) and here and here not in sites
               and task_spec.doing(task.spec, task.goal)):
             log.info("the page is on another website than the task's")
@@ -3404,9 +3425,31 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                 return
             continue
 
+        # Pakistan Railways' seat picture (2026-11-28, `rail_checkout`): the
+        # website's recommended seat, taken by code, once a run; said on the
+        # checklist and on the final screen of "Submit orders", which holds it.
+        if (not seats_tried and not on_replica(page.url)
+                and task_spec.doing(task.spec, task.goal)
+                and rail_checkout.stage(page.url) == "seat"):
+            state = await rail_checkout.seats(page)
+            if state is not None and state.unseated:
+                seats_tried = True
+                await run.tick(Move(instruction=voice.RAIL_CHOOSING_SEAT, detail="",
+                                    operations=[], expect=Expectation(), fields=[], actions=[],
+                                    kind="choose", doing=voice.RAIL_CHOOSING_SEAT),
+                               findings=[], coming=[])
+                chosen = await rail_checkout.choose_seats(page)
+                if chosen is not None and chosen.said():
+                    run.facts[:] = [f for f in run.facts if f.label != voice.FACT_SEAT]
+                    run.facts.append(Detail(label=voice.FACT_SEAT, value=chosen.said()))
+                continue
+
         # A page that asks for card or bank details (2026-11-13): paying is
-        # the person's, on the real page. SIMBA never types into it.
-        if await page_asks_for_payment(page, elements):
+        # the person's, on the real page. SIMBA never types into it. A payment
+        # company's own page, reached from the website's Pay (2026-11-28), is
+        # all the person's too: a card, a wallet number, a code.
+        if await page_asks_for_payment(page, elements) or (
+                not on_replica(page.url) and pay_page.payment_company_page(page.url, run.home)):
             await run.pay(goal=task.goal, findings=findings, view=view)
             return
 
@@ -3618,7 +3661,12 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # (`Move.cleared`, `safety.refusal`).
         cleared = (safety.CLEARED_WRITTEN_PLAN if getattr(planner, "marks_changes", False)
                    else safety.CLEARED_NOT_A_CHANGE)
-        if changing and await only_opens(page, elements, move):
+        if changing and rail_checkout.only_goes_to_seats(page.url, pressed(move)):
+            # Pakistan Railways' passenger "Next" only checks and opens the seat
+            # page (its `nextBtn`, 2026-11-28); "Submit orders" there holds the
+            # seat, and keeps its final screen.
+            cleared = safety.CLEARED_MOVES_ON
+        elif changing and await only_opens(page, elements, move):
             cleared = safety.CLEARED_OPENS
         elif changing and await only_moves_on(page, elements, move):
             cleared = safety.CLEARED_MOVES_ON
@@ -3745,9 +3793,11 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                                             final=details)
                 action = payload.get("action_id")
                 if action == voice.DECLINE_ID:
-                    # "Don't": the task ends, and nothing was changed.
+                    # "Don't": the task ends, and nothing was changed — but on
+                    # Railways' pay page the seat is already held, unpaid.
                     await connection.send("task.failed", TaskFailed(
-                        reason=voice.NOTHING_CHANGED, recoverable=True))
+                        reason=voice.RAIL_NOT_PAID if rail_checkout.stage(page.url) == "pay"
+                        else voice.NOTHING_CHANGED, recoverable=True))
                     return
                 if action != voice.CONFIRM_ID:
                     await run.stopped()

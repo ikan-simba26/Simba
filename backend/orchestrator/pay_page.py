@@ -48,7 +48,7 @@ KNOWN_PAYMENT_HOSTS = (
     # Pakistan
     "gopayfast.com", "payfast.pk", "getsafepay.com", "safepay.pk", "jazzcash.com.pk",
     "easypaisa.com.pk", "1link.net.pk", "paypro.com.pk", "paymob.com", "paymob.pk",
-    "simpaisa.com", "keenu.pk", "bankalfalah.com", "hbl.com", "ubldigital.com",
+    "simpaisa.com", "keenu.pk", "bankalfalah.com", "hbl.com", "ubldigital.com", "ubl.com.pk",
     "meezanbank.com", "mcb.com.pk", "nift.pk",
     # XPay by XStak: Readings' card form (js.xstak.com, read 28 Nov).
     "xstak.com", "xpay.app",
@@ -72,6 +72,18 @@ def registrable(host: str) -> str:
 def _known(host: str) -> bool:
     host = host.lower()
     return any(host == known or host.endswith("." + known) for known in KNOWN_PAYMENT_HOSTS)
+
+
+def payment_company_page(url: str, home_url: str | None = None) -> bool:
+    """Whether the page is a known payment company's, over https, and not the
+    task's own website (2026-11-28, Pakistan Railways: its Pay opens JazzCash's
+    or Easypaisa's page in place of its own). Everything on such a page is the
+    person's: a card, a wallet number, a code."""
+    scheme, host = _place(url)
+    if scheme != "https" or not host or not _known(host):
+        return False
+    home = _place(home_url or "")[1]
+    return not home or registrable(home) != registrable(host)
 
 
 def _place(url: str) -> tuple[str, str]:

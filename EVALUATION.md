@@ -10396,3 +10396,34 @@ cause fixed in general code before the next (BUGS R35, R40-R46). Nothing was pai
 The 08:47 run: sign-in kept from earlier, search, edition chosen, cart lowered 3 → 2 → 1 by itself,
 checkout, "Change" opened by SIMBA, "How would you like to pay?" (4 ways), card, help-me at zoom 0.62.
 **Not shown:** a payment, Readings' order confirmation read back. Costs not totalled for every run.
+
+## 2026-11-28 (evening): Pakistan Railways to the payment, live, then on a copy of the site
+
+Raham at the keyboard, signed in himself, "Book a train ticket from Lahore to Karachi on … 2026, economy
+class", pakrailways.gov.pk, OpenRouter `anthropic/claude-sonnet-5.5` with a picture each call. Five live
+runs; each stop's cause fixed in general code before the next. **Nothing was submitted, paid or held**
+(the 18:40 run stopped before "Submit orders").
+
+| Run (PKT) | Ended at | Time | Calls | Cost |
+|---|---|---|---|---|
+| 17:59 | 5 Dec, Lahore Cantt to Karachi City: the site's "No Train Information"; Search pressed again, stuck | 184 s | 12 | $0.143 |
+| 18:06 | 30 Nov: From, its station, To, its station read as three moves that went nowhere | 88 s | 5 | $0.090 |
+| 18:12 | class dialog's Rank asked and 02 chosen; the passenger page then wanted a Military Coupon; stopped by Raham | 359 s | 16 | $0.214 |
+| 18:40 | Rank refused; economy sold out, AC Lower confirmed; **/seat reached**; the seat press missed (seat under the fixed header); Raham chose 21B; stopped before Submit orders: class AC Lower, goal economy, never asked | 241 s | 14 | $0.174 |
+| 18:49 | OpenRouter 402: the account's credit used up | 132 s | 7 | $0.082 |
+
+Each run's read-back call ($0.007) is extra: **$0.74 for the evening**, about $1.90 for the day.
+
+**On a copy of the site** (`test_rail_pay_flow.py`): /seat, /pay, JazzCash's card page and My orders,
+served at their real addresses inside the test browser, shaped as the website's own code reads (seat
+groups under a fixed header, the page left scrolled down; the pay page's component state; Pay opening
+the payment company, which SIMBA's window loads in its own view). Scripted person, no AI service:
+- "Don't pay": seat 70B taken by code, Submit orders and Pay each behind a final screen, JazzCash card
+  chosen with its Rs.3,800 total, the card page handed to the person, the pay screen with
+  PKR 3,800.00 and payments.jazzcash.com.pk, then "Don't pay": nothing pressed on the card page, the
+  seat-held sentence said. **0 model calls.** Passed.
+- "Pay now": the same, then the page's Pay pressed once, back to Railways, My orders read "Paid".
+  **0 model calls.** Passed.
+
+**Not shown:** a live run past the seat page; the real payment company's card page (its shape is
+assumed from the card fields SIMBA finds anywhere); Time Pay's address.

@@ -1865,3 +1865,41 @@ def keep_only_told(item: str) -> str:
             f'remove "{item}" itself.')
 #: The cart question when the count is not known (2026-11-28).
 CART_MORE = "Your cart has more in it than the one you asked for."
+
+
+# --- Pakistan Railways' checkout (2026-11-28, `rail_checkout.py`) -----------
+#: The checklist line while SIMBA takes the website's recommended seat.
+RAIL_CHOOSING_SEAT = "Choosing a seat: the one the website recommends"
+#: The final screen's line for the seats chosen.
+FACT_SEAT = "Seat"
+#: The class the person chose, under any question (2026-11-28).
+FACT_CLASS = "Class"
+#: "How do you want to pay?" on Railways' pay page: each way has its own charge.
+RAIL_PAY_DETAIL = ("Each way has its own service charge; the total for each is on its "
+                   "button. You type your card or account details yourself, on the payment "
+                   "company's page. I never see them.")
+#: The detail when the page says how long the seat is held for.
+def rail_pay_detail(time_left: str) -> str:
+    if not time_left.strip():
+        return RAIL_PAY_DETAIL
+    return f"The website holds your seat for {time_left.strip()} more. {RAIL_PAY_DETAIL}"
+#: "Don't" once the seat is held as an unpaid order: true, not "nothing changed".
+RAIL_NOT_PAID = ("I didn't pay. The website is holding your seat as an unpaid order; it "
+                 "cancels it by itself when the payment time runs out. You can also cancel "
+                 "it in My orders on the website.")
+#: The way chosen did not take on the page.
+RAIL_WAY_NOT_TAKEN = ("The website did not take the way to pay you chose. Nothing was paid. "
+                      "Please start the task again.")
+#: The payment, as Railways' own My orders states it.
+def rail_order_said(number: str, state: str) -> str:
+    words = {"ticketed": "Ticketed", "ticketing": "Paid, ticketing in progress",
+             "paid": "Paid"}.get(state, state)
+    return f"My orders on the website: order {number}, {words}."
+#: The payment company's page said it was paid but My orders does not.
+RAIL_ORDER_UNPAID = ("The website's My orders still shows this order as unpaid, so I can't "
+                     "say it was paid. Please check My orders on the website, or your bank, "
+                     "before you try again.")
+#: Pakistan Railways said "No Train Information" for the stations and day.
+RAIL_NO_TRAINS = ("No train is available between these two stations on that day: the "
+                  "website says so. Try again with another station (a city's main station, like Lahore "
+                  "Junction, has the most trains) or another day.")

@@ -8140,3 +8140,49 @@ saved address).
   CDP device metrics (untested). Recommendation: keep; revisit only if people cannot read it.
 - **Saved full name split for First/Last name boxes**: first words / last word.
 - **A website's stated refusal goes back to the planner, twice at most**, never pressed again on the old yes.
+
+## 2026-11-28 (evening): Pakistan Railways past the passenger page, by code; the live runs' four stops
+
+**Direction** (Raham): Railways payment end to end, live, stopping at "Don't pay"; booking needs his
+sign-in. Then (OpenRouter's credit ran out, 402): "build the logic in a way that it actually works the
+next time I add credits".
+
+**Settled (proceeded with, flagged here):**
+- **The seat is chosen by code** (`rail_checkout.choose_seats`): the website's recommended seat first,
+  else a free one, else the next coach; its "Choose the passenger" Confirm pressed. Nothing is held
+  until "Submit orders", which keeps its final screen. The person is not asked which seat. *Flag:* a
+  person who cares which seat gets the website's pick; the seat is said on the final screen.
+- **The passenger page's "Next" is not gated** (`only_goes_to_seats`): it only checks and opens /seat.
+- **"How do you want to pay?" is read by code** from the pay page's own state, each way with its total
+  and service charge; the way is pressed on the page, then its "Pay" keeps its final screen.
+- **The payment company's page is wholly the person's**: a known payment host over https, right after a
+  Pay press, is added to the task's websites without asking; card, wallet number and code are theirs.
+- **Paid is what My orders says**: after the payment company's page, SIMBA opens My orders and reads
+  the order's own word (Paid / Ticketing / Ticketed, else Unpaid: "not confirmed").
+- **"Don't pay" on Railways says the seat is held unpaid** and that the website cancels it by itself
+  when the payment time runs out, or in My orders.
+- **Rank, Count and Military Coupon are left empty** unless the goal says the person is in the forces
+  (Raham: "rank is for military/army men; civilians don't need to select rank"). Found by the
+  website's own classes (`.rank-selector`, `.military-form-item`), refused to the planner with why. A
+  question whose answers are the classes is let through even when tied to the Rank box.
+- **A class chosen under any question counts as the class** (`voice.FACT_CLASS`): "Economy is sold
+  out; AC Lower is left: that one?" answered AC Lower lets the final check take AC Lower for the goal's
+  "economy". Only the person's answer does this; a model's pick still does not.
+- **A choice from a list is progress when a box holds a value it never held** (`page_values`): From,
+  its station, To, its station was stopped as three moves that went nowhere.
+- **The website's "No Train Information" ends the run in plain words** (`voice.RAIL_NO_TRAINS`) instead
+  of pressing Search again.
+- **A seat is pressed by its group, scrolled to the middle**; if still covered, the click is sent to
+  the element. The website listens on the seat's group and its box; its fixed header covered a seat
+  left at the top of the view, and the seat's number is drawn over its box.
+- **Why a run stopped is written to the log** (first 120 characters of the person's sentence).
+
+**Flagged for review:**
+- *Time Pay is not a known payment company* (UBL, HBL, Easypaisa and JazzCash are). Options: leave it
+  (its page is then "another website", and a card form there is not handed over); add its host once
+  read live. Recommended: leave it until its address is read, costs nothing.
+- *The Railways path still uses Sonnet 5.5 with a picture for the search and passenger pages* (about
+  $0.10-0.20 a run). Options: Haiku for Railways; code for the search page too. Recommended: keep
+  Sonnet for the one proving run; costs about $0.20.
+- *Economy sold out*: SIMBA asks rather than changing class. A person told "sold out" may want another
+  day; the question offers only the classes the dialog shows, and Stop.
