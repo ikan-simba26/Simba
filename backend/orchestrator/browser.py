@@ -94,13 +94,21 @@ CLEAN_JS = "() => document.querySelectorAll('[data-simba-mask]').forEach(e => e.
 
 
 async def capture_site(page: Page, mask: str | None = None,
-                       mask_colour: str = "#000000") -> bytes:
-    """The site view as it looks now, as PNG bytes, with every element `mask`
-    matches painted over in `mask_colour`. Raises a Playwright error if it
-    cannot be had within `CAPTURE_TIMEOUT_S`."""
+                       mask_colour: str = "#000000", fmt: str = "png",
+                       quality: int | None = None, prepare: tuple[str, object] | None = None
+                       ) -> bytes:
+    """The site view as it looks now, as PNG bytes (or JPEG with `fmt`), with
+    every element `mask` matches painted over in `mask_colour`. `prepare` is a
+    script and its argument run first, whose boxes are removed with the rest.
+    Raises a Playwright error if it cannot be had within `CAPTURE_TIMEOUT_S`."""
     session = await page.context.new_cdp_session(page)
     asked: list[asyncio.Future] = []
+    params: dict = {"format": fmt}
+    if quality is not None:
+        params["quality"] = quality
     try:
+        if prepare is not None:
+            await page.evaluate(*prepare)
         await page.evaluate(PREPARE_JS, [mask or "", mask_colour])
         clock = asyncio.get_running_loop()
         deadline = clock.time() + CAPTURE_TIMEOUT_S
@@ -111,7 +119,7 @@ async def capture_site(page: Page, mask: str | None = None,
                     f"capture_site: no picture of the page within {CAPTURE_TIMEOUT_S}s "
                     f"({len(asked)} requests)")
             asked.append(asyncio.ensure_future(
-                session.send("Page.captureScreenshot", {"format": "png"})))
+                session.send("Page.captureScreenshot", dict(params))))
             done, _ = await asyncio.wait(asked, timeout=min(NUDGE_S, left),
                                          return_when=asyncio.FIRST_COMPLETED)
             for request in done:
@@ -128,6 +136,110 @@ async def capture_site(page: Page, mask: str | None = None,
             await session.detach()
         except PlaywrightError:
             pass  # the page closed
+
+
+# --- the picture the planner is shown (2026-11-28) -----------------------------
+#
+# The planner read the page as a list and 2,400 characters of text, and missed
+# what a person sees at once: Readings' payment rows without names, a warning
+# that flashed in a corner, a pop-up over the checkout. It is now also shown
+# the page as it looks, with each listed element's number on a yellow tag, so
+# it still answers with an id and never a selector.
+#
+# Nothing private is in it: password boxes, any box the person or SIMBA has
+# filled, every frame (a payment company's card form lives in one), and the
+# person's own details wherever the page writes them are painted over. A page
+# with a card box of its own gets no picture at all.
+
+#: Boxes painted over in the planner's picture, beside the filled ones.
+MODEL_MASK = ("input[type=password], input[autocomplete=current-password], "
+              "input[autocomplete=new-password], input[autocomplete^=cc-], iframe")
+#: What private parts of the planner's picture are painted with.
+MODEL_MASK_COLOUR = "#555555"
+#: JPEG quality of the planner's picture: legible text, a fraction of PNG.
+MODEL_QUALITY = 70
+
+#: Before the planner's picture: false if the page has a card box of its own;
+#: otherwise filled boxes and the person's details painted over, then a tag
+#: with each element's number. `marks` are [id, x, y, w, h] in page pixels.
+MARK_JS = """([marks, secrets, colour]) => {
+  const add = (l, t, w, h, css) => {
+    const b = document.createElement('div');
+    b.setAttribute('data-simba-mask', '');
+    b.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;'
+      + `left:${l}px;top:${t}px;width:${w}px;height:${h}px;` + css;
+    document.documentElement.appendChild(b);
+    return b;
+  };
+  const shown = e => e.getClientRects().length > 0;
+  const card = /card.?(number|no\\b)|cvv|cvc|security.?code|expir|\\bcc-/i;
+  for (const e of document.querySelectorAll('input')) {
+    const says = [e.getAttribute('autocomplete'), e.name, e.id, e.placeholder,
+                  e.getAttribute('aria-label')].join(' ');
+    if (card.test(says) && shown(e)) return false;
+  }
+  const skip = ['hidden', 'checkbox', 'radio', 'submit', 'button', 'image', 'reset',
+                'search', 'range', 'color', 'file'];
+  for (const e of document.querySelectorAll('input, textarea')) {
+    if (skip.includes((e.type || '').toLowerCase()) || !e.value) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width && r.height) add(r.left, r.top, r.width, r.height, `background:${colour}`);
+  }
+  const low = secrets.map(s => s.toLowerCase()).filter(s => s.length >= 3);
+  if (low.length && document.body) {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node, painted = 0;
+    while ((node = walker.nextNode()) && painted < 400) {
+      const text = (node.nodeValue || '').toLowerCase();
+      if (text.trim().length < 3) continue;
+      for (const s of low) {
+        for (let i = text.indexOf(s); i >= 0; i = text.indexOf(s, i + s.length)) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + s.length);
+          for (const r of range.getClientRects()) {
+            add(r.left, r.top, r.width, r.height, `background:${colour}`);
+            painted++;
+          }
+        }
+      }
+    }
+  }
+  for (const [id, x, y, w, h] of marks) {
+    const l = x - scrollX, t = y - scrollY;
+    if (l + w < 0 || t + h < 0 || l > innerWidth || t > innerHeight) continue;
+    add(l, t, w, h, 'outline:1px solid rgba(214,0,110,.85);');
+    const tag = add(Math.max(0, l), Math.max(0, t - 13), 0, 0, '');
+    tag.textContent = String(id);
+    tag.style.width = 'auto';
+    tag.style.height = 'auto';
+    tag.style.background = '#ffe600';
+    tag.style.color = '#000';
+    tag.style.font = 'bold 11px/12px Arial, sans-serif';
+    tag.style.padding = '0 2px';
+    tag.style.border = '1px solid #000';
+  }
+  return true;
+}"""
+
+
+async def picture_for_model(page: Page, marks: list[list[float]],
+                            secrets: list[str]) -> bytes | None:
+    """The page as the planner is shown it (see above), as JPEG bytes, or None:
+    a page with a card box of its own, or one that could not be photographed.
+    Never raises: the planner goes on with the list alone."""
+    try:
+        if not await page.evaluate(
+                "() => !/card.?(number|no\\b)|cvv|cvc|security.?code|expir|\\bcc-/i.test("
+                "[...document.querySelectorAll('input')].filter(e => e.getClientRects().length)"
+                ".map(e => [e.getAttribute('autocomplete'), e.name, e.id, e.placeholder,"
+                " e.getAttribute('aria-label')].join(' ')).join('|'))"):
+            return None
+        return await capture_site(page, mask=MODEL_MASK, mask_colour=MODEL_MASK_COLOUR,
+                                  fmt="jpeg", quality=MODEL_QUALITY,
+                                  prepare=(MARK_JS, [marks, secrets, MODEL_MASK_COLOUR]))
+    except Exception:  # noqa: BLE001 - a picture is a help, never a reason to stop
+        return None
 
 
 def browser_source() -> str:

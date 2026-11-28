@@ -24,7 +24,8 @@ from dataclasses import dataclass, replace
 from backend.orchestrator import cards as cardlib
 from backend.orchestrator import profile as profilelib
 from backend.orchestrator import recipes as recipelib
-from backend.orchestrator.llm import Action, LLMError, Provider
+from backend.orchestrator.llm import PICTURE, Action, LLMError, Provider, picture_wanted
+from backend.orchestrator.browser import picture_for_model
 from backend.orchestrator.loop import (CHANGE_WORDS, Move, Task, already_chosen,
                                        flashed_messages, is_stepping, resolve, site_messages,
                                        watch_messages)
@@ -409,6 +410,12 @@ def render_page(elements: list[Element],
             # Railways, 2026-11-22: Economy was ticked, and the model asked the
             # class again).
             line += " [checked]"
+        if (element.role in ("textbox", "searchbox", "combobox") and element.value
+                and element.value != "checked" and not element.is_password):
+            # Filled, never with what (2026-11-28, live Readings: the model
+            # could not tell "Last Name" was typed, typed it again, and the run
+            # stopped as going nowhere). The value itself stays out.
+            line += " [filled]"
         if element.overlay:
             line += " [overlay]"
         if element.inferred:
@@ -514,9 +521,13 @@ class LLMPlanner:
         self._marks.update(marks)
         if marks:
             goal += privacy.MARKS_NOTE
-        return await self._provider.decide(
-            system, clean(page) or "", goal, clean(feedback),
-            [clean(line) or "" for line in history] if history else history)
+        token = PICTURE.set(getattr(self, "_shot", None))
+        try:
+            return await self._provider.decide(
+                system, clean(page) or "", goal, clean(feedback),
+                [clean(line) or "" for line in history] if history else history)
+        finally:
+            PICTURE.reset(token)
 
     def _note(self, setback: str | None) -> None:
         """A setback means the last choice did not work: not offered again
@@ -740,18 +751,24 @@ choose "type" with value null (SIMBA can make a strong password and keep it); \
 tick a box agreeing to the website's terms when the form needs it (SIMBA asks \
 the person first); then press the button that creates the account.
 When the page offers ways to pay (cash on delivery, card, bank transfer, a \
-wallet), choose the one the goal names; if the goal names none, choose any one: \
-SIMBA asks the person which they want.
+wallet), choose the one the goal names. If the goal names none, choose action \
+"ask" with options the ids of every way to pay the page shows and reasoning \
+"How would you like to pay?". If the ways are behind a "Change" or "Select \
+payment method", press that first to see them all. If the website says \
+something is missing first (an address, an email), do that.
 Never type card numbers, bank details, passwords or one-time codes: a payment \
 page is handed to the person.
 When the goal does not say which option to use for a choice the website offers \
 (a bus or train time, a class, a seat type, a size, a delivery option), never \
 pick one yourself: choose action "ask" with the element_id of that dropdown, or \
-of one of its options, and reasoning a short question for the person, like: \
-Which class? SIMBA shows the website's own options and presses the one they pick.
+of one of its options, options the ids of every choice the page shows for it \
+(its buttons, rows, links or radios), and reasoning a short question for the \
+person, like: Which class? SIMBA shows the website's own options and presses \
+the one they pick. The same for several editions or formats of one item \
+(paperback, hardback): ask, with their ids as options.
 Never add more than one item to a cart or a booking unless the goal says so.
 When a search or list shows several results that fit the goal, never take the first one because it is first: SIMBA shows the matches and the person chooses. Read the whole page before choosing anything on it.
-Before you press the button that sends a form, make sure every box and every drop-down list in it has been filled or chosen, the lists too (a city, a title). If a message on the page says something is missing, do that, not the message.
+Before you press the button that sends a form, make sure every box and every drop-down list in it has been filled or chosen, the lists too (a city, a title). A box that says "Select …" or "Choose …" is a list: after typing in it, click the matching option it shows; typed text alone is not chosen. If a message on the page says something is missing, do that, not the message.
 When the website says you must be signed in (a "session has expired", "please log in again", a "Re-login" or "Log in" button), do that first, with its own Log in button, before anything else: the person gives their details and password in SIMBA's own screens. Booking and buying sites usually need it, so sign in before you search.
 If the form or button the goal needs (a search for a journey, a booking form, \
 a cart) is not on the page, it may need the person to be signed in first: look \
@@ -864,14 +881,14 @@ NEW_DETAIL_ID = "detail:new"
 
 #: How much of what the page says goes in the prompt. A free tier's tokens a
 #: minute are the limit that bites (8,000 on Groq; EVALUATION.md, 2026-11-12).
-CONTENT_CHARS = 2400
+CONTENT_CHARS = 6000
 #: The most rows of one table put in the prompt.
 TABLE_ROWS = 12
 
 
 #: Of that room, the most given to the parts of a long page about the goal
 #: (2026-11-18, BUGS.md W2): the rest still shows the page from the top.
-ABOUT_CHARS = 1200
+ABOUT_CHARS = 3000
 #: Words of a question that say how it is asked, not what it is about.
 QUESTION_WORDS = {
     "how", "much", "many", "does", "did", "long", "take", "takes", "cost", "costs", "are",
@@ -1110,6 +1127,9 @@ CHANGE_WAY_WORDS = re.compile(
     r"^\s*(change|change (payment|method|payment method)|other (payment )?(ways|methods|"
     r"options)|more (payment )?options|select (a )?payment method|choose (a )?payment "
     r"method)\s*$", re.IGNORECASE)
+#: The press that places an order (2026-11-28).
+ORDER_PRESS = re.compile(r"\b(place|confirm|complete|submit)\s+(my\s+|your\s+|the\s+)?order\b"
+                         r"|\border now\b", re.IGNORECASE)
 #: Roles that are a choice among ways, not a button that finishes.
 METHOD_ROLES = {"radio", "checkbox", "option", "tab", "menuitemradio"}
 
@@ -1526,6 +1546,17 @@ _NOT_AN_OPTION = re.compile(
     re.IGNORECASE)
 
 
+def goal_item(goal: str) -> str | None:
+    """What the goal orders, by its words (2026-11-28): "Order The Alchemist by
+    Paulo Coelho from Readings" is "The Alchemist"."""
+    text = re.sub(r"^\s*(please\s+)?(sign in,?\s+(and\s+)?then\s+)?(order|buy|get|purchase)"
+                  r"\s+(me\s+)?(a\s+|an\s+|one\s+)?", "", goal or "", flags=re.IGNORECASE)
+    text = re.split(r"\s+(by|from|on|at|for|with|and pay|pay)\s+", text, maxsplit=1,
+                    flags=re.IGNORECASE)[0]
+    text = " ".join(text.split()).strip(" .,")
+    return text if 0 < len(text) <= 60 else None
+
+
 def item_words(goal: str) -> set[str]:
     """The words a goal names its item by: not the asking words, not the
     author after "by", not how it is paid (2026-11-28)."""
@@ -1851,6 +1882,8 @@ class OpenGoalPlanner(LLMPlanner):
         #: end: the answer is about it (2026-11-20: a price was shown under
         #: "What I found", with nothing to say what it was the price of).
         self._chose_name: str | None = None
+        #: What the person chose so far, said to the model (2026-11-28).
+        self._person_chose: list[str] = []
         self._added = 0
         self._pending_add = False
         self._cart_asked = False
@@ -2282,7 +2315,29 @@ class OpenGoalPlanner(LLMPlanner):
     def take_facts(self) -> list[Detail]:
         """What the person chose since last asked, for the final screen."""
         facts, self._new_facts = self._new_facts, []
+        self._remember_chosen(facts)
         return facts
+
+    def _remember_chosen(self, facts: list[Detail]) -> None:
+        """What the person chose, kept for every later prompt (2026-11-28, live
+        Readings: the person chose "The Alchemist Rs.1721" from the results,
+        the model was never told, asked the edition again on the book's page,
+        and the run stopped)."""
+        for fact in facts:
+            # The person's own details are never said to a model (CLAUDE.md).
+            if " ".join(str(fact.value or "").split()) in self._private:
+                continue
+            line = f"{fact.label}: {fact.value}"
+            if fact.value and line not in self._person_chose and len(self._person_chose) < 12:
+                self._person_chose.append(line)
+
+    def _chosen_note(self) -> str:
+        """The person's choices, for the prompt. Settled: never asked again."""
+        self._remember_chosen(self._new_facts)
+        if not self._person_chose:
+            return ""
+        return ("\n\nThe person has already chosen these (settled: go on with them, never ask "
+                "about them again):\n" + "\n".join(f"- {line}" for line in self._person_chose))
 
     def look(self, content: Content) -> None:
         """What the page says now. The loop calls this before each move."""
@@ -2362,6 +2417,11 @@ class OpenGoalPlanner(LLMPlanner):
         actions[0] = StepAction(id=CART_GO_ID, label=voice.CART_GO_ON, kind="primary")
         if not carry_on:
             actions = actions[1:]
+        if not self.item_name:
+            # Added through a choice of the page's buttons, or in an earlier
+            # run (2026-11-28, live Readings: only "Carry on with all of them"
+            # was offered): named from the goal.
+            self.item_name = self._chose_name or goal_item(self._task.goal)
         if self.item_name:
             actions.insert(0, StepAction(id=CART_ONLY_ID, kind="primary",
                                          label=voice.cart_keep_only(self.item_name)))
@@ -2464,9 +2524,16 @@ class OpenGoalPlanner(LLMPlanner):
         made, before = self._made, self._before
         self._last_made = made
         self._made = None
+        text = self._content.text if self._content is not None else ""
+        text_before, self._text_before = getattr(self, "_text_before", None), text
         if made is not None:
             if setback:
                 got_on = False
+            elif safety.edits_cart(_without_icons(str(made[2] or ""))):
+                # A cart edit changes a number, not the page's buttons (2026-11-28,
+                # live Readings: "-" from 4 copies to 1, three presses of one
+                # button): it got on if what the page says changed.
+                got_on = text != text_before
             elif made[0] in ("type", "select") or made[1] == "radio":
                 # A box filled is progress once: the same box, on the same
                 # page, with the page no different, is not. So is a radio
@@ -2767,6 +2834,15 @@ class OpenGoalPlanner(LLMPlanner):
                 return Move(instruction=question, detail=voice.WHICH_ONE_SITE, operations=[],
                             expect=Expectation(), fields=[], actions=actions, question=True,
                             kind="choose")
+            # Ways to pay the model names (2026-11-28): asked as ways to pay, the
+            # rows and buttons among them too (Readings' card is a row, not a
+            # radio, and the radios alone would leave it out).
+            ways = self._offered(choice, elements)
+            if ways and all(is_payment_method(e) for e in ways):
+                wanted = self._way_by_person or contract.payment_way(self._task.goal or "")
+                if wanted:
+                    return await self._the_goals_way(elements, wanted)
+                return self._pay_question(ways)
             # Radio buttons the question is about (Pakistan Railways, 2026-11-22:
             # the class dialog after "Booking", Economy to AC Business, was
             # refused as "nothing to choose between" and the booking stopped):
@@ -2798,8 +2874,9 @@ class OpenGoalPlanner(LLMPlanner):
                     "not ask again and do not press it again: go on to the next step"
                     + (f", the button that confirms or continues: {named}." if named else
                        ", such as the button that confirms or continues."))
-            named = [] if radios else _named_choices(choice.action.reasoning or "",
-                                                     usable(elements, self._failed))
+            offered = [] if radios else self._offered(choice, elements)
+            named = [] if radios else (offered or _named_choices(
+                choice.action.reasoning or "", usable(elements, self._failed)))
             if named:
                 self._named_about_cart = bool(CART_QUESTION.search(choice.action.reasoning or ""))
                 self._site_question = _question_alone(choice.action.reasoning)
@@ -2854,6 +2931,27 @@ class OpenGoalPlanner(LLMPlanner):
         checking = await self._cart_check(choice, elements, history)
         if checking is not None:
             return checking
+        if (choice.action.action == "click" and choice.element is not None and self._doing()
+                and not self._method_asked and not self._way_by_person
+                and not names_a_method(self._task.goal)
+                and ORDER_PRESS.search(_without_icons(choice.element.label or ""))
+                and self._shows_ways_to_pay(elements)):
+            # The order pressed with the way to pay the page ticked (2026-11-28,
+            # live Readings: Place Order with Cash On Delivery ticked, never
+            # asked): the person says how to pay first.
+            ways = [e for e in usable(elements, self._failed) if is_payment_method(e)]
+            if len({e.label for e in ways}) >= 2:
+                return self._pay_question(ways)
+            change = self._change_way(elements)
+            if change is not None:
+                self._way_looked = True
+                log.info("AI planner: the order pressed before the way to pay; opening %r",
+                         change.label)
+                self._made = ("click", change.role, change.label)
+                return await self._shape(_Choice(
+                    action=Action(action="click", element_id=change.id,
+                                  reasoning="First, the ways to pay."), element=change))
+            self._method_asked = True
         if choice.element is not None and is_payment_method(choice.element):
             # The goal names how to pay (2026-11-28, live Readings: "pay by
             # credit card" went on with the ticked cash on delivery): another
@@ -2864,20 +2962,20 @@ class OpenGoalPlanner(LLMPlanner):
                 return await self._the_goals_way(elements, wanted)
         if (choice.element is not None and not self._method_asked
                 and is_payment_method(choice.element) and not names_a_method(self._task.goal)):
+            ways = [e for e in usable(elements, self._failed) if is_payment_method(e)]
+            if len({e.label for e in ways}) >= 2:
+                return self._pay_question(ways)
+            change = self._change_way(elements)
+            if change is not None:
+                # Only one way in sight (2026-11-28, live Readings: the ticked
+                # Cash On Delivery, the rest behind "Change"): look first.
+                self._way_looked = True
+                log.info("AI planner: one way to pay in sight; opening %r", change.label)
+                self._made = ("click", change.role, change.label)
+                return await self._shape(_Choice(
+                    action=Action(action="click", element_id=change.id,
+                                  reasoning="This shows the ways to pay."), element=change))
             self._method_asked = True
-            ways: dict[str, Element] = {}
-            for element in usable(elements, self._failed):
-                if is_payment_method(element) and element.label not in {
-                        w.label for w in ways.values()}:
-                    ways[voice.PAY_ID_PREFIX + str(element.id)] = element
-            if len(ways) >= 2:
-                self._method_options = ways
-                actions = [StepAction(id=key, label=voice.short_name(_without_icons(e.label))
-                                      or e.label, kind="primary") for key, e in ways.items()]
-                actions.append(voice.stop_choice())
-                return Move(instruction=voice.PAY_HOW, detail=voice.PAY_HOW_DETAIL,
-                            operations=[], expect=Expectation(), fields=[], actions=actions,
-                            question=True, kind="choose")
         if (choice.action.action == "answer" and not self._doing() and not self._compares()
                 and PRICE_ASKED.search(self._task.goal or "")
                 and not getattr(self, "_far_told", False) and self._content is not None
@@ -3223,6 +3321,11 @@ class OpenGoalPlanner(LLMPlanner):
         self._new_facts.append(Detail(label=voice.FACT_IN_CART, value=str(cart.things)))
         actions = voice.actions(voice.CART_GO_ON)
         actions[0] = StepAction(id=CART_GO_ID, label=voice.CART_GO_ON, kind="primary")
+        if not self.item_name:
+            # Added through a choice of the page's buttons, or in an earlier
+            # run (2026-11-28, live Readings: only "Carry on with all of them"
+            # was offered): named from the goal.
+            self.item_name = self._chose_name or goal_item(self._task.goal)
         if self.item_name:
             actions.insert(0, StepAction(id=CART_ONLY_ID, kind="primary",
                                          label=voice.cart_keep_only(self.item_name)))
@@ -3297,6 +3400,9 @@ class OpenGoalPlanner(LLMPlanner):
             remembered = kept.get(detail)
         elif pick is not None and pick != NEW_DETAIL_ID:
             remembered = pick
+        part_said = None
+        if remembered and detail == "name":
+            remembered, part_said = profilelib.name_part(label, element.name, remembered)
         if remembered:
             value, asks, search = remembered, False, False
             self.keep_private([remembered])
@@ -3321,7 +3427,7 @@ class OpenGoalPlanner(LLMPlanner):
         actions = voice.actions(voice.GO_AHEAD)
         kinds: tuple = ()
         if remembered:
-            said = profilelib.WORDS.get(detail, "this")
+            said = part_said or profilelib.WORDS.get(detail, "this")
             instruction, doing = voice.typing_detail(said), voice.typing_detail_doing(said)
         elif asks and detail is not None:
             kinds = ((field_id, detail),)
@@ -3461,6 +3567,67 @@ class OpenGoalPlanner(LLMPlanner):
             fixed.append(named)
         return ANSWER_SEPARATOR.join(fixed) if fixed else None
 
+    async def _picture(self, elements: list[Element]) -> bytes | None:
+        """The page as it looks, each listed element numbered on it, nothing
+        private in it (`browser.picture_for_model`, 2026-11-28)."""
+        if self.page is None or not picture_wanted():
+            return None
+        marks = [[e.id, *e.rect] for e in usable(elements, self._failed)
+                 if e.rect and e.rect[2] > 0 and e.rect[3] > 0]
+        if self._kept is None:
+            self._kept = privacy.kept_details()
+        if self._name_words is None:
+            self._name_words = privacy.kept_name_words()
+        secrets = sorted({*self._private, *self._kept, *(self._name_words or ())}, key=len,
+                         reverse=True)
+        shot = await picture_for_model(self.page, marks, [s for s in secrets if len(s) >= 3])
+        log.info("AI planner: %s", f"picture of the page, {len(shot) // 1024} KB" if shot
+                 else "no picture (a card box, or none could be had)")
+        return shot
+
+    def _offered(self, choice: "_Choice", elements: list[Element]) -> list[Element]:
+        """The choices the model's question names by id (2026-11-28): each a
+        listed element that can be pressed, once each, at most MOST_OPTIONS.
+        Fewer than two is no choice."""
+        here = {e.id: e for e in usable(elements, self._failed)}
+        picked: list[Element] = []
+        for key in choice.action.options or []:
+            element = here.get(key)
+            words = _without_icons(element.label or "") if element is not None else ""
+            if (element is None or element.role in ("textbox", "searchbox", "combobox")
+                    or not words.strip()
+                    # Presses that do something are never options (2026-11-28,
+                    # live Readings: "cart Buy Now" was offered as a format).
+                    or cardlib.ADD_WORDS.search(words) or cardlib.CHECKOUT_WORDS.search(words)
+                    or safety.COMMITTING_WORDS.search(words)
+                    or any(_plain(e.label) == _plain(element.label) for e in picked)):
+                continue
+            picked.append(element)
+        return picked[:MOST_OPTIONS] if len(picked) >= 2 else []
+
+    def _pay_question(self, ways: list[Element]) -> Move:
+        """"How would you like to pay?" with the ways the page shows."""
+        self._method_asked = True
+        self._method_options = {}
+        for element in ways:
+            if element.label not in {w.label for w in self._method_options.values()}:
+                self._method_options[voice.PAY_ID_PREFIX + str(element.id)] = element
+        actions = [StepAction(id=key, label=voice.short_name(_without_icons(e.label))
+                              or e.label, kind="primary")
+                   for key, e in self._method_options.items()]
+        actions.append(voice.stop_choice())
+        log.info("AI planner: the person asked how to pay, %d ways", len(self._method_options))
+        return Move(instruction=voice.PAY_HOW, detail=voice.PAY_HOW_DETAIL, operations=[],
+                    expect=Expectation(), fields=[], actions=actions, question=True,
+                    kind="choose")
+
+    def _change_way(self, elements: list[Element]) -> Element | None:
+        """The page's own "Change" for the way to pay, if not pressed yet."""
+        if self._way_looked:
+            return None
+        return next((e for e in usable(elements, self._failed) if e.role in ("button", "link")
+                     and CHANGE_WAY_WORDS.search(_without_icons(e.label or ""))), None)
+
     async def _choose(self, elements: list[Element], history: list[str],
                       setback: str | None) -> _Choice | None:
         """One action, retried once with the error fed back; an answer only
@@ -3481,7 +3648,8 @@ class OpenGoalPlanner(LLMPlanner):
                 return settled
         page = (render_page(elements, self._failed, on_top=ON_TOP_BANNER)
                 + "\n\nWhat the page says:\n" + render_content(self._content, goal=self._task.goal)
-                + self._collected())
+                + self._collected() + self._chosen_note())
+        self._shot = await self._picture(elements)
         unanswered = 0
         refused = False
         no_model = False

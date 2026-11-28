@@ -8100,3 +8100,43 @@ checkout read with Raham signed in.
 own takes the words of the row it sits in (≤ 60 characters, ≤ 5 levels up), so a payment panel built
 as rows is a list of named choices. And what a site flashes in a corner (a toast) is kept and given to
 the model after a move that changed nothing. Both general, for any website.
+
+
+## 2026-11-28 (night): the planner sees the page; questions name their options; a session the site ended is recovered
+
+**Direction** (Raham, "emergency delivery"): Readings and Pakistan Railways end to end in the real app;
+refactor where the architecture prevents it; keep safety and user control; Sonnet 5.5 on OpenRouter.
+
+**Root causes found** (code and logs, 28 Nov): the planner was shown a list and 2,400 characters, never
+the page, so unnamed payment rows, a toast and a panel were invisible; about 30 code paths refused or
+replaced its choices, ten of its questions refused that day as "nothing to choose between"; an agreed
+press covered by "session expired" ended the run; the Readings runs began as a guest with no address
+and a cart left from earlier runs (the one confirmed order, no. 329308 on 18 Nov, was signed in with a
+saved address).
+
+**Settled (proceeded with, flagged here):**
+- **A picture of the page goes with every planner call** (`browser.picture_for_model`): JPEG, each listed
+  element's id on a yellow tag. Painted over: password and card boxes, every frame, every filled box,
+  and the person's kept details and anything typed this run wherever the page writes them. A page with
+  a card box of its own gets no picture. The picture is never written to a log (its size only). Sent to
+  OpenRouter's Claude/GPT/Gemini models and Anthropic; free fallbacks get text. `SIMBA_PICTURE=off`
+  turns it off. Cost about 1,400 input tokens a call. *Flag:* CLAUDE.md says "the LLM never sees a
+  payment detail, nor anything the person typed": the painting is how this still holds; the person's
+  details are matched by value, so one the page writes differently (spacing across lines) could show.
+- **The page text given to the planner is 6,000 characters (was 2,400)**, the part about the goal 3,000.
+- **A question names its options by id** (`Action.options`); two or more pressable elements become the
+  person's buttons. Ways to pay named this way are "How would you like to pay?", rows included.
+- **The way to pay is asked when the goal names none**: one way in sight and a "Change" → Change first;
+  an order pressed before the way was chosen → asked first.
+- **A session the website ended before an agreed press is handed to the person as a sign-in**
+  (`loop.SESSION_ENDED`, `open_sign_in`): nothing pressed, the site's Re-login opened (no details typed),
+  then the run goes on with the choices kept, and the press gets a fresh final screen. Never pressed on
+  the old yes.
+- **Model: OpenRouter `anthropic/claude-sonnet-5.5`** in `.env` (was Haiku).
+
+- **The help-me step shows the page at its 1280x800 layout, scaled to fit, never zoomed into a smaller
+  layout** (2026-11-28, R35). *Flag:* CLAUDE.md says the card boxes are "zoomed"; on this screen they are
+  shown at 62%. Options: keep (works on every site measured), or zoom with a forced 1280x800 layout through
+  CDP device metrics (untested). Recommendation: keep; revisit only if people cannot read it.
+- **Saved full name split for First/Last name boxes**: first words / last word.
+- **A website's stated refusal goes back to the planner, twice at most**, never pressed again on the old yes.

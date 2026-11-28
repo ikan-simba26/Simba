@@ -60,6 +60,24 @@ def kind_of(label: str, name: str | None = None, input_type: str | None = None) 
     return None
 
 
+#: A box for one part of a name (2026-11-28, live Readings: "First Name" and
+#: "Last Name" each got the whole name).
+FIRST_NAME = re.compile(r"\b(first|given|fore)\s*name\b", re.I)
+LAST_NAME = re.compile(r"\b(last|family|sur)\s*name\b|\bsurname\b", re.I)
+
+
+def name_part(label: str, name: str | None, full: str) -> tuple[str, str]:
+    """The part of the kept full name a box wants, and how it is said: the
+    first words for a first name, the last word for a last name, else all."""
+    said = " ".join(filter(None, [label, name]))
+    words = full.split()
+    if len(words) >= 2 and FIRST_NAME.search(said):
+        return " ".join(words[:-1]), "your first name"
+    if len(words) >= 2 and LAST_NAME.search(said):
+        return words[-1], "your last name"
+    return full, WORDS["name"]
+
+
 #: At most this many of one detail are kept: several addresses, several
 #: phones, several emails — never an unbounded list.
 MOST_PER_DETAIL = 5

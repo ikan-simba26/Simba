@@ -1106,6 +1106,10 @@ HELP_OTHER = "The website needs you for this part. Please do it on the page belo
 #: password is theirs to type; SIMBA never reads it.
 HELP_SIGN_IN = ("Please sign in to the website here. I can't see your password. "
                 "When you are signed in, I'll carry on.")
+#: The website signed the person out before an agreed press (2026-11-28, R25).
+HELP_SIGN_IN_AGAIN = ("The website signed you out, so nothing was booked or paid. Please sign "
+                      "in again here. Then I'll go back to your booking with the same choices "
+                      "and show you the final check again.")
 HELP_NEVER_SEEN = "I can't see what you type here, and neither can the AI."
 HELP_DONE = "I've done it"
 HELP_STOP = "Stop"
@@ -1854,8 +1858,10 @@ def cart_keep_only(item: str) -> str:
 
 def keep_only_told(item: str) -> str:
     """For the model, after the person chose to keep only one thing."""
-    return (f'The person wants only "{item}" in the cart. Remove every other item with its '
-            f'own Remove or Delete button, one at a time, and only then check out. Never '
-            f'remove "{item}".')
+    return (f'The person wants only one "{item}" in the cart. If its quantity is more than 1 '
+            f'(it was added twice), lower it to 1 with the page\'s minus or Decrease button, '
+            f'or by setting its quantity box to 1 and updating. Remove every other item with '
+            f'its own Remove or Delete button, one at a time. Only then check out. Never '
+            f'remove "{item}" itself.')
 #: The cart question when the count is not known (2026-11-28).
 CART_MORE = "Your cart has more in it than the one you asked for."

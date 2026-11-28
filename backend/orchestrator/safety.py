@@ -89,8 +89,19 @@ CHANGE_WORDS = re.compile(
 CART_EDIT_WORDS = re.compile(
     r"\b(remove|delete|move to (my )?wish ?list|add to (my )?wish ?list|save for later|"
     r"update (the )?(cart|basket|bag)|empty (the )?(cart|basket|bag)|"
-    r"clear (the )?(cart|basket|bag)|decrease|increase|reduce|qty|quantity)\b",
+    r"clear (the )?(cart|basket|bag)|decrease|increase|reduce|qty|quantity|minus|plus)\b",
     re.IGNORECASE)
+
+#: A bare "−" or "+" press: a quantity step where a quantity box is beside it
+#: (`needs_final_screen` decides that). Never checked as the order itself
+#: (2026-11-28, live Readings: the "-" that lowered 4 copies to 1 was refused
+#: as "4 where you asked for 1").
+QUANTITY_STEP = re.compile(r"^\s*[-−–+]\s*$")
+
+
+def edits_cart(label: str) -> bool:
+    """Whether a press edits what a cart holds, by its words or a bare −/+."""
+    return bool(CART_EDIT_WORDS.search(label or "") or QUANTITY_STEP.match(label or ""))
 
 #: A box whose words say it holds how many.
 QUANTITY_WORDS = re.compile(r"\b(qty|quantity)\b", re.IGNORECASE)

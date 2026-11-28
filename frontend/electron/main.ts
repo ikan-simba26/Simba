@@ -240,13 +240,26 @@ app.whenReady().then(async () => {
   };
   const showHelp = (x: number, y: number, width: number, height: number, zoom: number): void => {
     const first = help === null;
+    // The page keeps its 1280x800 layout in the frame: scaled down to fit,
+    // never zoomed so far that it lays itself out for a smaller screen
+    // (2026-11-28, live Readings, R35: at 796x495 and zoom 1.25 the page was
+    // 637x396 wide, and its pop-up's backdrop sat over the card form, so no
+    // click or key reached it). CLAUDE.md: the viewport is frozen at 1280x800.
+    zoom = Math.min(zoom, width / VIEWPORT.width, height / VIEWPORT.height);
     help = { x, y, width, height, zoom };
     // Inside the window, with a positive origin: a view past its parent's edge
     // collapses its viewport (CLAUDE.md), and this one is wholly inside it.
     siteView.setBounds({ x: Math.max(0, x), y: Math.max(0, y),
                          width: Math.max(80, width), height: Math.max(60, height) });
     siteView.webContents.setZoomFactor(zoom);
-    if (first) win.contentView.addChildView(siteView);  // above the overlay
+    // Above the overlay, every time the frame is placed, and with the
+    // keyboard (2026-11-28, live Readings, R35: the card form took no click
+    // and no typing). Adding a child again moves it to the top.
+    win.contentView.addChildView(siteView);
+    siteView.webContents.focus();
+    if (first) {
+      console.log(`SIMBA host help shown ${JSON.stringify({ x, y, width, height, zoom })}`);
+    }
   };
   const place = (): void => {
     const top = bar === null ? null : Math.min(bar, overlayBounds.height);

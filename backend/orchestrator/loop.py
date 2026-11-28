@@ -448,6 +448,22 @@ def name_matcher(label: str) -> re.Pattern[str]:
     return re.compile(r"^\s*" + r"\s+".join(words) + r"\s*$", re.IGNORECASE)
 
 
+#: Whether a text box is a searchable list rather than a plain box: it says
+#: "Select …" or "Choose …", calls itself a combobox, or sits in a dropdown,
+#: autocomplete or typeahead widget (2026-11-28, live Readings).
+PICKER_BOX_JS = r"""e => {
+  if (/^\s*(select|choose|pick)\b/i.test(e.placeholder || '')) return true;
+  if (e.getAttribute('role') === 'combobox' || e.getAttribute('aria-autocomplete')
+      || e.getAttribute('aria-haspopup') === 'listbox') return true;
+  let p = e.parentElement;
+  for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
+    if (/dropdown|autocomplete|typeahead|combo|select2|react-select|chosen/i.test(
+        typeof p.className === 'string' ? p.className : '')) return true;
+  }
+  return false;
+}"""
+
+
 async def act(page: Page, elements: list[Element], element_id: int, operation: Operation,
               value: str, strategy: int) -> None:
     """Perform one operation. `strategy` 1 is a different route to the same end."""
@@ -485,6 +501,16 @@ async def act(page: Page, elements: list[Element], element_id: int, operation: O
             await locator.click(timeout=ACTION_TIMEOUT_MS)
             await locator.press("Control+a", timeout=ACTION_TIMEOUT_MS)
             await locator.press_sequentially(value, timeout=ACTION_TIMEOUT_MS)
+            return
+        if strategy == 0 and await locator.evaluate(PICKER_BOX_JS, timeout=3000):
+            # A box that is a searchable list (2026-11-28, live Readings: "Select
+            # State" and "Select City" took the text and chose nothing, and the
+            # site refused the address): its list opens on a click and filters
+            # on keystrokes; the option is then the planner's to press.
+            await locator.click(timeout=ACTION_TIMEOUT_MS)
+            await locator.press("Control+a", timeout=ACTION_TIMEOUT_MS)
+            await locator.press_sequentially(value, delay=40, timeout=ACTION_TIMEOUT_MS)
+            await page.wait_for_timeout(700)
             return
         if strategy == 0:
             await locator.fill(value, timeout=ACTION_TIMEOUT_MS)
@@ -3236,6 +3262,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     #: before a final screen (2026-11-28), by requirement: once each.
     put_right_tried: set[str] = set()
     signins = 0  # sign-ins handed to the person (2026-11-22)
+    refusals_righted = 0  # refusals the planner was sent to put right (2026-11-28)
     last_press = ""  # the words of the last press that worked (R16)
     # Pages whose "we've sent you an email" was explained (2026-11-14).
     emailed: set[str] = set()
@@ -3639,14 +3666,14 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                 review_elements = elements if reviewed == 0 else (await perceive(page))[0]
                 details = await review_details(page, planner, task, run, move, first_details,
                                                live)
-                if intent.kind == "shopping" and not CART_EDIT_WORDS.search(pressed(move_asked)):
+                if intent.kind == "shopping" and not safety.edits_cart(pressed(move_asked)):
                     details = details + await order_lines(page, details, review_elements)
                 # What the person asked for (2026-11-24, the task's contract):
                 # a page that shows another class, day, edition or quantity is
                 # not offered for "Do it". Not for a press that edits the cart:
                 # that may be what puts it right.
                 if intent.kind in ("shopping", "travel") \
-                        and not CART_EDIT_WORDS.search(pressed(move_asked)):
+                        and not safety.edits_cart(pressed(move_asked)):
                     # The goal's own requirements stand; only the person's
                     # answer changes one (2026-11-25, the independent review, A).
                     wants = intent.chose([f for f in run.facts if f not in run.answered]) \
@@ -3914,7 +3941,29 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             # button while the person read the final screen, and the click was
             # refused before it was made. Said as not pressed, with the site's own
             # words, never "I pressed it once".
-            await give_up(voice.not_pressed(pressed(move), await cover_text(page)))
+            covered_by = await cover_text(page)
+            if SESSION_ENDED.search(covered_by) and signins < MOST_CHECKS:
+                # The website signed the person out (2026-11-28, R25: Pakistan
+                # Railways ends a session after about 30 minutes, and says so
+                # over the page). Nothing was pressed. The sign-in is theirs,
+                # on the real page; then the run goes on from wherever the site
+                # puts them, the choices already made kept, and this press gets
+                # a fresh final screen when it is reached again: never pressed
+                # on a yes given to a page that has since gone.
+                signins += 1
+                log.info("the website ended the session before the press: sign-in handed over")
+                history.append(f'Not pressed: "{pressed(move)}". The website ended the '
+                               "session; the person signed in again. Go back to where "
+                               "the task was, with the same choices.")
+                if not await helpme.wait_for_sign_in(page, 1.0):
+                    await open_sign_in(page)
+                handed =await run.hand_over("check", voice.HELP_SIGN_IN_AGAIN, kind="signin")
+                if handed != "done":
+                    await connection.send("task.failed", TaskFailed(
+                        reason=voice.handed_back(handed), recoverable=True))
+                    return
+                continue
+            await give_up(voice.not_pressed(pressed(move), covered_by))
             return
         if failure is not None and move.changes and task.confirms is None:
             # The press's own check failed, but the site may still have taken
@@ -3928,6 +3977,17 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
             log.info("change's check failed (%s); the site's word: %s", failure, verdict.kind)
             if verdict.kind == "confirmed":
                 failure = None
+            elif verdict.kind == "refused" and refusals_righted < MOST_REFUSALS_RIGHTED:
+                # The website said why it did not take it (2026-11-28, live
+                # Readings: "Province field is required. City field is
+                # required."): the planner puts that right, and the press gets
+                # a fresh final screen when it is reached again.
+                refusals_righted += 1
+                log.info("the website refused the press and said why: back to the planner")
+                history.append(f'The website did not take "{pressed(move)}". It said: '
+                               f'"{verdict.why}". Put that right first (fill in or choose what '
+                               "it names, from its own list if it has one), then press it again.")
+                continue
             else:
                 await give_up(voice.not_sure_it_went_through(pressed(move), verdict.why)
                               if verdict.kind == "uncertain"
@@ -4461,6 +4521,9 @@ async def _read_only(page: Page, elements: list[Element], element_id: int) -> bo
         return True
 
 
+#: How often a run goes back to put right what a website said it refused.
+MOST_REFUSALS_RIGHTED = 2
+
 #: In `covering`'s refusal: the click was never made.
 NOT_LANDED = "so a click there cannot land"
 
@@ -4482,6 +4545,30 @@ _COVER_JS = """() => {
   copy.querySelectorAll('button, a, input, select').forEach(e => e.remove());
   return copy.textContent || '';
 }"""
+
+
+#: What a website says over the page when it has signed the person out
+#: (2026-11-28, R25: Pakistan Railways' "Your session has expired. Please log in
+#: again!").
+SESSION_ENDED = re.compile(r"session (has )?(expired|ended|timed out)|log ?in again|"
+                           r"sign ?in again|re-?login", re.IGNORECASE)
+
+
+async def open_sign_in(page: Page) -> bool:
+    """Press the website's own Re-login or Log in, the one in sight, so its
+    sign-in form is open when it is handed to the person. Opening a form only:
+    no details typed. True once a password box shows."""
+    for role in ("button", "link"):
+        found = page.get_by_role(role, name=helpme.SIGN_IN_PRESS)
+        try:
+            for index in range(min(await found.count(), 4)):
+                target = found.nth(index)
+                if await target.is_visible():
+                    await target.click(timeout=3000)
+                    return await helpme.wait_for_sign_in(page)
+        except PlaywrightError:
+            continue
+    return False
 
 
 async def cover_text(page: Page) -> str:

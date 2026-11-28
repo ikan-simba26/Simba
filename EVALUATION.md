@@ -10375,3 +10375,24 @@ cash radio with the books; stopped. Fixes R32, R33:
 | Model calls | 20 | **6** |
 
 Nothing was typed into the card form and nothing was ordered or paid. One run, not a rate.
+
+
+## 2026-11-28 (morning) — Readings, live, the rebuilt planner (Sonnet 5.5, picture with every call)
+
+Raham at the keyboard, "Order The Alchemist by Paulo Coelho", readings.com.pk. Eight runs; each stop's
+cause fixed in general code before the next (BUGS R35, R40-R46). Nothing was paid or ordered.
+
+| Run | Ended at | Calls | Cost |
+|---|---|---|---|
+| 07:51 | Last Name typed twice, stuck | 13 | $0.19 |
+| 08:00 | address Submit refused (State/City not chosen) | 16 | — |
+| 08:12 | card help-me reached; typing blocked | 7 | — |
+| 08:24 | 2 copies; "Keep only" did not lower quantity | 5 | — |
+| 08:29 | card help-me reached ("Carry on with all"); typing blocked | 6 | — |
+| 08:36 | edition asked again after the person chose it | 4 | — |
+| 08:40 | 4 copies; "-" refused by the final check | 6 | — |
+| **08:47** | **card form, 1 copy, Rs.1871, Raham typed in it; stopped before Save card by choice** | — | — |
+
+The 08:47 run: sign-in kept from earlier, search, edition chosen, cart lowered 3 → 2 → 1 by itself,
+checkout, "Change" opened by SIMBA, "How would you like to pay?" (4 ways), card, help-me at zoom 0.62.
+**Not shown:** a payment, Readings' order confirmation read back. Costs not totalled for every run.

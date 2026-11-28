@@ -30,8 +30,12 @@ export function HelpMe({ bar }: { bar: HandOver }) {
   const kind = bar.kind ?? "other";
   // The amount, as the final screen the person agreed to stated it
   // (2026-11-19): shown beside the card boxes, never worked out here.
+  // The total first, then the rest in order (2026-11-28, live Readings: "Price
+  // Rs.1721" was shown as what is paid; the page's total was Rs.1871).
   const amount = kind === "card"
-    ? finalDetails?.find((detail) => /\b(total|amount|fare|price|to pay)\b/i.test(detail.label))?.value
+    ? [/\b(total|to pay|amount payable|grand total)\b/i, /\b(amount|fare|price)\b/i]
+        .map((said) => finalDetails?.find((detail) => said.test(detail.label))?.value)
+        .find(Boolean)
     : undefined;
 
   // Tell the host where the frame is, now and whenever the window changes.

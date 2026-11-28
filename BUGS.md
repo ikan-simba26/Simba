@@ -660,3 +660,33 @@ Each test named below failed on the code of 24 Nov before its fix.
   person was asked "I can't find a way to pay by card here" with only Stop. Now it waits until a page
   shows ways to pay or their Change. **Pattern behind runs 4-7:** every live run adds a copy to the
   same Readings guest cart and nothing empties it, so each started messier than the last.
+- **R25 — fixed (code, test): a session the site ended before the agreed press ended the run.** Now the
+  sign-in is handed to the person and the run goes on; the press is asked again on a fresh final screen
+  (`test_session_ended.py`; `test_covered_press.py` updated to it).
+- **R38 — fixed (code, tests): the planner never saw the page.** A masked, numbered picture goes with
+  every call (`test_picture.py`). Addresses R30, R31 and R35's cause in general, not per site.
+- **R39 — fixed (code, tests): the model's questions were refused unless code could match their words**
+  to radios or buttons. Options are now named by id.
+- **T2 — pre-existing, open:** `test_named_choice.py::test_an_edition_question_offers_the_editions_not_the_author`
+  fails on the 28 Nov checkpoint too (written for run 8, never made to pass). The options protocol is
+  the fix in the live path; the word-matching it tests is the fallback.
+
+- **R35 — fixed (host), found by measuring the live page: typing blocked in the help-me card step.** The
+  help-me frame zoomed the site view to 1.25 in a 796x495 frame, so Readings laid itself out for 637x396,
+  where its modal backdrop sits over the card form (`elementFromPoint` at the card box: `modal-backdrop`).
+  The host now keeps the page's 1280x800 layout, scaled to fit (`main.ts showHelp`); live run 08:51: zoom
+  0.62, Raham typed into the card form. Also: the site view raised and focused every time; the picture of
+  the page closed when a handover starts.
+- **R40 — fixed: State/City searchable dropdowns took typed text and chose nothing** (live 08:05). A box
+  that says "Select …" or sits in a dropdown widget is clicked and typed key by key (`loop.PICKER_BOX_JS`).
+- **R41 — fixed: a website's refusal ("City field is required") ended the run.** The planner is sent back
+  to put it right, twice at most; the press gets a fresh final screen.
+- **R42 — fixed: "Keep only" never lowered a quantity**, and the "-" that would was refused by the final
+  check as "4 where you asked for 1"; a "-" pressed three times counted as no progress. (`safety.edits_cart`,
+  `voice.keep_only_told`, `_weigh`). Live 08:50: 3 → 2 → 1 by itself.
+- **R43 — fixed: the model was never told what the person chose** and asked the edition again (live 08:37).
+- **R44 — fixed: "cart Buy Now" offered as an edition**; action presses are never options; "Keep only"
+  always offered, named from the goal when nothing else names it.
+- **R45 — fixed: the card step said "You are paying Rs.1721"; the page's total was Rs.1871.** The total first.
+- **R46 — fixed: First and Last Name both got the full name, and a filled box looked empty to the model**
+  (live 07:55: stuck typing Last Name again).

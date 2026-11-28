@@ -18,6 +18,8 @@ reasoning can be read back afterwards.
 """
 
 import asyncio
+import base64
+import contextvars
 import json
 import logging
 import os
@@ -36,6 +38,30 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = Path(os.environ.get("SIMBA_LLM_LOG_DIR") or REPO_ROOT / "logs")
 
 ANTHROPIC_DEFAULT_MODEL = "claude-opus-5"
+#: The page as the planner is shown it, JPEG bytes, for the call being made
+#: (2026-11-28, `browser.picture_for_model`). Set by the planner around one
+#: call, so no provider's signature changes; read by those that can see.
+PICTURE: contextvars.ContextVar[bytes | None] = contextvars.ContextVar("PICTURE", default=None)
+
+
+def picture_wanted() -> bool:
+    """`SIMBA_PICTURE=off` sends the list alone, as before 2026-11-28."""
+    return os.environ.get("SIMBA_PICTURE", "on").strip().lower() not in ("off", "0", "no")
+
+
+def _sees(base_url: str | None, model: str) -> bool:
+    """Whether this service and model take a picture: OpenRouter's Claude,
+    GPT and Gemini models, and Anthropic itself. Free fallbacks get text."""
+    if not picture_wanted():
+        return False
+    return bool(base_url and "openrouter" in base_url
+                and re.search(r"claude|gpt-4o|gpt-5|gemini", model or "", re.IGNORECASE))
+
+
+PICTURE_NOTE = ("\n\nA picture of the page as it looks now is attached. Each listed element has "
+                "its id on a yellow tag at its top-left corner. Use the picture to see what is "
+                "open, ticked, covered or said (a warning, a pop-up, a panel); act only with ids "
+                "from the list. Grey boxes are private details or frames, hidden on purpose.")
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
 MAX_TOKENS = 16000
 HISTORY_LIMIT = 10  # actions kept in the prompt; see build_user_prompt
@@ -180,6 +206,10 @@ class Action(BaseModel):
     # with the facts the task reports, copied from the page. Checked against
     # the page before they are kept (`llm_loop.OpenGoalPlanner._keep_notes`).
     notes: "list[Note] | None" = None
+    # For "ask" (2026-11-28): the ids of the elements that are the choices,
+    # each one the person may pick (the editions' buttons, the ways to pay).
+    # SIMBA shows them as buttons and presses the one picked.
+    options: "list[int] | None" = None
 
 
 class NoteFact(BaseModel):
@@ -217,8 +247,9 @@ ACTION_SCHEMA = {
                     "required": ["name", "value"], "additionalProperties": False}},
             },
             "required": ["item", "facts"], "additionalProperties": False}},
+        "options": {"type": ["array", "null"], "items": {"type": "integer"}},
     },
-    "required": ["action", "element_id", "value", "reasoning", "notes"],
+    "required": ["action", "element_id", "value", "reasoning", "notes", "options"],
     "additionalProperties": False,
 }
 
@@ -354,6 +385,16 @@ class Transcript:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def _anthropic_content(user_prompt: str):
+    """The prompt, with the page's picture when there is one."""
+    picture = PICTURE.get() if picture_wanted() else None
+    if not picture:
+        return user_prompt
+    return [{"type": "text", "text": user_prompt + PICTURE_NOTE},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.b64encode(picture).decode("ascii")}}]
+
+
 class AnthropicProvider:
     """Anthropic, using structured outputs so the shape is guaranteed."""
 
@@ -396,7 +437,7 @@ class AnthropicProvider:
                 system=system_prompt,
                 output_config={"effort": self._effort},
                 output_format=Action,
-                messages=[{"role": "user", "content": user_prompt}],
+                messages=[{"role": "user", "content": _anthropic_content(user_prompt)}],
             )
         except anthropic.APIError as error:
             self._transcript.record(provider=self.name, error=str(error))
@@ -660,13 +701,27 @@ class OpenAICompatibleProvider:
         import openai
 
         user_prompt = build_user_prompt(page, goal, feedback, history)
+        picture = PICTURE.get() if _sees(self._base_url, self._model) else None
+        if picture:
+            user_prompt += PICTURE_NOTE
         self._transcript.record(
-            provider=self.name, model=self._model, system=system_prompt, user=user_prompt
+            provider=self.name, model=self._model, system=system_prompt, user=user_prompt,
+            picture_bytes=len(picture) if picture else 0
         )
-        messages = [
+        text_only = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
+        messages = text_only
+        if picture:
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": [
+                    {"type": "text", "text": user_prompt},
+                    {"type": "image_url", "image_url": {
+                        "url": "data:image/jpeg;base64," + base64.b64encode(picture).decode("ascii")}},
+                ]},
+            ]
 
         # A JSON schema pins the shape. Plain json_object only guarantees
         # valid JSON, and models drift between key names and nest the action
@@ -677,7 +732,14 @@ class OpenAICompatibleProvider:
         except openai.BadRequestError:
             self._transcript.record(provider=self.name, note="schema rejected, using json_object")
             try:
-                completion = await self._call_with_backoff(messages, {"type": "json_object"})
+                try:
+                    completion = await self._call_with_backoff(messages, {"type": "json_object"})
+                except openai.BadRequestError:
+                    if messages is text_only:
+                        raise
+                    # The picture itself refused: the list alone, as before.
+                    self._transcript.record(provider=self.name, note="picture refused")
+                    completion = await self._call_with_backoff(text_only, {"type": "json_object"})
             except openai.OpenAIError as error:
                 self._transcript.record(provider=self.name, error=str(error))
                 raise LLMError(f"OpenAI-compatible call failed: {error}") from error

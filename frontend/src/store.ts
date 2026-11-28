@@ -1253,7 +1253,9 @@ function apply(message: AnyEnvelope, set: SetStore): void {
       // there?") changes only the words.
       const bar = message.payload as HandOver;
       if (!bar.kind) hostBar(true);
-      set({ handover: bar, step: null, state: "waiting" });
+      // The picture of the page is put away: the real page is the person's
+      // now (2026-11-28, live Readings: it was open as the card step began).
+      set({ handover: bar, step: null, state: "waiting", trustOpen: false });
       return;
     }
     case "goal.answered":

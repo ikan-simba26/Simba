@@ -225,11 +225,12 @@ def test_a_move_before_the_answer_is_worked_out_by_the_provider_named(site):
 
 
 def test_what_the_page_says_is_cut_to_fit_a_free_tier():
+    from backend.orchestrator.llm_loop import CONTENT_CHARS
     from backend.perception.content import Content, Heading
 
-    long = Content(headings=[Heading(level=2, text="x" * 200) for _ in range(40)])
+    long = Content(headings=[Heading(level=2, text="x" * 200) for _ in range(80)])
     rendered = render_content(long)
-    assert len(rendered) <= 2400 + len("\n(... the rest is cut)")
+    assert len(rendered) <= CONTENT_CHARS + len("\n(... the rest is cut)")
     assert rendered.endswith("(... the rest is cut)")
     assert render_content(None) == "(the page says nothing readable)"
 
@@ -243,8 +244,9 @@ def test_what_the_page_says_is_cut_to_fit_a_free_tier():
 def _passport_page():
     from backend.perception.content import Content, Heading, Row, Table
 
+    # Longer than the planner's budget (6,000 characters since 2026-11-28).
     menu = [Heading(level=3, text=f"Menu item {i}: passport information and services")
-            for i in range(50)]
+            for i in range(150)]
     requirements = " ".join(
         f"Requirement {i}: bring your original passport and one photocopy to the passport office."
         for i in range(60))
@@ -264,6 +266,9 @@ def _passport_page():
     return Content(headings=menu, tables=[fees], text=text)
 
 
+from backend.orchestrator.llm_loop import CONTENT_CHARS  # noqa: E402
+
+
 def test_a_table_about_the_goal_reaches_the_model_on_a_long_page():
     page = _passport_page()
     goal = "How much does a normal 36-page passport valid for 10 years cost?"
@@ -271,14 +276,14 @@ def test_a_table_about_the_goal_reaches_the_model_on_a_long_page():
     rendered = render_content(page, goal=goal)
     assert "13,500" in rendered
     assert "Normal Fee" in rendered                         # with the headers it is read by
-    assert len(rendered) <= 2400 + len("\n(... the rest is cut)")
+    assert len(rendered) <= CONTENT_CHARS + len("\n(... the rest is cut)")
 
 
 def test_a_sentence_about_the_goal_reaches_the_model_on_a_long_page():
     page = _passport_page()
     rendered = render_content(page, goal="How long does an urgent passport take?")
     assert "Urgent 5 working days" in rendered
-    assert len(rendered) <= 2400 + len("\n(... the rest is cut)")
+    assert len(rendered) <= CONTENT_CHARS + len("\n(... the rest is cut)")
 
 
 def test_a_word_on_every_line_does_not_crowd_out_the_answer():

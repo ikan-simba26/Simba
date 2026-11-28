@@ -13,6 +13,7 @@ import http.server
 import socketserver
 import threading
 
+from backend.orchestrator import voice
 from backend.orchestrator.test_calm_planner import Model, Person, go
 
 PAGE = """<!doctype html><html><head><title>Checkout</title></head><body>
@@ -41,6 +42,8 @@ class SlowToDecide(Person):
     """Reads the final screen for a while, as a person does, then says Do it."""
 
     async def receive(self, message_type, step_index=None, on_other=None):
+        if isinstance(message_type, tuple) and "handover.done" in message_type:
+            return {"type": "task.cancel", "payload": {}}  # does not sign in again
         shown = self.of("step.presented")
         if shown and shown[-1].get("final"):
             await asyncio.sleep(6)
@@ -61,5 +64,7 @@ def test_a_press_the_site_covered_is_not_said_as_pressed(tmp_path_factory) -> No
     assert any(s.get("final") for s in person.of("step.presented"))
     said = str(person.sent[-1])
     assert "I pressed" not in said, said
-    assert "didn't press" in said and "session has expired" in said, said
+    # Since 2026-11-28 (R25) a session the site ended is handed to the person
+    # as a sign-in, not ended on: this person does not sign in again.
+    assert any(h.get("sentence") == voice.HELP_SIGN_IN_AGAIN for h in person.of("handover"))
     assert not any(path.startswith("/ordered") for path in REQUESTED)
