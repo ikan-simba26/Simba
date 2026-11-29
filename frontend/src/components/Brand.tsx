@@ -27,6 +27,7 @@ import stacked from "../../../assets/brand/simba-logo-stacked.svg";
 import { BRAND } from "../copy";
 import { ARRIVE, EASE, MOTION } from "../design";
 import { useStore } from "../store";
+import { Scene3D } from "./Scene3D";
 
 declare global {
   interface Window {
@@ -146,8 +147,9 @@ function SplashScreen() {
       transition={{ duration: MOTION.slow, ease: EASE }}
       data-testid="splash"
     >
+      <Scene3D />
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                  transition={{ duration: MOTION.slow, ease: EASE }}>
+                  transition={{ duration: MOTION.slow, ease: EASE }} className="relative">
         <Logo light={stacked} dark={stackedDark} className="h-80 w-auto short:h-64" />
       </motion.div>
     </motion.div>

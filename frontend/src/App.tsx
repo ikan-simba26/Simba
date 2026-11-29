@@ -52,6 +52,7 @@ import { entrancePlayed } from "./entrance";
 import { ARRIVE, COLUMN, EASE, TYPE } from "./design";
 import { StepView } from "./components/StepView";
 import { Welcome } from "./components/Welcome";
+import { Scene3D } from "./components/Scene3D";
 import { AddSite, hostOf } from "./components/Sites";
 import { Home, SiteIcon } from "./components/Home";
 import { HomeFrame } from "./components/HomeFrame";
@@ -169,6 +170,14 @@ export default function App() {
           {/* Most of the window, not a third of it: 880 of 1280. The first
               column was 680, which at this type size left the person reading
               a narrow strip down the middle of an empty screen. */}
+          {/* The 3D scene behind the welcome's one question (2026-11-29), to
+              the right of the column so it never sits under the words. */}
+          {screen === "welcome" && (
+            <div className="pointer-events-none fixed top-1/2 right-[-120px] z-0 h-[560px]
+                            w-[560px] -translate-y-1/2 short:h-[440px] short:w-[440px]">
+              <Scene3D intensity={0.6} testId="welcome-scene" />
+            </div>
+          )}
           <div className={`relative z-[1] w-full ${screen === "idle"
                             ? "mt-14 short:mt-12" : "mt-6 short:mt-3"}`}
                style={{ maxWidth: COLUMN }}>

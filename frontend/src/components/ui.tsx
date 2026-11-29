@@ -58,8 +58,8 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "lg"): st
   // was one raised thing among eleven.
   const tone = {
     primary:
-      "bg-accent text-accent-ink shadow-lift hover:bg-accent-hover " +
-      "active:shadow-press disabled:opacity-45 disabled:shadow-none",
+      "bg-accent text-accent-ink shadow-lift hover:bg-accent-hover hover:-translate-y-px " +
+      "active:translate-y-px active:shadow-press disabled:opacity-45 disabled:shadow-none",
     // A hairline and the sunk ground on hover; no shadow of its own, so it
     // reads as part of the page and the primary button reads as above it.
     secondary:
@@ -73,7 +73,7 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "lg"): st
     // On a dark ground, the help-me step's (2026-11-18): pine on forest was
     // about 1.9:1 and the button's edge could not be seen.
     onDark:
-      "bg-rail-mint text-rail shadow-lift hover:bg-white active:shadow-press disabled:opacity-45",
+      "bg-rail-mint text-rail shadow-lift hover:bg-white hover:-translate-y-px active:shadow-press disabled:opacity-45",
     onDarkQuiet:
       "border border-rail-faint bg-transparent text-white hover:bg-rail-hover disabled:opacity-45",
   }[variant];
