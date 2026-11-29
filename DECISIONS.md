@@ -8321,3 +8321,21 @@ a deepening at its foot and a hairline of light down its right edge, all under
 gained an inset hairline of light along its top edge, so the one raised thing
 on a screen has a drawn edge rather than an implied one.
 
+
+
+## 2026-11-29 (late): the final build — a 3D opening, Haiku, and what was settled in passing
+
+- **three.js, on the opening and the welcome only** (Raham's yes, 29 Nov). The audience is people a busy
+  screen overwhelms, and the estimator scores pages for exactly that, so motion stays off every task
+  screen; it turns a full circle in about three minutes, holds the theme's green, takes no presses and is
+  not drawn under reduced motion or without WebGL. Considered: 3D across the app (rejected, works against
+  the product's own claim); none (rejected, Raham asked for a more modern opening).
+- **The planner is Haiku 5.5** for the final checks, to save credit; Sonnet 5.5 is one `.env` line back.
+- **A lone match's price is checked against its card** (L1). Before, a list price was only distrusted when
+  two or more editions were listed. Cost: one more page opened when the model's price is not the card's.
+- **Stale tests were brought to the code, not the code to the tests**, except where the test showed the
+  person a worse sentence ("Opening the page that has it" for a search), where the code changed.
+- **Flagged:** `tools/evaluation/live_tasks.json`'s readings-price still expects the original edition at
+  Rs.2,065; Readings' search lists only the translation now. Options: expect the translation and its page
+  price (follows the site, needs updating when it changes), or keep it and read a FAIL as "site changed".
+  Recommended: keep it and note it, since live prices move anyway.

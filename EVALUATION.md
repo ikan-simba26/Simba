@@ -10512,3 +10512,27 @@ passenger page; not cancelled); `test_rail_pay_flow.py` with Pay opening the gat
 failed without the wait, 2 passed with it. Railways and payment tests together: 43 passed.
 
 **Not shown live:** the unpaid-order cancel (shown on a copy only); a class named in the goal; "Pay now" (no real purchase is made).
+
+
+## 2026-11-29 (late): the final build — gate, installer, and live look-ups on Haiku
+
+Commit `c77ff00` on `main` (local). Planner OpenRouter `anthropic/claude-haiku-5.5`.
+
+| Check | Result |
+|---|---|
+| Redesign subset, 15 frontend modules (`.scratch/run_subset.sh`), on `cec7578`+ | 351 passed, 0 failed, 14 min |
+| Backend + tools, 4 shards, on `a974ecb` (before fixes) | 2,192 passed, 9 failed |
+| Same, on `3ff28c0` (after fixes) | **2,201 passed, 0 failed, 10 skipped**, 22 min wall |
+| AI-planner files after L1 (`c77ff00`) | 178 passed |
+| Screens touched by the 3D scene (brand, welcome, contrast, calm, first screen) | 117 passed, 1 failed (`test_calm` timing: 172 ms over 5 s against 150; 207 ms without the change) |
+| Installer | `SIMBA-Setup-0.0.1.exe` 200.1 MB, unsigned, built in 8.5 min, bundled backend smoke 3.9 s |
+| Packaged app (unpacked build, own profile) | Connected in 10.1-16.2 s; no token and other origin refused (403); overlay origin open |
+
+**Live, packaged app, one run each, nothing ordered:**
+
+| Task | Before L1 | After L1 |
+|---|---|---|
+| passports-fee | PASS, 66.0 s | PASS, 39.8 s — Rs.13,500 |
+| readings-price | FAIL, 50.9 s — "Rs.549" (the book above's "You Save") | Checker FAIL, 44.7 s — "The Alchemist (Translation) … Rs.1384", **right for the page**: Readings now lists only the translation; the check still expects the original at Rs.2,065 (flagged, DECISIONS.md) |
+
+One run per task is not a rate. Model cost was not recorded for these runs.

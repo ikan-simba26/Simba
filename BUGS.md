@@ -690,3 +690,15 @@ Each test named below failed on the code of 24 Nov before its fix.
 - **R45 — fixed: the card step said "You are paying Rs.1721"; the page's total was Rs.1871.** The total first.
 - **R46 — fixed: First and Last Name both got the full name, and a filled box looked empty to the model**
   (live 07:55: stuck typing Last Name again).
+
+- **T1 — fixed:** `test_rail_booking` asked for "Friday 27 November", past now, so read as 2027; the copy's
+  summary still said 2026 and SIMBA (rightly) stopped. A Friday one to two weeks ahead, copy opened on it.
+- **T2 — fixed (code):** a question's "by Paulo Coelho" offered the author; "The Alchemist (Translation)"
+  was not offered. Authors skipped, bracketed editions matched by their words.
+- **V8 — fixed (code):** a search opened by its address told the person "Opening the page that has it";
+  now "Searching for Atomic Habits" (found by `test_calm_planner`).
+- **L1 — fixed (code, test from the live page):** live Readings on Haiku in the packaged app, 29 Nov: the
+  translation priced Rs.549, the "You Save" of the book above it; its price is Rs.1384. A lone match whose
+  card price is not in the answer is read on its own page.
+- **Open — `test_calm` timing** on this machine: 172 ms over 5 s against 150 with the changes, 207 without
+  them. Frames on time (p95 16.7 ms). Machine load, not the change; not loosened.
