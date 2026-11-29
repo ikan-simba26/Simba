@@ -2168,12 +2168,22 @@ class OpenGoalPlanner(LLMPlanner):
         except Exception:  # noqa: BLE001 - no list here: the answer stands
             return None
         about = cards_about(found, self._task.goal, await self._site_words())
-        if len(about) < 2 or len({_plain(c.price) for c in about if c.price}) < 2:
-            return None
-        goal = f" {_plain(self._task.goal)} "
-        exact = [c for c in about if _plain(c.name) and f" {_plain(c.name)} " in goal]
         now = usable(elements, self._failed)
+        # One match, and the answer's price is not the one its card shows
+        # (2026-11-29, live Readings on Haiku: "You Save: Rs.549" of the book
+        # above was read as the translation's price, Rs.1384): read it on its
+        # own page rather than trust the list.
+        if (len(about) == 1 and about[0].price
+                and _plain(about[0].price) not in _plain(choice.action.value or "")):
+            exact = about
+        elif len(about) < 2 or len({_plain(c.price) for c in about if c.price}) < 2:
+            return None
+        else:
+            goal = f" {_plain(self._task.goal)} "
+            exact = [c for c in about if _plain(c.name) and f" {_plain(c.name)} " in goal]
         control = _control_for(exact[0], now) if len(exact) == 1 else None
+        if control is None and len(about) == 1:
+            return None
         if control is not None:
             self._own_page_opened = True
             self._chose_name = exact[0].name

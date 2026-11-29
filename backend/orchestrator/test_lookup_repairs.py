@@ -31,6 +31,20 @@ BOOK_PAGE = """<!doctype html><html><head><title>The Alchemist</title></head><bo
 <h1>The Alchemist</h1><p>Paperback</p><p>Our Price Rs.2065</p></body></html>"""
 
 
+# Live Readings, 29 Nov: only the translation listed, and the book above it
+# ends "You Save: Rs.549", which Haiku read as the translation's price.
+ONE_EDITION_PAGE = """<!doctype html><html><head><title>Search results</title></head><body>
+<h1>Results for the alchemist</h1>
+<div class="grid">
+ <div class="item"><h3><a href="laws.html">Laws (Readings Classics)</a></h3>
+  <p>Our Price Rs.2195 Rs.1646</p><p>You Save: Rs.549</p></div>
+ <div class="item"><h3><a href="translation.html">The Alchemist (Translation)</a></h3>
+  <p>Our Price Rs.1845 Rs.1384</p><p>You Save: Rs.461</p></div>
+</div></body></html>"""
+TRANSLATION_PAGE = """<!doctype html><html><head><title>The Alchemist (Translation)</title></head>
+<body><h1>The Alchemist (Translation)</h1><p>Our Price Rs.1384</p></body></html>"""
+
+
 PAGES = {
     "index.html": """<!doctype html><html><head><title>College</title></head><body>
 <h1>Admissions</h1>
@@ -53,6 +67,8 @@ PAGES = {
 <ul id="hint" hidden><li>used laptop Rs 11,000</li></ul>
 </body></html>""",
     "editions.html": EDITIONS_PAGE,
+    "one-edition.html": ONE_EDITION_PAGE,
+    "translation.html": TRANSLATION_PAGE,
     "alchemist.html": BOOK_PAGE,
     "home.html": """<!doctype html><html><head><title>Ads</title></head><body>
 <h1>Buy and sell anything</h1><p>Featured: Honda City 2019, Lahore, Rs 5.70 Lac</p>
@@ -152,6 +168,18 @@ def test_a_price_off_a_list_of_editions_is_read_on_the_exact_one_s_page(site) ->
     done = person.payload_of("task.completed")
     words = " ".join(f["value"] for f in done["findings"])
     assert "2065" in words and "1660" not in words, words
+
+
+def test_a_lone_match_s_price_that_its_card_does_not_show_is_read_on_its_page(site) -> None:
+    model = Model([Action(action="answer", element_id=0, value="Rs.549",
+                          reasoning="The Alchemist (Translation) is Rs.549."),
+                   Action(action="answer", element_id=0, value="Our Price Rs.1384",
+                          reasoning="The Alchemist (Translation) is Rs.1384.")])
+    person = go(f"{site}/one-edition.html", model,
+                goal="Find the price of the book The Alchemist")
+    done = person.payload_of("task.completed")
+    words = " ".join(f["value"] for f in done["findings"])
+    assert "1384" in words and "549" not in words, words
 
 
 def test_a_price_not_next_to_what_the_goal_names_is_sent_back(site) -> None:
