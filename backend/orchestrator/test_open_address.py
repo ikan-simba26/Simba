@@ -20,7 +20,10 @@ def planner(url: str = "https://www.fccollege.edu.pk/admissions/") -> OpenGoalPl
                 estimated_steps=6, success=None, about=About())
     made = OpenGoalPlanner(None, task)  # type: ignore[arg-type]
     made.notes = NOTES
-    made.page = SimpleNamespace(url=url)
+    # `evaluate`: the planner starts watching what the page flashes (R31).
+    async def evaluate(*_args: object) -> None:
+        return None
+    made.page = SimpleNamespace(url=url, evaluate=evaluate)
     return made
 
 

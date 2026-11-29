@@ -121,7 +121,7 @@ def test_refused_asks_are_counted_in_a_row_not_over_the_whole_run(shop):  # noqa
                    ("ask", "Keyword", None), ("type", "Keyword", "Atomic Habits"),
                    PRICE])
     person = go(shop, model)
-    sent_back = [f for f in model.feedback if f and "nothing on this page to choose" in f]
+    sent_back = [f for f in model.feedback if f and "nothing here to choose between" in f]
     assert len(sent_back) == 3
     assert ended(person) == "task.completed"
 

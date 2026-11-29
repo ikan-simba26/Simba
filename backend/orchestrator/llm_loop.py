@@ -1602,7 +1602,19 @@ def _named_choices(question: str, elements: list[Element]) -> list[Element]:
                              flags=re.IGNORECASE)[0])
         if len(head) < 3 or len(head.split()) > 6 or _NOT_AN_OPTION.search(label):
             continue
-        if f" {head} " in said and head not in {_plain(e.label) for e in found}:
+        # Who it is by is not an option (2026-11-29, T2: "The Alchemist by
+        # Paulo Coelho" offered the author's link).
+        if f" by {head} " in said:
+            continue
+        named = f" {head} " in said
+        # "The Alchemist (Translation)" is named by "The Alchemist … a
+        # translation": the words before the brackets, and those inside.
+        bracket = re.match(r"^(.+?)\s*\((.+)\)\s*$", label)
+        if not named and bracket:
+            base, extra = _plain(bracket.group(1)), _plain(bracket.group(2))
+            named = (len(base) >= 3 and f" {base} " in said
+                     and all(f" {w} " in said for w in extra.split()))
+        if named and head not in {_plain(e.label) for e in found}:
             found.append(element)
     # One kind only (2026-11-28, live Readings: "which edition … the payment list
     # only shows 'Cash On Delivery'" put the cash radio among the books): a way
@@ -2846,6 +2858,9 @@ class OpenGoalPlanner(LLMPlanner):
         self._chose(choice)
         if choice is None:
             return None
+        # A search opened by its address is still said as the search
+        # (2026-11-29): "Searching for Atomic Habits", not "Opening the page".
+        searched: str | None = None
         if (choice.action.action == "type" and choice.element is not None
                 and _is_search(choice.element)):
             # The thing, not the limits (2026-11-27, live PriceOye: "Samsung
@@ -2869,16 +2884,20 @@ class OpenGoalPlanner(LLMPlanner):
                 direct = await self._search_by_address()
                 if direct is not None:
                     choice = direct
+                    searched = words or typed or None
         if choice.action.action == "open":
             address = (choice.action.value or "").strip()
             self._opened_addresses.add(address)
             self._made = None
             log.info("AI planner: opening %s from the site's notes", address)
-            return Move(instruction=voice.OPENING_PAGE, detail="",
-                        operations=[Operation("open", Target("page", voice.OPENING_PAGE),
+            said, doing = voice.OPENING_PAGE, voice.OPENING_PAGE
+            if searched:
+                said, doing = voice.plain_move("fill", "searchbox", "", searched, search=True)
+            return Move(instruction=said, detail="",
+                        operations=[Operation("open", Target("page", said),
                                               value=address)],
                         expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
-                        safe=True, doing=voice.OPENING_PAGE, kind="read")
+                        safe=True, doing=doing, kind="read")
         # A look-up opening one of several matches (Readings, 2026-11-21: "The
         # Alchemist (Translation)" was opened and priced when "The Alchemist"
         # itself was listed): only the one result that is exactly what was

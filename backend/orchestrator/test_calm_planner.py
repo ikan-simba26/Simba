@@ -480,7 +480,7 @@ def test_an_ask_with_nothing_to_choose_between_sends_the_model_back_to_search(sh
     any search, and the run stopped. It is sent back to find the thing first."""
     model = Model([("ask", "Keyword", None), ("type", "Keyword", "Atomic Habits"), PRICE])
     person = go(shop, model)
-    assert "nothing on this page to choose between" in (model.feedback[1] or "")
+    assert "nothing here to choose between" in (model.feedback[1] or "")
     assert [m for m in person.sent if m[0] == "help.requested"] == []
 
 

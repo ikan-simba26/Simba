@@ -25,6 +25,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Iterator
+from urllib.parse import quote
 
 import pytest
 from playwright.async_api import async_playwright
@@ -38,7 +39,18 @@ from backend.orchestrator.test_verification import FakeConnection
 
 REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
 PORT = 5213
-GOAL = "Book me a train from Lahore to Karachi on Friday 27 November"
+# A Friday one to two weeks ahead (2026-11-29): "Friday 27 November" was a
+# fixed day that, once past, was read as the next year's and the run stopped.
+# The copy's ticket page shows the day it is opened with, as the live one
+# shows the day searched.
+def _friday_ahead(year: bool = False) -> str:
+    import datetime as _dt
+    day = _dt.date.today() + _dt.timedelta(days=7)
+    day += _dt.timedelta(days=(4 - day.weekday()) % 7)
+    return f"Friday {day.day} {day.strftime('%B')}" + (f" {day.year}" if year else "")
+
+
+GOAL = f"Book me a train from Lahore to Karachi on {_friday_ahead()}"
 QUESTION = ("Which seat type would you like: Economy (Seat) Rs.5600.0, AC Lower / Standard "
             "(Berth) Rs.11650.0, AC Parlor Rs.13200.0, or AC Business Rs.14600.0?")
 DETAILS = {"name": "Test Passenger", "cnic": "35202-1234567-1", "mobile": "03001234567"}
@@ -146,7 +158,8 @@ def _book(base: str) -> tuple[Person, Booker]:
             browser = await playwright.chromium.launch()
             page = await browser.new_page(viewport={"width": 1280, "height": 800})
             try:
-                await run_brief(page, person, brief, f"{base}/buy", auto=True, teach_site=base)
+                await run_brief(page, person, brief, f"{base}/buy?day={quote(_friday_ahead(True))}",
+                                auto=True, teach_site=base)
             finally:
                 await browser.close()
     asyncio.run(go())
