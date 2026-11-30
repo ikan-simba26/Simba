@@ -130,9 +130,11 @@ class Model:
 
     def __init__(self) -> None:
         self.pages: list[str] = []
+        self.feedback: list[str] = []
 
     async def decide(self, system_prompt, page, goal, feedback=None, history=None):
         self.pages.append(page)
+        self.feedback.append(feedback or "")
         return Action(action="answer", element_id=0, value="",
                       reasoning="(the model was asked)")
 
@@ -144,8 +146,17 @@ class Person(ScriptedConnection):
     def __init__(self, cancel: str = "yes") -> None:
         super().__init__([])
         self.cancel = cancel
+        self.page = None
+        self.signed_in_on: list[str] = []
 
     async def receive(self, message_type, step_index=None, on_other=None):
+        if "handover.done" in message_type:
+            # Handed the website's sign-in: they sign in on the real page.
+            if "/login" in self.page.url and self.page.url not in self.signed_in_on:
+                self.signed_in_on.append(self.page.url)
+                await self.page.click("#login")
+            await self.page.wait_for_url(lambda url: "/login" not in url, timeout=5000)
+            return {"type": "handover.done", "payload": {"action": "done"}}
         step = self.of("step.presented")[-1] if self.of("step.presented") else {}
         actions = step.get("actions", [])
         if step.get("instruction") == voice.RAIL_CANCEL_ASK:
@@ -157,11 +168,33 @@ class Person(ScriptedConnection):
                 "payload": {"step_index": step_index, "action_id": pick, "input_values": {}}}
 
 
-def book(goal: str, page_html: str, check_code: int = 200, cancel: str = "yes"):
+#: The website's own answer, live on 2026-11-30, when its sign-in had lapsed.
+SIGNED_OUT_BODY = ('{"code": 401, "msg": "请求访问：/order/checkUserBuyTickets，'
+                   '认证失败，无法访问系统资源"}')
+LOGIN = f"{SITE}/login"
+USER_INFO = "https://isapi.pakrailways.gov.pk/v1/profile/getUserInfo"
+#: The website's sign-in, its shape: a password box, and once signed in its
+#: token in the "Sale-Token" cookie and the page its `redirect` names.
+LOGIN_PAGE = """<!doctype html><title>Pakistan Railways</title>
+<form onsubmit="return false"><input placeholder="CNIC"><input type="password">
+<input id="code" placeholder="Code"><button id="login">Log in</button></form>
+<script>
+document.getElementById('login').addEventListener('click', () => {
+  document.cookie = 'Sale-Token=signed; path=/';
+  location.href = new URLSearchParams(location.search).get('redirect') || '/';
+});
+</script>"""
+
+
+def book(goal: str, page_html: str, check_code: int = 200, cancel: str = "yes",
+         signed_in: bool = True, lapsed: bool = False):
     """`check_code` 500: the website's booking check says E0109 until the
-    unpaid order is cancelled on /order/undone."""
+    unpaid order is cancelled on /order/undone. `signed_in` False: no token
+    at the start. `lapsed`: a token the page keeps but the website no longer
+    takes, until the person signs in again (2026-11-30, live)."""
     model = Model()
-    state = {"unpaid": check_code != 200, "cancelled": 0}
+    state = {"unpaid": check_code != 200, "cancelled": 0, "checks": 0,
+             "valid": signed_in and not lapsed, "models_before_sign_in": None}
 
     async def inner():
         person = Person(cancel)
@@ -172,9 +205,23 @@ def book(goal: str, page_html: str, check_code: int = 200, cancel: str = "yes"):
             async def serve(route):
                 url = route.request.url.split("?")[0]
                 if url == CHECK:
+                    state["checks"] += 1
                     body = '{"code": 500, "msg": "E0109"}' if state["unpaid"] \
                         else '{"code": 200, "msg": "ok"}'
+                    if not state["valid"]:
+                        body = SIGNED_OUT_BODY
                     await route.fulfill(status=200, content_type="application/json", body=body)
+                elif url == USER_INFO:
+                    # While lapsed, the website's "who am I" still answers for
+                    # the old token, as the live page looked signed in.
+                    ok = state["valid"] or lapsed
+                    await route.fulfill(status=200, content_type="application/json",
+                                        body='{"code": 200}' if ok else '{"code": 401}')
+                elif url.rstrip("/") == LOGIN:
+                    if state["models_before_sign_in"] is None:
+                        state["models_before_sign_in"] = len(model.pages)
+                    state["valid"] = True
+                    await route.fulfill(status=200, content_type="text/html", body=LOGIN_PAGE)
                 elif url == CANCEL_API:
                     state["unpaid"] = False
                     state["cancelled"] += 1
@@ -191,14 +238,19 @@ def book(goal: str, page_html: str, check_code: int = 200, cancel: str = "yes"):
                     await route.fulfill(status=404, body="")
 
             await context.route("https://**/*", serve)
+            if signed_in:
+                await context.add_cookies([{"name": "Sale-Token", "value": "kept", "url": SITE}])
             page = await context.new_page()
+            person.page = page
             task = Task(goal=goal, estimated_steps=6, about=About())
             try:
                 await run_task(page, person, OpenGoalPlanner(model, task), task, BUY)
                 seen = {"url": page.url,
                         "seat": await page.evaluate("localStorage.getItem('seat')"),
                         "rank": await page.evaluate("localStorage.getItem('rankOpened')"),
-                        "cancelled": state["cancelled"]}
+                        "cancelled": state["cancelled"], "checks": state["checks"],
+                        "signed_in_on": person.signed_in_on,
+                        "models_before_sign_in": state["models_before_sign_in"]}
             finally:
                 await browser.close()
         return person, seen
@@ -301,3 +353,41 @@ def test_the_dialogs_classes_are_read_with_their_fares():
     assert rail_checkout.read_classes({"confirm": False, "radios": [{"text": "x"}]}) is None
     assert rail_checkout.only_goes_to_seats(BUY + "?boardStationCode=LHR", "Confirm")
     assert not rail_checkout.only_goes_to_seats(f"{SITE}/pay", "Confirm")
+
+
+def test_a_booking_not_signed_in_starts_with_the_sign_in():
+    """Raham, 2026-11-30: without signing in a ticket cannot be booked, so the
+    sign-in comes first and the stations, train and class after it, once."""
+    person, model, seen = book("Book a train from Lahore to Karachi on 30 November, AC Lower",
+                               buy_page(economy_open=True), signed_in=False)
+    assert seen["models_before_sign_in"] == 0, "nothing is chosen before the sign-in"
+    assert seen["signed_in_on"] == [f"{LOGIN}?redirect=/buy"], seen
+    shown = [s.get("instruction") for s in person.of("step.presented")]
+    assert voice.RAIL_SIGN_IN_OPENING in shown, shown
+    # Back on the ticket page by the website's own redirect, then booked.
+    assert seen["url"].rstrip("/") == BOOKING and seen["seat"] == "4", seen
+    assert seen["checks"] == 1, seen
+
+
+def test_a_booking_signed_in_has_no_sign_in_step():
+    person, model, seen = book("Book a train from Lahore to Karachi on 30 November, AC Lower",
+                               buy_page(economy_open=True))
+    assert seen["signed_in_on"] == [] and seen["models_before_sign_in"] is None, seen
+    shown = [s.get("instruction") for s in person.of("step.presented")]
+    assert voice.RAIL_SIGN_IN_OPENING not in shown, shown
+    assert seen["url"].rstrip("/") == BOOKING and seen["seat"] == "4", seen
+
+
+def test_a_sign_in_lapsed_by_the_confirm_is_handed_over_with_the_way_back():
+    """Live 2026-11-30: the website's sign-in had lapsed while its page still
+    looked signed in; its check answered "authentication failed" and SIMBA,
+    pressing Confirm again, ended with "The website did not take the class"."""
+    person, model, seen = book("Book a train from Lahore to Karachi on 30 November, AC Lower",
+                               buy_page(economy_open=True), lapsed=True)
+    assert person.sent[-1][1].get("reason") != voice.RAIL_CLASS_NOT_TAKEN, person.sent[-1]
+    assert seen["signed_in_on"] == [f"{LOGIN}?redirect=/buy"], seen
+    shown = [s.get("instruction") for s in person.of("step.presented")]
+    assert voice.RAIL_SIGN_IN_AGAIN in shown, shown
+    # Signed in again, back on the ticket page, and booked: never a third press.
+    assert seen["url"].rstrip("/") == BOOKING and seen["seat"] == "4", seen
+    assert seen["checks"] <= 3, seen

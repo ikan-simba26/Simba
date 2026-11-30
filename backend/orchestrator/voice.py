@@ -1940,6 +1940,22 @@ def rail_cancel_detail(summary: str, minutes: int, cancels: int) -> str:
 RAIL_ALL_SOLD_OUT = ("Every class on this train is sold out, so I can't book it. Nothing was "
                      "booked. Ask me again for another train or another day.")
 #: The class the person chose did not take in the website's dialog.
+#: The day of travel, set on Pakistan Railways' page by code (2026-11-30).
+def rail_date_not_open(day: str) -> str:
+    return (f"Pakistan Railways isn't selling tickets for {day}. Nothing was booked. "
+            "Try another day.")
+
+
+#: The seat picture handed to the person (2026-11-30): when SIMBA cannot tell
+#: which seats are free, the person taps one.
+RAIL_PICK_SEAT = "Tap a free seat on the picture (a green one). I'll do the rest."
+RAIL_NO_SEAT = ("I couldn't choose a seat for you: the website showed no free seat I could "
+                "press. Nothing was booked. Try again, or another train.")
+#: A Railways booking, before anything is chosen (2026-11-30): the sign-in first.
+RAIL_SIGN_IN_OPENING = "First, sign in to Pakistan Railways. A ticket can't be booked without it."
+#: Its sign-in had lapsed by the class's Confirm (2026-11-30).
+RAIL_SIGN_IN_AGAIN = ("Pakistan Railways needs you to sign in again before it books. "
+                      "Then I'll carry on from the ticket page.")
 RAIL_CLASS_NOT_TAKEN = ("The website did not take the class you chose. Nothing was booked. "
                         "Please ask me again.")
 RAIL_CLASS_ASK = "Which class would you like?"

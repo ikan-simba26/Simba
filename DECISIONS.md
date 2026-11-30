@@ -8339,3 +8339,13 @@ on a screen has a drawn edge rather than an implied one.
   Rs.2,065; Readings' search lists only the translation now. Options: expect the translation and its page
   price (follows the site, needs updating when it changes), or keep it and read a FAIL as "site changed".
   Recommended: keep it and note it, since live prices move anyway.
+
+
+## 2026-11-30: a Railways booking signs in first (Raham's direction)
+
+A Pakistan Railways booking now asks the website, right after the read-back, whether the person is
+signed in, and opens its sign-in first if not. Before this the sign-in came at the class's Confirm,
+after the stations, train and class, and a lapsed sign-in showed nothing at all. Asked of the website
+itself (its cookie and its own "who am I"), not of how the page looks. When the website will not say,
+nothing is assumed and the booking goes on; the refusal at Confirm then opens the sign-in. A look-up
+of train times never asks. Not settled: the 30-minute sign-in limit on a slow booking.

@@ -677,28 +677,27 @@ Each test named below failed on the code of 24 Nov before its fix.
   The host now keeps the page's 1280x800 layout, scaled to fit (`main.ts showHelp`); live run 08:51: zoom
   0.62, Raham typed into the card form. Also: the site view raised and focused every time; the picture of
   the page closed when a handover starts.
-- **R40 — fixed: State/City searchable dropdowns took typed text and chose nothing** (live 08:05). A box
-  that says "Select …" or sits in a dropdown widget is clicked and typed key by key (`loop.PICKER_BOX_JS`).
-- **R41 — fixed: a website's refusal ("City field is required") ended the run.** The planner is sent back
-  to put it right, twice at most; the press gets a fresh final screen.
-- **R42 — fixed: "Keep only" never lowered a quantity**, and the "-" that would was refused by the final
-  check as "4 where you asked for 1"; a "-" pressed three times counted as no progress. (`safety.edits_cart`,
-  `voice.keep_only_told`, `_weigh`). Live 08:50: 3 → 2 → 1 by itself.
-- **R43 — fixed: the model was never told what the person chose** and asked the edition again (live 08:37).
-- **R44 — fixed: "cart Buy Now" offered as an edition**; action presses are never options; "Keep only"
-  always offered, named from the goal when nothing else names it.
-- **R45 — fixed: the card step said "You are paying Rs.1721"; the page's total was Rs.1871.** The total first.
-- **R46 — fixed: First and Last Name both got the full name, and a filled box looked empty to the model**
-  (live 07:55: stuck typing Last Name again).
-
-- **T1 — fixed:** `test_rail_booking` asked for "Friday 27 November", past now, so read as 2027; the copy's
-  summary still said 2026 and SIMBA (rightly) stopped. A Friday one to two weeks ahead, copy opened on it.
-- **T2 — fixed (code):** a question's "by Paulo Coelho" offered the author; "The Alchemist (Translation)"
-  was not offered. Authors skipped, bracketed editions matched by their words.
-- **V8 — fixed (code):** a search opened by its address told the person "Opening the page that has it";
-  now "Searching for Atomic Habits" (found by `test_calm_planner`).
-- **L1 — fixed (code, test from the live page):** live Readings on Haiku in the packaged app, 29 Nov: the
-  translation priced Rs.549, the "You Save" of the book above it; its price is Rs.1384. A lone match whose
-  card price is not in the answer is read on its own page.
-- **Open — `test_calm` timing** on this machine: 172 ms over 5 s against 150 with the changes, 207 without
-  them. Frames on time (p95 16.7 ms). Machine load, not the change; not loosened.
+- **R40 — fixed (code, tests from the live replies and the site's own code):** live Railways on Haiku,
+  30 Nov: train and Economy chosen, then the class Confirm did nothing. The site's booking check said
+  "认证失败" (authentication failed): its sign-in had lapsed while the page still looked signed in, so no
+  sign-in form came, and SIMBA ended with "did not take the class". A second run handed over the site's
+  Re-login, which went to its home page, and the stations had to be chosen again (out of moves).
+  **Now (Raham's direction): a booking signs in first.** After the read-back SIMBA asks the site itself
+  (its "Sale-Token" and its own "who am I"); not signed in, it opens `/login?redirect=/buy`, the sign-in is
+  handed to the person, and the site's redirect brings them back to the ticket page before anything is
+  chosen. A sign-in that lapses by the Confirm opens the same way. A look-up never asks. **Not yet run live.**
+- **R41 — fixed (code, tests):** live Railways, 30 Nov, 8 December asked: the model pressed "29" in the
+  calendar of bare day numbers and the train was for 29 December. The goal's day is now set through the
+  site's own date picker (its own format and its own rule for which days are sold) before every model move
+  on the ticket and timetable pages; a day not sold is said. Never on the order lists' date filters.
+- **R42 — fixed (code, tests):** same run, seat page: each coach's seat picture comes from the site's
+  server when opened, and the picker gave each about a second, so nine coaches went by unseen; "Submit
+  orders" was then pressed with no seat and the run ended "isn't confirmed". The picker now waits while a
+  coach is loading and looks at it 2.5 s once drawn; with no seat chosen the run stops plainly
+  ("I couldn't choose a seat… Nothing was booked") and never presses Submit. **Not yet run live.**
+- **R43 — fixed (code, tests):** third live run, 29 December (date right, set by code): the seat page's
+  own "loading" stayed set for the whole 45 s and no seat was read, so the run stopped at the seat. Now a
+  seat is also found as a person sees it (a drawn seat the website made pressable, the red one its
+  recommended), "loading" is believed for 6 s a coach at most, and if no seat can be chosen by code the
+  seat picture is handed to the person ("Tap a free seat"), with the website's "Choose the passenger"
+  pressed by code after. What the page held is logged when code cannot choose. **Not yet run live.**

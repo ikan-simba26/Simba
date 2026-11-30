@@ -228,6 +228,11 @@ class Person(ScriptedConnection):
         wanted = (message_type,) if isinstance(message_type, str) else message_type
         if "handover.done" in wanted:
             self.handovers.append(self.of("handover")[-1])
+            if self.handovers[-1].get("sentence") == voice.RAIL_PICK_SEAT:
+                # Handed the seat picture: they tap a seat (2026-11-30).
+                await self.page.evaluate("tapSeat()")
+                await self.page.wait_for_timeout(500)
+                return {"type": "handover.done", "payload": {"action": "done"}}
             await self.page.fill("#cardNumber", "4242424242424242")
             await self.page.fill("#expiry", "12/34")
             await self.page.fill("#cvv", "123")
@@ -247,7 +252,15 @@ class Person(ScriptedConnection):
                 "payload": {"step_index": step_index, "action_id": pick, "input_values": {}}}
 
 
-def book(last: str):
+#: The seat page as code cannot read it (2026-11-30, live): no seat marked
+#: pressable, so the seat picture is the person's, who taps 03B.
+SEAT_PAGE_UNREAD = SEAT_PAGE.replace('style="cursor: pointer"', '').replace(
+    "function confirmSeat() {",
+    "function tapSeat() { setTimeout(() => { vm.picked = '2@03B'; vm.dialogVisible = true; "
+    "document.getElementById('dialog').hidden = false; }, 300); } function confirmSeat() {")
+
+
+def book(last: str, seat_page: str = SEAT_PAGE):
     model = Model()
 
     async def inner():
@@ -259,12 +272,17 @@ def book(last: str):
             async def serve(route):
                 url = route.request.url.split("?")[0]
                 body = PAGES.get(url) or PAGES.get(url.rstrip("/"))
+                if url.rstrip("/") == SEAT:
+                    body = seat_page
                 if body is None:
                     await route.fulfill(status=404, body="")
                 else:
                     await route.fulfill(status=200, content_type="text/html", body=body)
 
             await context.route("https://**/*", serve)
+            # Signed in, as a booking past the class is (2026-11-30: a booking
+            # not signed in starts on the website's sign-in).
+            await context.add_cookies([{"name": "Sale-Token", "value": "kept", "url": SITE}])
             page = await context.new_page()
             person.page = page
             try:
@@ -335,3 +353,14 @@ def test_pay_now_ends_with_my_orders_own_word():
     end = person.sent[-1]
     assert end[0] == "task.completed", end
     assert "Paid" in json.dumps(end[1]), end
+
+
+def test_a_seat_code_cannot_read_is_handed_to_the_person_and_the_booking_goes_on():
+    """Live 2026-11-30: no seat could be read by code, and handing the seat
+    picture over crashed (a help-me kind the contract does not carry)."""
+    person, model, seen = book("dont", seat_page=SEAT_PAGE_UNREAD)
+    seat_handovers = [h for h in person.handovers if h.get("sentence") == voice.RAIL_PICK_SEAT]
+    assert len(seat_handovers) == 1 and seat_handovers[0]["kind"] == "other", person.handovers
+    assert seen["submitted"] == "1", seen
+    finals = [s for s in person.of("step.presented") if s.get("final")]
+    assert any("03B" in str(f) for f in finals), "the seat tapped is said on the final screen"

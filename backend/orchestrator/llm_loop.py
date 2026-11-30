@@ -15,6 +15,7 @@ task's success condition rather than by the model claiming to be finished.
 """
 
 import asyncio
+import datetime
 import logging
 import re
 from collections import Counter
@@ -1874,6 +1875,9 @@ class OpenGoalPlanner(LLMPlanner):
         self._rail_class_asked = False
         self._rail_class_done: str | None = None
         self._rail_confirms = 0
+        #: A booking asks the website first whether the person is signed in
+        #: (2026-11-30, Raham: sign in first, then the search, once).
+        self._rail_sign_in_asked = False
         # An unpaid order in the way (2026-11-29): None, "open" (its list is
         # being opened), "asked", "cancel" (the person said to); at most once.
         self._rail_unpaid: str | None = None
@@ -2647,6 +2651,9 @@ class OpenGoalPlanner(LLMPlanner):
                         setback: str | None) -> Move | None:
         if self.answer is not None:
             return None  # done: the loop closes with the answer
+        first = await self._rail_sign_in_first()
+        if first is not None:
+            return first
         elements = without_widgets(elements)
         self._note(setback)
         # Whether the last press put something on top of the page that was
@@ -2686,6 +2693,7 @@ class OpenGoalPlanner(LLMPlanner):
                                        *await site_messages(self.page)]))[:3]
         if self.page is not None and rail_checkout.on_railways(self.page.url):
             rail_checkout.watch_buy_check(self.page)
+            rail_checkout.watch_site_errors(self.page)
             if rail_checkout.has_unpaid_order(self.page):
                 # One unpaid order at a time (2026-11-29, live: "E0109"): the
                 # class dialog's Confirm does nothing, silently, until it is
@@ -2704,9 +2712,28 @@ class OpenGoalPlanner(LLMPlanner):
                 self.stuck_reason = voice.rail_unpaid_order(
                     *await rail_checkout.order_rules(self.page))
                 return None
+            if rail_checkout.signed_out(self.page) and self._doing():
+                # Not signed in (2026-11-30, live: "authentication failed"). The
+                # class was taken; the website needs the person signed in first.
+                # Pressing Confirm again does not change it: the sign-in does.
+                # Its sign-in page is opened by SIMBA with the way back to this
+                # page: the site's own Re-login goes to its home page, and the
+                # search had to be made again (2026-11-30, live).
+                log.info("AI planner: Railways refuses a booking: not signed in")
+                self._rail_confirms = 0
+                return Move(instruction=voice.RAIL_SIGN_IN_AGAIN, detail="",
+                            operations=[Operation("open", Target("page", voice.RAIL_SIGN_IN_AGAIN),
+                                                  value=rail_checkout.login_url(self.page.url))],
+                            expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
+                            safe=True, doing=voice.RAIL_SIGN_IN_AGAIN, kind="read")
             unpaid = await self._rail_unpaid_step()
             if unpaid is not None or self.stuck_reason is not None:
                 return unpaid
+        if self.page is not None and rail_checkout.on_railways(self.page.url):
+            stop = await self._rail_date()
+            if stop is not None:
+                self.stuck_reason = stop
+                return None
         if (self.page is not None and rail_checkout.on_railways(self.page.url)
                 and any(rail_checkout.NO_TRAINS_WORDS.search(text) for text in said)):
             # The website's own "No Train Information" after a search: the
@@ -3786,6 +3813,47 @@ class OpenGoalPlanner(LLMPlanner):
         return Move(instruction=voice.PAY_HOW, detail=voice.rail_pay_detail(shown.time),
                     operations=[], expect=Expectation(), fields=[], actions=actions,
                     question=True, kind="choose")
+
+    async def _rail_date(self) -> str | None:
+        """The goal's day of travel in Pakistan Railways' date picker, set by
+        code on every page that shows it and holds another day (2026-11-30,
+        live: the model pressed "29" for 8 December in a calendar of bare
+        numbers). Before the model's move, so a wrong press is put right before
+        a search. The stop to say when the website does not sell that day."""
+        wanted = contract.intent_of(self._task.goal or "", kind="travel").wanted.get("date")
+        if not wanted or self.page is None:
+            return None
+        done = await rail_checkout.set_date(self.page, wanted)
+        if not done.found:
+            return None
+        day = datetime.date.fromisoformat(wanted)
+        said = f"{day.day} {day.strftime('%B %Y')}"
+        if not done.open:
+            log.info("AI planner: Railways does not sell tickets for the goal's day")
+            return voice.rail_date_not_open(said)
+        if done.changed:
+            log.info("AI planner: Railways' date set by code (shown %s)", done.shown or "-")
+        return None
+
+    async def _rail_sign_in_first(self) -> Move | None:
+        """A Pakistan Railways booking starts with the person signed in
+        (2026-11-30, Raham, after a live run chose the train, met the sign-in
+        at the class's Confirm, and after it had to choose the stations again).
+        Asked of the website once, before the first move: not signed in, its
+        own sign-in page opens, which the loop hands to the person, and which
+        brings them back to the ticket page. A look-up never asks."""
+        if (self._rail_sign_in_asked or self.page is None or not self._doing()
+                or not rail_checkout.on_railways(self.page.url)):
+            return None
+        self._rail_sign_in_asked = True
+        if await rail_checkout.signed_in(self.page) is not False:
+            return None  # signed in, or the website will not say: go on
+        log.info("AI planner: a Railways booking, not signed in: its sign-in first")
+        return Move(instruction=voice.RAIL_SIGN_IN_OPENING, detail="",
+                    operations=[Operation("open", Target("page", voice.RAIL_SIGN_IN_OPENING),
+                                          value=rail_checkout.login_url(self.page.url))],
+                    expect=Expectation(), fields=[], actions=voice.actions(voice.GO_AHEAD),
+                    safe=True, doing=voice.RAIL_SIGN_IN_OPENING, kind="read")
 
     async def _rail_unpaid_step(self) -> Move | None:
         """The unpaid order in the way of a booking (2026-11-29): its list

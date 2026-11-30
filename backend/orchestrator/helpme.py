@@ -109,6 +109,10 @@ class Target:
                 if length < need:
                     return False
             return True
+        if self.kind == "seat":
+            from backend.orchestrator.rail_checkout import seats
+            state = await seats(page)
+            return state is not None and (state.dialog or state.unseated == 0)
         return not await self.present()
 
 
@@ -159,6 +163,17 @@ async def find(page: Page, kind: str) -> Target:
             except PlaywrightError:
                 continue
         return Target("code")
+    if kind == "seat":
+        # The seat picture with its coaches (2026-11-30): the person taps a
+        # free seat. Done once the website asks whose seat it is, or has one.
+        from backend.orchestrator.rail_checkout import SEAT_PART
+        found = page.locator(SEAT_PART)
+        try:
+            if await found.count() and await found.last.is_visible(timeout=500):
+                return Target("seat", locator=found.last)
+        except PlaywrightError:
+            pass
+        return Target("seat")
     if kind == "signin":
         found = page.locator(SIGN_IN_BLOCK)
         try:

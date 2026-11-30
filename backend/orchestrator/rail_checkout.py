@@ -92,6 +92,48 @@ def watch_buy_check(page: Page) -> None:
     page.on("response", on_response)
 
 
+#: The website's own failures on its pages, for the log (2026-11-30, live: the
+#: seat page drew no seat picture, and nothing said why). Its script errors,
+#: and its seat, coach and picture requests that failed: address path and code
+#: only, never a reply's body.
+_SEAT_REQUESTS = re.compile(r"(seat|coach|ticket/model|lockseat)", re.IGNORECASE)
+_errors_watched: "weakref.WeakSet[Page]" = weakref.WeakSet()
+
+
+def watch_site_errors(page: Page) -> None:
+    if page in _errors_watched:
+        return
+    _errors_watched.add(page)
+
+    def on_error(error) -> None:
+        if on_railways(page.url):
+            log.info("railways: the website's own script failed on %s: %.160s",
+                     urlsplit(page.url).path, str(error))
+
+    async def on_response(response) -> None:
+        url = response.url
+        if not on_railways(url) or not _SEAT_REQUESTS.search(urlsplit(url).path):
+            return
+        code: object = response.status
+        if response.status < 400 and "json" in (response.headers.get("content-type") or ""):
+            try:
+                body = await response.json()
+                code = body.get("code") if isinstance(body, dict) else code
+            except Exception:  # noqa: BLE001 - a reply that is not JSON says nothing
+                return
+        if code not in (200, "200"):
+            log.info("railways: the website refused %s (%s)", urlsplit(url).path[:80], code)
+
+    async def on_failed(request) -> None:
+        if on_railways(request.url) and _SEAT_REQUESTS.search(urlsplit(request.url).path):
+            log.info("railways: a request did not arrive: %s (%s)",
+                     urlsplit(request.url).path[:80], request.failure)
+
+    page.on("pageerror", on_error)
+    page.on("response", on_response)
+    page.on("requestfailed", on_failed)
+
+
 def buy_refused(page: Page) -> str | None:
     """The website's last refusal of a booking check, if it refused."""
     state = _buy_checks.get(page)
@@ -106,6 +148,149 @@ def has_unpaid_order(page: Page) -> bool:
         return False
     _buy_checks[page]["refused"] = None
     return True
+
+
+#: The website's booking check refused because the person is not signed in
+#: (2026-11-30, live: its own sign-in had lapsed while the page still looked
+#: signed in, and the check answered "...认证失败，无法访问..." - "authentication
+#: failed, cannot access"). The dialog then does nothing, with no message.
+SIGNED_OUT = re.compile(r"认证失败|未登录|请登录|unauthori[sz]ed|not (logged|signed) in|"
+                        r"authenticat|log ?in", re.IGNORECASE)
+
+
+def signed_out(page: Page) -> bool:
+    """Whether the website refused a booking because the person is not signed
+    in. Said once, like `has_unpaid_order`: the refusal is then forgotten."""
+    refused = buy_refused(page) or ""
+    if UNPAID_ORDER_CODE in refused or not SIGNED_OUT.search(refused):
+        return False
+    _buy_checks[page]["refused"] = None
+    return True
+
+
+#: The website's sign-in (2026-11-30, read from its code): its token is the
+#: "Sale-Token" cookie, sent as "Bearer"; its own "who am I" says code 200 only
+#: while the sign-in holds. Its login page goes, once signed in, to `redirect`.
+LOGIN_URL = "https://www.pakrailways.gov.pk/login"
+USER_INFO_URL = "https://isapi.pakrailways.gov.pk/v1/profile/getUserInfo"
+SIGNED_IN_JS = """async (url) => {
+  const m = document.cookie.match(/(?:^|; )Sale-Token=([^;]*)/);
+  if (!m || !m[1]) return false;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 8000);
+  try {
+    const r = await fetch(url, {headers: {Authorization: 'Bearer ' + decodeURIComponent(m[1])},
+                                signal: stop.signal});
+    const j = await r.json();
+    return j && j.code === 200;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}"""
+
+
+async def signed_in(page: Page) -> bool | None:
+    """Whether the person is signed in to the website, asked of the website
+    itself (2026-11-30, live: its page looked signed in while its sign-in had
+    lapsed). None when it will not say: then nothing is assumed either way."""
+    try:
+        said = await page.evaluate(SIGNED_IN_JS, USER_INFO_URL)
+    except Exception:  # noqa: BLE001 - a page that will not say is not known
+        return None
+    return said if isinstance(said, bool) else None
+
+
+def login_url(back_to: str | None) -> str:
+    """The website's sign-in, coming back to this page of it once signed in
+    (its own `redirect`, as its route guard writes it). The ticket page when
+    the page is not one of its own."""
+    path = urlsplit(back_to or "").path if on_railways(back_to) else ""
+    if not path or path.rstrip("/") in ("", "/login"):
+        path = "/buy"
+    return f"{LOGIN_URL}?redirect={path}"
+
+
+#: The day of travel, set through the website's own date picker (2026-11-30,
+#: live: the model pressed a "29" in a calendar of bare numbers for "8
+#: December"; Element's calendar also shows the ends of the months around it).
+#: The picker's own format (`value-format`, which differs between the site's
+#: pages) and its own rule for which days can be chosen (`disabledDate`).
+SET_DATE_JS = r"""
+(iso) => {
+  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const editors = [...document.querySelectorAll('.el-date-editor')].filter(shown);
+  for (const el of editors) {
+    let v = el.__vue__;
+    while (v && !(v.$props && 'valueFormat' in v.$props && 'pickerOptions' in v.$props)) v = v.$parent;
+    if (!v) continue;
+    const [y, m, d] = iso.split('-').map(Number);
+    const day = new Date(y, m - 1, d);
+    const opts = v.pickerOptions || {};
+    if (typeof opts.disabledDate === 'function' && opts.disabledDate(day)) {
+      return {found: true, open: false};
+    }
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = v.valueFormat || 'yyyy-MM-dd';
+    const value = fmt.replace('yyyy', String(y)).replace('MM', pad(m)).replace('dd', pad(d))
+                     .replace('HH', '00').replace('mm', '00').replace('ss', '00');
+    const before = String(v.value || '');
+    if (before.slice(0, 10) !== iso) {
+      v.$emit('input', value);
+      v.$emit('change', value);
+    }
+    return {found: true, open: true, changed: before.slice(0, 10) !== iso};
+  }
+  return {found: false};
+}
+"""
+SHOWN_DATE_JS = r"""
+() => {
+  const shown = e => e.getClientRects().length > 0;
+  const box = [...document.querySelectorAll('.el-date-editor input')].find(shown);
+  return box ? box.value : null;
+}
+"""
+
+
+@dataclass(frozen=True)
+class DateSet:
+    found: bool  # the page has the website's date picker
+    open: bool = True  # the website sells tickets for that day
+    changed: bool = False  # it held another day, and now holds this one
+    shown: str = ""  # the day as the box now shows it (dd-mm-yyyy)
+
+
+#: The pages whose date picker is the day of travel: the ticket search and the
+#: timetable. Never the order lists, whose date boxes filter what is listed.
+TRAVEL_DATE_PATHS = ("", "/buy", "/train", "/home")
+
+
+async def set_date(page: Page, iso: str) -> DateSet:
+    """The day of travel (`yyyy-mm-dd`) set in the page's date picker, as a
+    press on that day sets it, and read back from the box."""
+    path = (urlsplit(page.url or "").path or "").rstrip("/").lower()
+    if on_railways(page.url) and path not in TRAVEL_DATE_PATHS:
+        return DateSet(found=False)
+    try:
+        got = await page.evaluate(SET_DATE_JS, iso)
+    except PlaywrightError:
+        return DateSet(found=False)
+    if not got or not got.get("found"):
+        return DateSet(found=False)
+    if not got.get("open"):
+        return DateSet(found=True, open=False)
+    shown = ""
+    for _ in range(6):
+        await asyncio.sleep(0.25)
+        try:
+            shown = await page.evaluate(SHOWN_DATE_JS) or ""
+        except PlaywrightError:
+            shown = ""
+        if shown:
+            break
+    return DateSet(found=True, open=True, changed=bool(got.get("changed")), shown=shown)
 
 
 #: A goal that says the person is in the forces: then the Rank is theirs to choose.
@@ -416,10 +601,36 @@ SEATS_JS = r"""
     if (el.getClientRects().length === 0) continue;
     free.push({id, seat: String(s.elementId).split('#')[1] || '', recommended: !!s.isRecommended});
   }
+  if (!free.length) {
+    // As a person sees them (2026-11-30, live: none read from the website's
+    // list on an economy coach): a seat drawn in the coach shown that the
+    // website made pressable, its box first; red is its recommended one.
+    // One entry a seat: its box (the id with "@", which the website colours)
+    // when there is one, else its label; red on any part is recommended.
+    const byKey = new Map();
+    const areas = [...document.querySelectorAll('[id^="trainArea"]')]
+      .filter(a => a.getClientRects().length > 0);
+    for (const area of areas) {
+      for (const el of area.querySelectorAll('[style*="pointer"][id]')) {
+        if (el.getClientRects().length === 0) continue;
+        const key = el.id.replace('@', '#').split('%')[0];
+        const red = (el.getAttribute('fill') || '').toLowerCase() === '#fc543b';
+        const had = byKey.get(key);
+        if (!had) {
+          byKey.set(key, {id: el.id, seat: key.split('#')[1] || '', recommended: red});
+        } else {
+          if (el.id.includes('@') && !had.id.includes('@')) had.id = el.id;
+          had.recommended = had.recommended || red;
+        }
+      }
+    }
+    free.push(...byKey.values());
+  }
   const coaches = [...document.querySelectorAll('.navSeat .el-tabs__item')].map(t => ({
     id: t.id, active: t.classList.contains('is-active'),
     vacant: Number(((t.textContent || '').match(/Vacant\s*:\s*(\d+)/i) || [0, 0])[1])}));
-  return {rows, free, coaches, dialog: !!v.dialogVisible,
+  const drawn = document.querySelectorAll('[id^="trainArea"] svg').length;
+  return {rows, free, coaches, dialog: !!v.dialogVisible, loading: !!v.loaded, drawn,
           submit: !!sub && !sub.disabled && !sub.classList.contains('is-disabled')};
 }
 """
@@ -432,6 +643,11 @@ class Seats:
     coaches: list[dict]
     dialog: bool
     submit: bool
+    #: The coach's seat picture is still being fetched (the website's own
+    #: `loaded`, 2026-11-30): its seats are not there to be seen yet.
+    loading: bool = False
+    #: How many seat pictures the page holds: 0 is nothing drawn at all.
+    drawn: int = 0
 
     @property
     def unseated(self) -> int:
@@ -450,7 +666,41 @@ async def seats(page: Page) -> Seats | None:
     if not got:
         return None
     return Seats(rows=got["rows"], free=got["free"], coaches=got["coaches"],
-                 dialog=bool(got["dialog"]), submit=bool(got["submit"]))
+                 dialog=bool(got["dialog"]), submit=bool(got["submit"]),
+                 loading=bool(got.get("loading")), drawn=int(got.get("drawn") or 0))
+
+
+#: What the seat page held, for the log when no seat could be chosen: counts
+#: and names of the website's own parts only, nothing of the person's.
+SEAT_PAGE_SEEN_JS = r"""
+() => {
+  const sub = document.querySelector('#sub');
+  let v = sub && sub.__vue__;
+  while (v && !(v.$data && 'nameArr' in v.$data && 'capacityList' in v.$data)) v = v.$parent;
+  const areas = [...document.querySelectorAll('[id^="trainArea"]')];
+  return {
+    component: !!v, loaded: v ? String(v.loaded) : '-',
+    listed: v ? (v.capacityList || []).length : -1,
+    areas: areas.length, areasShown: areas.filter(a => a.getClientRects().length > 0).length,
+    svgs: document.querySelectorAll('[id^="trainArea"] svg').length,
+    pressable: document.querySelectorAll('[id^="trainArea"] [style*="pointer"]').length,
+    pressableAnywhere: document.querySelectorAll('svg [style*="pointer"]').length,
+    coaches: document.querySelectorAll('.navSeat .el-tabs__item').length,
+  };
+}
+"""
+
+
+async def seat_page_seen(page: Page) -> str:
+    try:
+        return str(await page.evaluate(SEAT_PAGE_SEEN_JS))
+    except PlaywrightError as error:
+        return f"unreadable ({str(error)[:60]})"
+
+
+#: The seat picture and its coaches, the part handed to the person when no
+#: seat could be chosen by code: the innermost block holding both.
+SEAT_PART = 'div:has(.navSeat):has([id^="trainArea"])'
 
 
 async def _click(page: Page, selector: str) -> bool:
@@ -477,7 +727,16 @@ async def _click(page: Page, selector: str) -> bool:
         return False
 
 
-async def choose_seats(page: Page, wait_s: float = 12.0) -> Seats | None:
+#: How long the website's "loading" is believed for one coach (2026-11-30,
+#: live: it stayed set for 45 s while the page was there).
+COACH_LOADING_MOST_S = 6.0
+#: How long a coach's drawn seat picture is looked at before the next coach
+#: (2026-11-30, live: each coach's picture is fetched from the website's server
+#: when it opens, and at about a second each nine coaches went by unseen).
+COACH_LOOK_S = 2.5
+
+
+async def choose_seats(page: Page, wait_s: float = 45.0) -> Seats | None:
     """A seat for every passenger without one: the website's recommended
     seat first, else any free one, in the coach shown, else the next coach
     with seats free. Each click is confirmed in the website's own "Choose the
@@ -487,6 +746,9 @@ async def choose_seats(page: Page, wait_s: float = 12.0) -> Seats | None:
     tried_coaches: set[str] = set()
     loop = asyncio.get_running_loop()
     deadline = loop.time() + wait_s
+    drawn_at: float | None = None  # when the coach shown finished drawing
+    opened_at = loop.time()  # when the coach shown was opened
+    reloaded = False  # the page reloaded once when it drew no seat picture
     state = await seats(page)
     while state is not None and loop.time() < deadline:
         if state.unseated == 0:
@@ -508,19 +770,50 @@ async def choose_seats(page: Page, wait_s: float = 12.0) -> Seats | None:
                 return None
             # The website waits 300 ms before it opens "Choose the passenger".
             await asyncio.sleep(0.8)
+        elif state.loading and loop.time() - opened_at < COACH_LOADING_MOST_S:
+            # The coach's seat picture is still coming from the website.
+            drawn_at = None
+            await asyncio.sleep(0.5)
         else:
-            # The seat picture may still be coming; else another coach.
-            active = next((c["id"] for c in state.coaches if c["active"]), "")
-            tried_coaches.add(active)
-            other = next((c for c in state.coaches if c["vacant"] > 0
-                          and c["id"] not in tried_coaches and not c["active"]), None)
-            if other is not None and loop.time() > deadline - wait_s + 3:
-                log.info("railways: no free seat shown, another coach")
+            # Drawn: looked at for a moment (seats are marked as it draws),
+            # then, with no free seat in it, the next coach with seats vacant.
+            now = loop.time()
+            drawn_at = drawn_at if drawn_at is not None else now
+            active = next((c for c in state.coaches if c["active"]), None)
+            empty = active is not None and active["vacant"] == 0
+            if not empty and now - drawn_at < COACH_LOOK_S:
+                await asyncio.sleep(0.5)
+            elif state.drawn == 0 and not reloaded:
+                # No seat picture at all, not an empty coach: the page loaded
+                # again once, as a person would (the website's own code does).
+                reloaded = True
+                log.info("railways: the seat page drew no seat picture; loading it again")
+                try:
+                    await page.reload(wait_until="domcontentloaded", timeout=20_000)
+                except PlaywrightError:
+                    pass
+                await asyncio.sleep(1.5)
+                drawn_at, opened_at = None, loop.time()
+                tried_coaches.clear()
+                deadline = max(deadline, loop.time() + 20)
+            else:
+                if active is not None:
+                    tried_coaches.add(active["id"])
+                other = next((c for c in state.coaches if c["vacant"] > 0
+                              and c["id"] not in tried_coaches and not c["active"]), None)
+                if other is None:
+                    log.info("railways: no coach left with a free seat shown (%d looked at)",
+                             len(tried_coaches))
+                    break
+                log.info("railways: no free seat shown in %s, %s next",
+                         active["id"] if active else "the coach", other["id"])
                 tried_coaches.add(other["id"])
                 await _click(page, f'[id="{other["id"]}"]')
-            await asyncio.sleep(1.0)
+                drawn_at = None
+                opened_at = loop.time()
+                await asyncio.sleep(0.8)
         state = await seats(page)
-    log.info("railways: seats not chosen by code")
+    log.info("railways: seats not chosen by code; the page: %s", await seat_page_seen(page))
     return None
 
 

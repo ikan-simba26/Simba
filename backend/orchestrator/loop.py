@@ -128,6 +128,10 @@ LIST_TIMEOUT_S = 15.0
 ACTION_TIMEOUT_MS = 10_000
 
 
+#: The help-me kinds the contract carries (`shared/schema.py`, HandOver.kind).
+HANDOVER_KINDS = ("captcha", "code", "card", "signin", "other")
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """Enough of the page's state to tell whether an action changed it.
@@ -2334,9 +2338,13 @@ class _Run:
                  "" if target.has_part else ", no part found: the whole page")
         await self.set_state("waiting")
 
+        # The overlay knows these kinds (CONTRACT.md); any other part of a page
+        # (the seat picture, 2026-11-30) is sent as "other", with its sentence.
+        shown_kind = kind if kind in HANDOVER_KINDS else "other"
+
         async def show(idle: bool) -> None:
             await self.connection.send("handover", HandOver(
-                reason=reason, sentence=sentence, site=site, kind=kind, idle=idle))
+                reason=reason, sentence=sentence, site=site, kind=shown_kind, idle=idle))
 
         await show(False)
         started = time.monotonic()
@@ -3464,7 +3472,23 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
                                     kind="choose", doing=voice.RAIL_CHOOSING_SEAT),
                                findings=[], coming=[])
                 chosen = await rail_checkout.choose_seats(page)
-                if chosen is not None and chosen.said():
+                if chosen is None or chosen.unseated:
+                    # Not chosen by code: the seat picture is the person's, as a
+                    # sign-in is (2026-11-30, live). The website's "Choose the
+                    # passenger" that follows their tap is pressed by code.
+                    handed = await run.hand_over("check", voice.RAIL_PICK_SEAT, kind="seat")
+                    if handed != "done":
+                        await connection.send("task.failed", TaskFailed(
+                            reason=voice.handed_back(handed), recoverable=True))
+                        return
+                    chosen = await rail_checkout.choose_seats(page, wait_s=10)
+                if chosen is None or chosen.unseated:
+                    # No order without a seat (2026-11-30, live: "Submit orders"
+                    # pressed with none chosen did nothing, and the run could
+                    # not say whether it went through).
+                    await run.give_up(voice.RAIL_NO_SEAT)
+                    return
+                if chosen.said():
                     run.facts[:] = [f for f in run.facts if f.label != voice.FACT_SEAT]
                     run.facts.append(Detail(label=voice.FACT_SEAT, value=chosen.said()))
                 continue
