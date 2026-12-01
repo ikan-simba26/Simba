@@ -57,23 +57,32 @@ out.append(cover_line(F.TITLE, 56, bold=True, after=120))
 out.append(cover_line(F.SUBTITLE, 30, after=200))
 out += [E(1)] + [E(i) for i in range(2, 8)]
 out.append(set_text(E(8), "&lt;Advisor Name&gt;", F.ADVISOR))
-# No secondary advisor on this project: the template's second advisor line is dropped.
+out.append(set_text(E(9), "&lt;Advisor Name&gt;", F.SECOND_ADVISOR))
 out += [E(10), E(11), E(12), E(13)]
 
 
-def cell(t, w, bold=False):
+def cell(t, w, bold=False, jc="left"):
     b = "<w:b/>" if bold else ""
     return (f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20" '
-            f'w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr>{TNR}{b}<w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>'
+            f'w:line="240" w:lineRule="auto"/><w:jc w:val="{jc}"/></w:pPr><w:r><w:rPr>{TNR}{b}'
+            f'<w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>'
             f'<w:t xml:space="preserve">{esc(t)}</w:t></w:r></w:p></w:tc>')
 
 
+REG_W, NAME_W = 1800, 2400
 rows = [("Student Reg#", "Student Name", True)] + [(r, n, False) for r, n in F.TEAM]
-out.append('<w:tbl><w:tblPr><w:tblW w:w="5200" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="nil"/>'
+out.append('<w:tbl><w:tblPr><w:tblW w:w="3800" w:type="dxa"/><w:jc w:val="center"/>'
+           '<w:tblInd w:w="0" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/>'
            '<w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>'
-           '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="3200"/></w:tblGrid>'
-           + "".join(f"<w:tr>{cell(a, 2000, b)}{cell(c, 3200, b)}</w:tr>" for a, c, b in rows) + "</w:tbl>")
-out += [E(i) for i in range(18, 28)]
+           '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="60" w:type="dxa"/>'
+           '<w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+           f'<w:tblGrid><w:gridCol w:w="{REG_W}"/><w:gridCol w:w="{NAME_W}"/></w:tblGrid>'
+           + "".join(f"<w:tr>{cell(a, REG_W, b, jc='right')}{cell(c, NAME_W, b, jc='left')}</w:tr>"
+                     for a, c, b in rows) + "</w:tbl>")
+out += [E(i) for i in range(20, 28)]
+# The date the report is submitted, under the college (the advisor's review of
+# 1 December: "missing date/session").
+out.append(cover_line(F.SUBMITTED, 28, after=0))
 p28 = E(28).replace("Topic of Project ", esc(f"{F.TITLE}: {F.SUBTITLE}"))
 p28 = p28.replace('<w:sz w:val="56"/>', '<w:sz w:val="40"/>')
 out.append(p28)
@@ -107,10 +116,10 @@ out.append(E(76))
 # that the entry still reaches the table of contents.
 fm.parts = []
 fm.p(F.CONTRIB_INTRO)
-engine.BODY_W = 9360
+engine.BODY_W = 9029
 fm.table(["Member", "Module owned", "What they designed, built and reviewed", "Where in this report"],
          [list(r) for r in F.CONTRIB], [14, 15, 56, 15], size=19)
-engine.BODY_W = 9936
+engine.BODY_W = 9029
 out.append(E(74).replace("<w:t>Acknowledgement</w:t>", "<w:t>Division of Work</w:t>"))
 out += fm.parts
 out.append(E(76))
@@ -126,9 +135,9 @@ out.append(TOC)
 out.append(E(167))
 # revision history table, front-matter width
 fm.parts = []
-engine.BODY_W = 9360
+engine.BODY_W = 9029
 fm.table(["Name", "Date", "Reason For Changes", "Version"], [list(r) for r in F.REVISIONS], [30, 18, 40, 12], size=20)
-engine.BODY_W = 9936
+engine.BODY_W = 9029
 out += fm.parts
 out += [E(169), E(170), E(171)]
 
@@ -176,6 +185,12 @@ if 'Extension="png"' not in ct:
 for ns, uri in (("wp", "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"),
                 ("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")):
     assert f'xmlns:{ns}="' in doc, ns
+A4 = '<w:pgSz w:w="11909" w:h="16834" w:code="9"/>'
+MARGINS = ('<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
+           'w:header="720" w:footer="720" w:gutter="0"/>')
+doc = re.sub(r"<w:pgSz[^/]*/>", A4, doc)
+doc = re.sub(r"<w:pgMar[^/]*/>", MARGINS, doc)
+assert doc.count("<w:pgSz") == doc.count("<w:pgMar") >= 4, "a section lost its page setup"
 (WORK / "word/document.xml").write_text(doc, encoding="utf8")
 
 # numbering: bullet list (90) and decimal lists

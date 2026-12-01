@@ -8431,3 +8431,44 @@ screen for every one of its 22 screens** since the welcome landed: its own build
 screens the report needs were added (the first-time setup, the plan read back, "Which one?", the
 final screen, and the help-me card step). *Flagged for Aly:* any before/after comparison made with
 that harness since the welcome landed compared two pictures of the welcome screen.
+
+## 2026-12-01 (later): the advisor's four formatting corrections to the title page
+
+Ms. Samia Asloob Qureshi's review of the submitted report: *Revision Required — minor formatting
+issues. "Secondary advisor's name missing on title page, missing alignment of student names on
+title page, missing date/session. Margins of document not aligned with the title page."* All four
+are fixed in `docs/report/src/build.py`, which is where the title page is assembled.
+
+**Margins: one page size for the whole document, the title page's own.** The department's template
+ships a title page on **A4** (11909 x 16834 twips) with 1-inch margins **and a 720-twip binding
+gutter**, in front of a body on **Letter** (12240 x 15840) with 0.8-inch margins and no gutter.
+Two paper sizes and two text blocks in one file, so the text moved sideways and the page changed
+shape when the first section ended — which is what the advisor saw. Every section is now A4,
+1-inch margins, no gutter, enforced by a regex over the assembled XML with an assertion that no
+section lost its page setup. Word reports all four sections as 595 x 842 pt with 72 pt margins.
+*Alternative:* put the title page on Letter to match the body, which would have left the document
+Letter in a country that prints A4. *Cost:* the text column narrows from 9936 to 9029 twips, so
+the body re-flowed; the report is 113 pages, as it was. `engine.figure` now clamps every figure to
+the text column's width, so no figure can overflow a narrower page — three figures asked for 6.4
+to 6.6 inches and are now drawn at 6.27.
+
+**The secondary advisor.** Raham says there is no second advisor; the advisor's review says the
+line is missing. Both are satisfied by putting the line back and saying so: **"Secondary Advisor:
+None (single-advisor project)"**. *Alternative:* a blank line or a row of underscores, which is
+what the review called missing in the first place; or a name, which would have meant inventing a
+person. It is one constant, `SECOND_ADVISOR` in `c_front.py`, if a name is ever assigned.
+
+**The student names.** The block was a two-column table 2000 and 3200 twips wide with both columns
+left-aligned, so the ink sat about half an inch left of the page's centre and read as two ragged
+columns. The columns are now 1800 and 2400, the numbers right-aligned and the names left-aligned
+against the column boundary, with the table centred and its cell margins set rather than
+inherited. The widths are not arbitrary: "Student Reg#" needs about 1600 twips at 14 pt and
+"M. Raham Wasim" about 1990, and at the first attempt (1500 and 2600) the **header wrapped onto
+two lines**, which Word's row positions showed as a 34 pt gap where the others were 18 pt. All
+four rows are now 18.1 pt apart, which is one line each.
+
+**The date.** "December 2026", centred under the college. Two of the template's blank spacer
+paragraphs came out to make room, because the first attempt pushed the date onto page 2 on its
+own. *Flagged:* the review says "date/session", and this adds the date only. The academic session
+(for example "2022-2026") is not written anywhere in the repository and is not something to guess
+on a title page; one line in `c_front.py` adds it if Raham gives the years.

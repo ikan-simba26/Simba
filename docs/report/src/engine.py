@@ -6,7 +6,7 @@ from xml.sax.saxutils import escape
 
 from PIL import Image
 
-BODY_W = 9936          # body section text width, twips (Letter, 0.8in margins)
+BODY_W = 9029          # body section text width, twips (A4, 1in margins, no gutter)
 EMU_PER_TWIP = 635
 
 
@@ -182,7 +182,7 @@ class Doc:
     def figure(self, path: str, title: str, width_in: float = 6.6, max_h_in: float = 8.4):
         im = Image.open(path)
         w, h = im.size
-        wi = width_in
+        wi = min(width_in, BODY_W / 1440)   # never wider than the text column
         hi = wi * h / w
         if hi > max_h_in:
             hi = max_h_in

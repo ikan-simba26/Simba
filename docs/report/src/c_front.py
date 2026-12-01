@@ -4,6 +4,12 @@ TITLE = "SIMBA"
 SUBTITLE = "Simplified Interface for Mindful Browsing Assistance"
 TEAM = [("261925943", "M. Raham Wasim"), ("261937062", "Nahail Irfan"), ("261910678", "Aly Mujtaba")]
 ADVISOR = "Ms. Samia Asloob Qureshi"
+# The department's title page carries both advisor lines. This project was
+# supervised by one advisor, so the second line says so rather than being
+# left off the page (the advisor's review of 1 December asked for it back).
+SECOND_ADVISOR = "None (single-advisor project)"
+# Printed under the college on the title page.
+SUBMITTED = "December 2026"
 
 ABSTRACT = [
     "Essential services in Pakistan have moved online. An electricity bill is checked on a distribution company's "
