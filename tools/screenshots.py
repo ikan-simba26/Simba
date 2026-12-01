@@ -142,6 +142,77 @@ SCREENS: list[tuple[str, object, list, list[str]]] = [
 ]
 
 
+
+# --- screens the FYP report needs, added 2026-12-01 (additive; nothing above
+# --- changes, so a before/after comparison still lines up).
+def _step(index, total, instruction, detail="", fields=(), actions=(),
+          findings=(), final=None, step_kind=None):
+    out = {"step_index": index, "step_total": total, "instruction": instruction,
+           "detail": detail, "fields": list(fields), "requires_confirmation": True,
+           "findings": list(findings), "actions": list(actions)}
+    if final is not None:
+        out["final"] = final
+    if step_kind is not None:
+        out["step_kind"] = step_kind
+    return out
+
+
+RAIL_GOAL = ("goal", "Book me a train from Lahore to Karachi on Friday")
+ORDER_GOAL = ("goal", "Order The Alchemist on Readings")
+# The card on the right of a final screen is the final screen: it shows what
+# has been read so far, so a scripted final screen has to have read something.
+RAIL_FOUND = [{"label": "Train", "value": "Karachi Express, 14DN", "values": ["Karachi Express, 14DN"]},
+              {"label": "Journey", "value": "Lahore Jn. to Karachi City", "values": ["Lahore Jn. to Karachi City"]},
+              {"label": "Date", "value": "Friday 27 November 2026", "values": ["Friday 27 November 2026"]},
+              {"label": "Class", "value": "Economy", "values": ["Economy"]},
+              {"label": "Total", "value": "Rs 3,250", "values": ["Rs 3,250"]}]
+RAIL_STARTED = [("task.started", {"goal": "Book me a train from Lahore to Karachi on Friday",
+                                  "estimated_steps": 4}),
+                ("state.changed", {"state": "thinking"})]
+
+
+def rail(*messages) -> list:
+    return [*RAIL_STARTED, *messages, ("state.changed", {"state": "waiting"})]
+
+
+YES_NO = [{"id": "confirm", "label": "Yes, go ahead", "kind": "primary"},
+          {"id": "cancel", "label": "No, stop", "kind": "secondary"}]
+READBACK = _step(1, 4, "Lahore Jn. to Karachi City, on Friday 27 November 2026.",
+                 "I'll look for trains on Pakistan Railways for that day. "
+                 "Nothing is booked yet.", actions=YES_NO, step_kind="confirm")
+WHICH_ONE = _step(2, 4, "Which one?",
+                  "These are the trains running that day.",
+                  actions=[{"id": "t1", "label": "Karachi Express, 14DN", "kind": "primary",
+                            "sub": "Departs 16:00 \u00b7 20 h 5 min \u00b7 Rs 3,250"},
+                           {"id": "t2", "label": "Pakistan Express, 38DN", "kind": "primary",
+                            "sub": "Departs 21:30 \u00b7 26 h 20 min \u00b7 Rs 2,870"},
+                           {"id": "t3", "label": "Green Line, 6DN", "kind": "primary",
+                            "sub": "Departs 06:30 \u00b7 18 h 40 min \u00b7 Rs 5,600"}],
+                  step_kind="choose")
+FINAL_STEP = _step(4, 4, "I'll book this ticket for Rs 3,250. Shall I?",
+                   "This is the last step. Nothing has been booked yet.",
+                   findings=RAIL_FOUND,
+                   actions=[{"id": "confirm", "label": "Do it", "kind": "primary"},
+                            {"id": "decline", "label": "Don't", "kind": "secondary"}],
+                   final=[{"label": "Train", "value": "Karachi Express, 14DN"},
+                          {"label": "Journey", "value": "Lahore Jn. to Karachi City"},
+                          {"label": "Date", "value": "Friday 27 November 2026"},
+                          {"label": "Class", "value": "Economy"},
+                          {"label": "Total", "value": "Rs 3,250"}])
+HANDOVER_CARD = ("handover", {"reason": "payment", "kind": "card",
+                              "sentence": "Enter your card details here.",
+                              "site": "readings.com.pk"})
+
+SCREENS += [
+    ("23-welcome-setup", "welcome", [], []),
+    ("24-plan-read-back", RAIL_GOAL, [*rail(("step.presented", READBACK)), HOLD], []),
+    ("25-which-one", RAIL_GOAL, [*rail(("step.presented", WHICH_ONE)), HOLD], []),
+    ("26-final-screen", RAIL_GOAL, [*rail(("step.presented", FINAL_STEP)), HOLD], []),
+    ("27-help-me-card", ORDER_GOAL,
+     [("task.started", {"goal": "Order The Alchemist on Readings", "estimated_steps": 5}),
+      ("state.changed", {"state": "thinking"}), HANDOVER_CARD, HOLD], []),
+]
+
 def preview_image(playwright) -> str:
     """A plain stand-in for the real site, as the trust panel would show it."""
     browser = playwright.chromium.launch()
@@ -240,7 +311,7 @@ def serve(directory: Path) -> str:
     return f"http://127.0.0.1:{server.server_address[1]}/index.html"
 
 
-def capture(label: str) -> Path:
+def capture(label: str, only: tuple[str, ...] = ()) -> Path:
     out = REPO / ".scratch" / "screenshots" / label
     built = REPO / ".scratch" / f"overlay-shots-{label}"
     build(built)
@@ -252,9 +323,13 @@ def capture(label: str) -> Path:
         for theme in ("light", "dark"):
             (out / theme).mkdir(parents=True, exist_ok=True)
             for name, start, script, before in SCREENS:
+                if only and name not in only:
+                    continue
                 context = browser.new_context(viewport={"width": 1280, "height": 800},
                                               color_scheme=theme)
                 page = context.new_page()
+                page.add_init_script(
+                    "window.__simbaWelcome = %s;" % ("true" if start == "welcome" else "false"))
                 backend.script = script
                 backend.history = ([
                     {"goal": "Register for CS-401", "site": "http://127.0.0.1:5000"},
@@ -301,4 +376,4 @@ def capture(label: str) -> Path:
 
 if __name__ == "__main__":
     label = sys.argv[1] if len(sys.argv) > 1 else "current"
-    print(f"wrote {capture(label)}")
+    print(f"wrote {capture(label, tuple(sys.argv[2:]))}")

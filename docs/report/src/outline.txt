@@ -1,0 +1,292 @@
+0 w:p Title FLD  | Style Guidelines for Final Year Project ReportsTitle of the Project
+1 w:p -  | Senior Project
+2 w:p -  | 
+3 w:p -  | 
+4 w:p -  | 
+5 w:p - DRAW  | 
+6 w:p -  | 
+7 w:p -  | 
+8 w:p -  | Primary Advisor: &lt;Advisor Name&gt;
+9 w:p -  | Secondary Advisor: &lt;Advisor Name&gt;
+10 w:p -  | 
+11 w:p -  | 
+12 w:p -  | 
+13 w:p -  | Presented by:
+14 w:p -  | Student Reg#Student Name
+15 w:p -  | 
+16 w:p -  | 
+17 w:p -  | 
+18 w:p -  | 
+19 w:p -  | 
+20 w:p -  | 
+21 w:p -  | 
+22 w:p -  | 
+23 w:p -  | 
+24 w:p -  | 
+25 w:p -  | Department of Computer Science
+26 w:p -  | 
+27 w:p -  | Forman Christian College (A Chartered University)
+28 w:p - BR  | Topic of Project 
+29 w:p -  | 
+30 w:p -  | 
+31 w:p -  | 
+32 w:p -  | 
+33 w:p -  | 
+34 w:p Caption  | By
+35 w:p Caption  | 
+36 w:p Caption  | 
+37 w:p Caption  | NAME(S) OF PARTICIPTANT(s)
+38 w:p Caption  | 
+39 w:p Caption  | 
+40 w:p Caption  | Project submitted to 
+41 w:p Caption  | 
+42 w:p Caption  | Department of Computer Science, 
+43 w:p Caption  | 
+44 w:p Caption  | Forman Christian College (A Chartered University), 
+45 w:p Caption  | 
+46 w:p Caption  | Lahore, Pakistan.
+47 w:p Caption  | 
+48 w:p Caption  | in partial fulfillment of the requirements for the degree of 
+49 w:p Caption  | 
+50 w:p Caption  | 
+51 w:p Caption  | 
+52 w:p Caption  | BACHELOR OF SCIENCE
+53 w:p Caption  | IN
+54 w:p Caption  | COMPUTER SCIENCE (Honors)
+55 w:p -  | 
+56 w:p -  | 
+57 w:p -  | 
+58 w:p -  | 
+59 w:p -  | 
+60 w:p -  | 
+61 w:p -  | 
+62 w:p -  | 
+63 w:tbl -  | Primary Project AdvisorSecondary Project AdvisorSenior Project Managem
+64 w:p -  | 
+65 w:p -  | 
+66 w:p -  | 
+67 w:p -  | 
+68 w:p -  | 
+69 w:p - SECT  | 
+70 w:p Heading1  | Abstract
+71 w:p -  | &lt;Despite the fact that an abstract is quite brief, it must do almos
+72 w:p -  | Motivation: Why do we care about the problem and the results? If the p
+73 w:p - BR  | 
+74 w:p Heading1  | Acknowledgement
+75 w:p -  | &lt;The acknowledgement comes here. Make sure it is not more than on p
+76 w:p - BR  | 
+77 w:p Heading1  | List of Figures
+78 w:p Title  | &lt;Provide a list of all figures in following format.
+79 w:p -  | Figure 1Figure 1 Title        page number
+80 w:p Title  | Note: In the document, Titles of the figures should be written under t
+81 w:p - BR  | 
+82 w:p Heading1  | List of Tables
+83 w:p Title  | Provide a list of all tables in following format.
+84 w:p -  | Table 1Table 1 title          page number
+85 w:p Title  | Note: Every table must bear a title and table number which should be w
+86 w:p -  | 
+87 w:p -  | 
+88 w:p -  | 
+89 w:p -  | 
+90 w:p -  | 
+91 w:p -  | 
+92 w:p -  | 
+93 w:p -  | 
+94 w:p -  | 
+95 w:p -  | 
+96 w:p -  | 
+97 w:p -  | 
+98 w:p -  | 
+99 w:p -  | 
+100 w:p -  | 
+101 w:p -  | 
+102 w:p -  | 
+103 w:p -  | 
+104 w:p -  | 
+105 w:p -  | 
+106 w:p -  | 
+107 w:p -  | 
+108 w:p -  | 
+109 w:p -  | 
+110 w:p -  | 
+111 w:p -  | 
+112 w:p -  | 
+113 w:p -  | 
+114 w:p -  | 
+115 w:p -  | 
+116 w:p -  | 
+117 w:p -  | 
+118 w:p -  | 
+119 w:p -  | 
+120 w:p -  | 
+121 w:p -  | 
+122 w:p -  | 
+123 w:p -  | 
+124 w:p - SECT  | 
+125 w:p TOC1  | Table of contents
+126 w:p TOC1 FLD  | Abstracti
+127 w:p TOC1 FLD  | Acknowledgementii
+128 w:p TOC1 FLD  | List of Figuresiii
+129 w:p TOC1 FLD  | List of Tablesiv
+130 w:p TOC1 FLD  | Chapter 1.Introduction1
+131 w:p TOC2 FLD  | 1.1Introduction1
+132 w:p TOC2 FLD  | 1.2Objectives1
+133 w:p TOC2 FLD  | 1.3Problem Statement1
+134 w:p TOC2 FLD  | 1.4Scope1
+135 w:p TOC1 FLD  | Chapter 2.Requirements Analysis2
+136 w:p TOC2 FLD  | 2.1Literature Review2
+137 w:p TOC2 FLD  | 2.2User Classes and Characteristics2
+138 w:p TOC2 FLD  | 2.3Design and Implementation Constraints2
+139 w:p TOC2 FLD  | 2.4Assumptions and Dependencies2
+140 w:p TOC2 FLD  | 2.5Functional Requirements2
+141 w:p TOC2 FLD  | 2.6Use Case Diagram3
+142 w:p TOC2 FLD  | 2.7Nonfunctional Requirements4
+143 w:p TOC2 FLD  | 2.8Other Requirements4
+144 w:p TOC1 FLD  | Chapter 3.System Design5
+145 w:p TOC2 FLD  | 3.1Application and Data Architecture5
+146 w:p TOC2 FLD  | 3.2Component Interactions and Collaborations5
+147 w:p TOC2 FLD  | 3.3System Architecture5
+148 w:p TOC2 FLD  | 3.4Architecture Evaluation5
+149 w:p TOC2 FLD  | 3.5Component-External Entities Interface5
+150 w:p TOC2 FLD  | 3.6Screenshots/Prototype5
+151 w:p TOC2 FLD  | 3.7Other Design Details6
+152 w:p TOC1 FLD  | Chapter 4.Test Specification and Results7
+153 w:p TOC2 FLD  | 4.1Test Case Specification7
+154 w:p TOC2 FLD  | 4.2Summary of Test Results7
+155 w:p TOC1 FLD  | Chapter 5.Conclusion and Future Work8
+156 w:p TOC2 FLD  | 5.1Project summary8
+157 w:p TOC2 FLD  | 5.2Problems faced and lessons learned8
+158 w:p TOC2 FLD  | 5.3Future work8
+159 w:p TOC1 FLD  | References9
+160 w:p TOC1 FLD  | Appendix AGlossary10
+161 w:p TOC1 FLD  | Appendix BDeployment/Installation Guide10
+162 w:p TOC1 FLD  | Appendix CUser Manual10
+163 w:p TOC1 FLD  | Appendix DStudent Information Sheet10
+164 w:p TOC1 FLD  | Appendix EPlagiarism Free Certificate11
+165 w:p TOC1 FLD  | Appendix FPlagiarism Report11
+166 w:p TOC1 FLD  | 
+167 w:p TOCEntry BR  | Revision History
+168 w:tbl -  | NameDateReason For ChangesVersion
+169 w:p -  | 
+170 w:p -  | 
+171 w:p - SECT  | 
+172 w:p Heading1  | Introduction
+173 w:p Heading2  | Introduction
+174 w:p template  | &lt;You are required to write a brief introduction of your project and
+175 w:p template  | This complete section should be an improved version of the introductio
+176 w:p Heading2  | Objectives
+177 w:p template  | &lt;Objectives are the final results that were to be achieved after th
+178 w:p Heading2  | Problem Statement
+179 w:p template  | &lt;Provide a short description of the software being specified. State
+180 w:p Heading2  | Scope
+181 w:p template  | &lt; Describe the scope of the product that is covered.&gt;
+182 w:p Heading1 BR  | 
+183 w:p Heading1  | Requirements Analysis
+184 w:p Heading2  | Literature Review
+185 w:p template  | &lt;Provide an overview to the projects background knowledge without t
+186 w:p Heading2  | User Classes and Characteristics
+187 w:p template  | &lt;Describe the various user classes that you have identified. Descri
+188 w:p Heading2  | Design and Implementation Constraints
+189 w:p template  | &lt;Describe any items or issues that limit the options available to t
+190 w:p Heading2  | Assumptions and Dependencies
+191 w:p template  | &lt;List any assumed factors (as opposed to known facts) that affect t
+192 w:p Heading2  | Functional Requirements
+193 w:p template  | &lt;All functional requirements are expressed as use-cases. Fill out t
+194 w:p template  | 
+195 w:p - BR  | 
+196 w:p template  | 
+197 w:p Heading3  | Name of Use-Case 1
+198 w:tbl NoSpacing  | IdentifierUC-1Purpose…Priority&lt;Choose one from {High, Medium, Low}&
+199 w:p Caption FLD  | Table 1: UC-1 
+200 w:p requirement  | 
+201 w:p Heading3  | Name of Use-Case 2 (and so on)
+202 w:p Heading2  | Use Case Diagram
+203 w:p -  | &lt;Provide the use case diagram&gt;
+204 w:p - BR  | 
+205 w:p Heading2  | Nonfunctional Requirements
+206 w:p Heading3  | Performance Requirements
+207 w:p template  | &lt;If there are performance requirements for the product under variou
+208 w:p Heading3  | Safety Requirements
+209 w:p template  | &lt;Specify those requirements that are concerned with possible loss, 
+210 w:p Heading3  | Security Requirements
+211 w:p template  | &lt;Specify any requirements regarding security or privacy issues surr
+212 w:p Heading3  | Additional Software Quality Attributes
+213 w:p template  | &lt;Specify any additional quality characteristics for the product tha
+214 w:p Heading2  | Other Requirements
+215 w:p template  | &lt;Define any other requirements not covered elsewhere in the documen
+216 w:p Heading1 BR  | System Design
+217 w:p Heading2  | Application and Data Architecture
+218 w:p template  | &lt; Complete logical or physical model is expected. Diagrams/Tools th
+219 w:p template  | 
+220 w:p Heading2  | Component Interactions and Collaborations
+221 w:p template  | &lt;Provide interactions and collaborations between your system compon
+222 w:p Heading2  | System Architecture 
+223 w:p template  | &lt;Provide the technical architecture of your system. Include a high-
+224 w:p Heading2  | Architecture Evaluation
+225 w:p template  | &lt;Describe the reason(s) behind the decision related to selection of
+226 w:p Heading2  | Component-External Entities Interface
+227 w:p template  | &lt; Express the communication between components of your system and c
+228 w:p Heading2  | Screenshots/Prototype 
+229 w:p Heading3  | Workflow
+230 w:p template  | &lt;Describe complete workflow of your system. Swim-lane diagram may b
+231 w:p Heading3  | Screens
+232 w:p template  | &lt; Include all screenshots of your complete software application’s g
+233 w:p Heading2  | Other Design Details
+234 w:p template  | &lt;Describe all design details not covered in previous sections. Add 
+235 w:p template BR  | 
+236 w:p Heading1  | Test Specification and Results
+237 w:p Heading2  | Test Case Specification
+238 w:p template  | &lt; Fill out the following template for each test case, also add any 
+239 w:p template  | 
+240 w:tbl NoSpacing  | IdentifierTC-1Related requirements(s)&lt;Include use-case identifier(s
+241 w:p Caption  | Table 6.1: TC-1
+242 w:p Heading2  | Summary of Test Results
+243 w:p template  | &lt;Provide in tabular form the defects found in each of your software
+244 w:tbl NoSpacing  | Module NameTest cases runNumber of defects found Number of defects cor
+245 w:p Caption  | Table 6.2: Summary of All Test Results
+246 w:p Heading1  | Conclusion and Future Work
+247 w:p Heading2  | Project summary
+248 w:p -  | &lt;Include a brief summary of how the proposed solution is going to/h
+249 w:p Heading2  | Problems faced and lessons learned
+250 w:p -  | &lt;Provide the details of problems faced during one year of tenure to
+251 w:p Heading2  | Future work
+252 w:p -  | &lt;Provide an overview of the recommendations and Include a future di
+253 w:p -  | 
+254 w:p - BR  | 
+255 w:p Heading1  | References
+256 w:p template  | &lt;List all books, conference papers, journal articles, websites, etc
+257 w:p template  | 
+258 w:p template  | Journals
+259 w:p template  | Author Name/s (Surname, initial), year of publication in-parenthesis, 
+260 w:p template  | 
+261 w:p template  | Books
+262 w:p template  | Author Name/s (Surname, initial), year of publication in-parenthesis, 
+263 w:p template  | 
+264 w:p template  | Reference from Internet
+265 w:p template  | Name of the Author/s (If Known), Title of the topic followed by comple
+266 w:p template BR  | 
+267 w:p Heading1  | Glossary
+268 w:p template  | &lt;Define all the terms necessary to properly interpret the document,
+269 w:p Heading1  | Deployment/Installation Guide
+270 w:p template  | &lt;Provide a list of instructions such that users of your system can 
+271 w:p Heading1  | User Manual
+272 w:p template  | &lt;Provide a manual such that users of your system can use your syste
+273 w:p Heading1  | Student Information Sheet
+274 w:tbl ListParagraph  | Roll NoNameEmail Address (FC College)Frequently Checked Email AddressP
+275 w:p Heading1  | 
+276 w:p - BR  | 
+277 w:p Heading1  | Plagiarism Free Certificate
+278 w:p -  | 
+279 w:p BodyTextIndent  | This is to certify that, I am ________________________ S/D/o _________
+280 w:p -  | Date: ____________ Name of Group Leader: ________________________ Sign
+281 w:p -  | 
+282 w:p -  | Name of Supervisor: _____________________ Co-Supervisor (if any):_____
+283 w:p -  | Designation:    _____________________ Designation:____________________
+284 w:p -  | Signature:   _____________________ Signature:_____________________
+285 w:p -  | 
+286 w:p -  | Senior Project Management Committee Representative: __________________
+287 w:p -  | Signature:                                                            
+288 w:p -  | 
+289 w:p Heading1  | Plagiarism Report 
+290 w:p -  | 
+291 w:sectPr - SECT  | 

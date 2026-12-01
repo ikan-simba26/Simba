@@ -8349,3 +8349,86 @@ after the stations, train and class, and a lapsed sign-in showed nothing at all.
 itself (its cookie and its own "who am I"), not of how the page looks. When the website will not say,
 nothing is assumed and the booking goes on; the refusal at Confirm then opens the sign-in. A look-up
 of train times never asks. Not settled: the 30-minute sign-in limit on a slow booking.
+
+
+## 2026-11-30: the home screen points at the Tested badge instead of claiming the list is tested
+
+Raham asked for this after reading the home screen as a stranger would. The heading said
+"Works on any website. These are tested." next to a list of 31 websites, of which 7 carried
+the Tested badge: the sentence reads as a claim about all 31. It is now "Works on any website.
+The ones marked Tested we have tried." The count line beside it ("31 websites listed · 11
+tested") and the per-site badge are unchanged, so the claim now lives in one place only.
+
+**The badge flags were also stale.** Seven sites carried `tested` since 18 November, though four
+more have since run live start to finish, each on at least one run with the real model:
+Directorate of Passports (dgip.gov.pk, PASS in the packaged app, 39.8 s), Forman Christian College
+(the deadline answered 2 of 2 after the open-address fix), Wikipedia (in the 25 November batch of
+11 of 11), and the course-registration practice copy (to its final screen, 20 November). Flagged
+now: 11 of 31.
+
+**Not flagged, and why.** gov.uk/bank-holidays is in the list and in the demo tasks, but the only
+evidence for it is the 12 November read-only screening and its use as a perception sample — no
+task has been run on it end to end. Rozee stays listed and unflagged: it turns automated browsers
+away, which SIMBA now says honestly, and that is the demo. NADRA, PriceOye and Daraz are not in
+the catalogue at all (they are reached by a typed name or address), so no badge can describe them;
+Daraz's results are a known open failure (BUGS.md D1).
+
+**Alternatives.** Flag only what has three runs behind it, which would take the badge back to the
+bill copy and Dawn and understate the work. Or drop the badge and the claim entirely, which loses
+the one honest signal on the screen. Rejected both: one run with the real model, recorded in
+EVALUATION.md, is what "we have tried" says, and the heading no longer says more than that.
+
+**Cost.** The flags are hand-kept, so they go stale again the next time a site runs live. Nothing
+reads them but the home screen.
+
+## 2026-12-01: the report rebuilt for the system as it now is, and what was decided while doing it
+
+Raham asked for the FYP report to be brought in line with SIMBA as it stands, made less generic,
+with the problem statement and "how it helps" given real weight, with every diagram present and
+explained, and with as little as possible that a plagiarism checker could call borrowed. The
+report of 19 November was 82 pages and 20,851 words; it is now 28,589 words. The source that
+builds it has moved from `.scratch/report/` into `docs/report/src/`, where it is committed, so the
+report can be rebuilt by anyone.
+
+**No secondary advisor.** Raham says there is none. The template's "Secondary Advisor:" line is
+dropped from the cover, and the "Secondary Project Advisor" column on the signature table is left
+without a label rather than inviting a signature from someone who does not exist. *Alternative:*
+leave the column labelled and empty, which reads as an omission. *Cost:* the signature block now
+has one visibly unused column; if the department requires the label, put it back in `build.py`.
+
+**A "Division of Work" page.** The template has no such section, so it is added to the front
+matter using the template's own Acknowledgement heading, which keeps it in the table of contents.
+The split is the one Raham gave: **orchestrator and estimator, M. Raham Wasim; perception, Nahail
+Irfan; the interface, the Electron host and everything else, Aly Mujtaba.** *Flagged:* this is not
+what `CLAUDE.md`'s module table says, which gives the estimator to Nahail. The report follows
+Raham's instruction; the table in `CLAUDE.md` has not been changed, and the two should be made to
+agree before submission. That is Nahail's and Aly's to confirm, not something to settle in a diff.
+
+**Six diagrams added, and every figure explained.** The report had eleven UML diagrams and no data
+flow diagram, which the department's own style expects. Added: a context diagram (level 0), a
+level-1 data flow diagram, a package diagram coloured by owner, a communication diagram, a
+sequence diagram for the language model planner on an unfamiliar website, a sequence diagram for
+teaching and replaying a task, and a figure showing how the two views are layered with the
+measured alternatives beside it. The use case diagram grew from twenty use cases to twenty-four.
+Every figure in Chapter 3 is now followed by "How to read it", "What it shows" and "What to
+notice", so a reader who is not fluent in UML can still follow the design. The generators live in
+`docs/report/src/figs_extra.py`; `figs.py` was changed only to add the four new use cases.
+
+**Test cases renumbered.** Three cases that were specified as planned have been run and are now
+specified as executed: the live look-ups on nine websites (TC-31), the Pakistan Railways booking
+to the payment company (TC-32), and paying through a payment company's frame (TC-33). The planned
+set was renumbered TC-34 to TC-41, and five planned cases were dropped because the work is done
+(the live task set, the Railways booking, the one-gate property test, the W1 investigation, and
+the live confirmation of fixes). *Flagged:* TC-35 and TC-36, the expert review and the user pilot,
+are still not run, and both Chapter 1 and Chapter 5 now say so in plain words rather than
+implying they are scheduled.
+
+**Screens retaken, and a defect in the screenshot harness.** The nine screens in the report were
+from before the ledger redesign of 28-29 November, so the report described one interface and
+showed another. Retaking them found that `tools/screenshots.py` has been capturing the **welcome
+screen for every one of its 22 screens** since the welcome landed: its own build does not set
+`VITE_SIMBA_WELCOME=0`, and each capture uses a fresh browser context with no stored profile, so
+`welcomeOpen` was true every time. Fixed by injecting `window.__simbaWelcome` per screen, and five
+screens the report needs were added (the first-time setup, the plan read back, "Which one?", the
+final screen, and the help-me card step). *Flagged for Aly:* any before/after comparison made with
+that harness since the welcome landed compared two pictures of the welcome screen.
