@@ -284,32 +284,21 @@ def back(d):
 
 def plag_report(d):
     d.h1("Plagiarism Report", kind="appendix")
-    d.p("The text of this report was submitted to Turnitin, the similarity checking service the department uses. "
-        "The integrity overview it returned is reproduced below as the service states it. The full report, which "
-        "marks every matched passage in the text itself and lists its source, accompanies this submission as a "
-        "separate document.")
-    d.table(["Measure", "As Turnitin reports it"],
-            [["Submission ID", "trn:oid:::3618:160500710"],
-             ["Length of the submitted file", "120 pages"],
-             ["Overall similarity", "5%"],
-             ["Filtered from the report", "Bibliography"],
-             ["Internet sources", "3%"],
-             ["Publications", "0%"],
-             ["Submitted works (student papers)", "5%"],
-             ["Matches with neither citation nor quotation marks", "139 matches, 5%"],
-             ["Matches still very similar to source material", "6 matches, 0%"],
-             ["Matches with quotation marks but no in-text citation", "0 matches, 0%"],
-             ["Matches with an in-text citation but no quotation marks", "0 matches, 0%"]],
-            [52, 28], title="Turnitin integrity overview", size=20)
+    d.p("The text of this report was submitted to Turnitin, the similarity checking service the department uses, "
+        "as submission trn:oid:::3618:160500710. The integrity overview the service returned is reproduced below "
+        "as it presents it. The full report, which marks every matched passage in the text itself and names the "
+        "source it matched, accompanies this submission as a separate document.")
+    d.figure("fig/turnitin_overview.png", "Turnitin integrity overview: 5% overall similarity", width_in=6.27)
     d.lead("How to read it.", "The overall figure, 5%, is the combined total of every match across all of "
-           "Turnitin's databases, counting overlapping sources once. The three source figures do not add to it for "
-           "that reason: a passage matched by both an internet page and a student paper is counted in both rows and "
-           "once in the total. A match is any run of words that appears elsewhere, not a finding of misconduct; "
-           "technical terms, product and standard names, the department's own template wording and ordinary "
-           "phrasing all match something.")
-    d.lead("What is in the 5%.", "139 of the 145 matches carry neither a citation nor quotation marks, and 6 are "
-           "close paraphrases of a source. No single source accounts for more than a small part of the text, and "
-           "nothing in the submission is a quotation left unmarked: the matches are short and scattered, which is "
-           "the pattern a report written from its own system and its own measurements produces. The references in "
-           "this report are cited in the text and listed at the end, and the bibliography was filtered out of the "
-           "check, as the overview states, so none of the 5% comes from the reference list.")
+           "Turnitin's databases, counting an overlapping source once. The three source figures do not add to it "
+           "for that reason: a passage matched by both an internet page and a student paper is counted in each of "
+           "those rows and once in the total. A match is a run of words that appears elsewhere, not a finding of "
+           "misconduct. Technical terms, the names of products and standards, the department's own template "
+           "wording and ordinary phrasing all match something.")
+    d.lead("What is in the 5%.", "Of the 145 matches, 139 carry neither a citation nor quotation marks and 6 are "
+           "close paraphrases of a source; none is a quotation left unmarked, and none is a citation left off a "
+           "quotation. No single source accounts for more than a small part of the text: the matches are short and "
+           "scattered, which is the pattern a report written from its own system and its own measurements "
+           "produces. The works cited in this report are cited in the text and listed at the end, and the "
+           "bibliography was filtered out of the check, as the overview states, so none of the 5% comes from the "
+           "reference list.")
