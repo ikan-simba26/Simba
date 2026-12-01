@@ -8399,10 +8399,9 @@ has one visibly unused column; if the department requires the label, put it back
 **A "Division of Work" page.** The template has no such section, so it is added to the front
 matter using the template's own Acknowledgement heading, which keeps it in the table of contents.
 The split is the one Raham gave: **orchestrator and estimator, M. Raham Wasim; perception, Nahail
-Irfan; the interface, the Electron host and everything else, Aly Mujtaba.** *Flagged:* this is not
-what `CLAUDE.md`'s module table says, which gives the estimator to Nahail. The report follows
-Raham's instruction; the table in `CLAUDE.md` has not been changed, and the two should be made to
-agree before submission. That is Nahail's and Aly's to confirm, not something to settle in a diff.
+Irfan; the interface, the Electron host and everything else, Aly Mujtaba.** *Settled the same day:*
+`CLAUDE.md`'s module table had given the estimator to Nahail. Raham says it is his and that the
+question is closed, so the table now reads Raham and the report and the table agree.
 
 **Six diagrams added, and every figure explained.** The report had eleven UML diagrams and no data
 flow diagram, which the department's own style expects. Added: a context diagram (level 0), a

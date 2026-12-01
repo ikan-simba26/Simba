@@ -27,7 +27,7 @@ isn't in the contract.
 | Perception | Nahail | `backend/perception/` | Page reading, element serialization, page-side load features |
 | Orchestrator | Raham | `backend/orchestrator/` | Plan, act, verify, retry, trace replay, LLM interface |
 | Interface | Aly | `frontend/` | Overlay, three detail levels, trust panel, credential vault |
-| Estimator | Nahail | `backend/estimator/` | Fuses page features + user behaviour into a load score |
+| Estimator | Raham | `backend/estimator/` | Fuses page features + user behaviour into a load score |
 
 Anyone may work anywhere. The owner reviews changes to their area.
 
