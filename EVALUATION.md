@@ -10536,3 +10536,75 @@ Commit `c77ff00` on `main` (local). Planner OpenRouter `anthropic/claude-haiku-5
 | readings-price | FAIL, 50.9 s — "Rs.549" (the book above's "You Save") | Checker FAIL, 44.7 s — "The Alchemist (Translation) … Rs.1384", **right for the page**: Readings now lists only the translation; the check still expects the original at Rs.2,065 (flagged, DECISIONS.md) |
 
 One run per task is not a rate. Model cost was not recorded for these runs.
+
+
+## 2026-11-30: the installer rebuilt with the Tested wording, and installed on this machine
+
+`main` at `8a63625` plus the uncommitted copy and catalogue change (the harness banner says
+DIRTY TREE, correctly). On battery at 36-40%, the processor held at **46% of its rated speed**, so
+every time below is a slow-machine time, not a best case.
+
+**Two builds, because the first missed the edit.** The first build's `npm run build` ran before the
+wording change was made, so its overlay carried the old sentence (checked: the old string is in
+that `app.asar`, the new one is not). Rebuilt in full rather than with `--skip-python`, since
+`--skip-python` reuses the staged backend and would have kept the old `data/catalogue.json` with 7
+flags.
+
+| | First build | Second build (installed) |
+|---|---|---|
+| Installer | 200.1 MB (200,103,699 B) | 200.1 MB (200,104,802 B) |
+| Build | 542.2 s | 540.6 s |
+| Bundled-backend smoke | 3.39 s | 3.38 s |
+| Code files, longest path | 56, 156 | 56, 156 |
+| New wording in `app.asar` | no | **yes** |
+| Staged catalogue | 7 of 31 tested | **11 of 31** |
+
+**Tests for the change** (not the full gate): `backend/orchestrator/test_catalogue.py` 41 passed
+(1.2 s); `frontend/test_sites.py -k "any_website_works or badge"` 1 passed (25.0 s), the home
+screen rendered from source against the shipped catalogue; `frontend/test_overflow_guard.py` 4
+passed (33.1 s), which is what says the 20-character-longer line still fits at every window size
+and text level. The 2,201-test backend gate and the full frontend suite were **not** re-run.
+
+**Installed** (`tools/evaluation/installed_app_run.py --runs 1 --keep`, per-user, `/S`):
+
+| | |
+|---|---|
+| Install | **360.5 s** (against 261 s on 13 Nov, on a machine at full speed) |
+| Installed size | 697,298,373 B |
+| Cold start, first launch after installing | **17.6 s** to Connected |
+| Cold start, two later launches | **7.0 s**, **6.4 s** |
+| Greeting answered | 0.08-0.09 s, "Hello. Here's what I can help with." |
+| Second launch while open | ended in 0.36 s, code 0, one backend still running |
+| Host killed | its backend gone 0.16 s later |
+| Left running after each close | none, backend included |
+
+**Two things the run shows that are not about this change.**
+
+1. `profile_existed_before: true` and `welcome_shown: false`. `%APPDATA%\SIMBA` was already on this
+   machine from earlier installs, so **this was not a from-zero first run** and the welcome never
+   appeared. The claim that an install starts with no profile is still untested on a machine that
+   has never had SIMBA.
+2. The installed app's backend logged `ANTHROPIC_API_KEY is not set` and routed by keywords on all
+   three launches. The installed profile holds **no model key**, so website tasks there would say
+   the AI is not set up. The greeting path is all that was exercised.
+
+**Not verified in the installed copy:** the home screen's new sentence and the count of 11. Both
+were checked in the build the installer was packaged from (`app.asar` and
+`stage/backend/app/data/catalogue.json`), not by opening the installed app and reading its screen.
+
+**Corrected the same evening, from what the app actually did.** Point 1 above was wrong. At 19:00
+the harness found `%APPDATA%\SIMBA` present, with `DevToolsActivePort` and
+`logs/backend-console.log` in it (it read both), and recorded `welcome_shown: false`. At about
+19:50 `Copy-Item` into that folder failed with DirectoryNotFoundException — the folder was gone —
+and the installed app, opened straight after, **showed the four first-time setup questions**. So
+the from-zero first run has now been seen on this machine, and the earlier conclusion that an
+install here reuses an existing profile does not hold. **Unexplained:** what removed
+`%APPDATA%\SIMBA` between 19:00 and 19:50. Nothing in this session's commands touched it; the only
+thing that ran in between was one `Start-Process` of the installed `SIMBA.exe`. Worth one look
+before the record is relied on, because it also means the harness's `profile_existed_before` and
+`welcome_shown` described a profile that did not survive.
+
+**The key by file works.** With `.env` copied to `%APPDATA%\SIMBA\.env` (`OPENROUTER_MODEL=`
+`anthropic/claude-haiku-5.5`), the setup's AI question showed OpenRouter already connected and was
+skipped. `SIMBA_ENV_FILE` is therefore enough on its own: the welcome's own saved key is not
+needed.

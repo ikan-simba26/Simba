@@ -54,6 +54,7 @@
     },
     {
       "id": "fccu",
+      "tested": true,
       "notes": "Bachelor's admission deadlines are in the TIMELINE table on the Bachelor's admissions page (Admissions menu, then Bachelor's Programs: /bs-programs/); that page also says which programs are not open this session. Its 'Apply Now' button opens the online application, a two-page form on mysis-fccollege.empower-xl.com: page 1 is the person's details, page 2 the program. Sending the application is a change. Fees are under Admissions, Fee Structure (/tuition-fee/). Some links on the site lead to 'Page not found': go back and use the Admissions menu. On the Admissions page the 'APPLY NOW' buttons only open the program pages, but their words say apply: to read, use the menu link 'Bachelor's Programs' instead.",
       "name": "Forman Christian College",
       "address": "https://www.fccollege.edu.pk/",
@@ -65,6 +66,7 @@
     },
     {
       "id": "passports",
+      "tested": true,
       "notes": "Passport fees and delivery times are in tables on the ordinary passport page (/passport/ordinary-passport.php): 'e-Passport Fee' gives the fee by pages, years valid, normal and urgent; the duration table gives working days. The home page's 'Fee' link opens a picture, not text: use the ordinary passport page instead.",
       "name": "Directorate of Passports",
       "address": "https://dgip.gov.pk/",
@@ -140,6 +142,7 @@
     },
     {
       "id": "wikipedia",
+      "tested": true,
       "notes": "Use the search box at the top. A title with several meanings opens a list of pages: ask which one. An article's infobox on the right gives author, dates and similar facts.",
       "name": "Wikipedia",
       "address": "https://en.wikipedia.org/wiki/Main_Page",
@@ -314,6 +317,7 @@
     },
     {
       "id": "practice-course",
+      "tested": true,
       "name": "Course registration (practice copy)",
       "address": "http://127.0.0.1:5000",
       "genre": "Practice sites",

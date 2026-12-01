@@ -701,3 +701,13 @@ Each test named below failed on the code of 24 Nov before its fix.
   recommended), "loading" is believed for 6 s a coach at most, and if no seat can be chosen by code the
   seat picture is handed to the person ("Tap a free seat"), with the website's "Choose the passenger"
   pressed by code after. What the page held is logged when code cannot choose. **Not yet run live.**
+
+- **B2b — fixed (copy and data), 30 Nov, found by Raham reading the home screen as a stranger:**
+  the heading "Works on any website. These are tested." stood over 31 listed websites of which 7
+  carried the Tested badge, so it claimed more than the project can show. Now "Works on any
+  website. The ones marked Tested we have tried.", with the count line and the per-site badge
+  unchanged. The badge flags were stale too: Passports, Forman Christian College, Wikipedia and
+  the course-registration practice copy have each run live since 18 November and now carry it
+  (11 of 31). gov.uk/bank-holidays deliberately does not: it was screened only, never run as a
+  task. `frontend/test_sites.py` updated to the new sentence; `test_catalogue.py` 41 passed.
+  DECISIONS.md, 2026-11-30.

@@ -104,8 +104,12 @@ export const HOME = {
   pickOneOf: (count: number) => `${count} websites match. Choose one below.`,
   examplePlaceholder: "For example: trains from Lahore to Karachi tomorrow",
   pickSite: "Or pick a website",
-  /** Under the heading (2026-11-18, B2): any address works; the listed ones are tried. */
-  worksAnywhere: "Works on any website. These are tested.",
+  /**
+   * Under the heading (2026-11-18, B2): any address works; some of the listed
+   * ones have been run live. Reworded 2026-11-30: "These are tested." read as
+   * all of them, and 11 of the 31 listed carry the badge.
+   */
+  worksAnywhere: "Works on any website. The ones marked Tested we have tried.",
   /** The count, so nobody has to guess how many websites SIMBA covers. */
   siteCount: (listed: number, tested: number) =>
     `${listed} websites listed · ${tested} tested`,

@@ -688,11 +688,12 @@ def test_a_backend_that_cannot_be_reached_is_said_and_tried_again(
 
 def test_the_home_says_any_website_works_counts_the_list_and_badges_the_tested_ones(
         browser, overlay, backend, offer, pages):  # noqa: F811
-    """B2 (2026-11-18): "Works on any website. These are tested.", the count, and a
-    small badge on each website tried live from start to finish."""
+    """B2 (2026-11-18), reworded 2026-11-30: the heading points at the badge rather
+    than claiming every listed website is tested, plus the count and a small badge on
+    each website tried live from start to finish."""
     page = home(browser, overlay, backend, next(iter(SIZES)), pages)
     line = page.get_by_test_id("works-anywhere").inner_text()
-    assert "Works on any website. These are tested." in line
+    assert "Works on any website. The ones marked Tested we have tried." in line
     tested = [site for site in offer["sites"] if site.get("tested")]
     assert tested, "the shipped list names at least one tested website"
     assert page.get_by_test_id("site-count").inner_text().strip() == (
