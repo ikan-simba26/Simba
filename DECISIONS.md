@@ -8474,3 +8474,20 @@ attempt added the date only, because the academic session is written nowhere in 
 is not a thing to guess on a title page. **Raham gave it the same day: 2022-2026.** The title page
 now carries "Session 2022–2026" above the date, and a third template spacer came out to pay for
 the line. Raham also confirmed "None" as the secondary advisor rather than a name.
+
+**The plagiarism appendix, filled (2026-12-01).** Appendix F had been a boxed placeholder saying
+the department's similarity report would be inserted after submission. Turnitin returned **5%
+overall similarity** on submission `trn:oid:::3618:160500710` (120 pages as the service counts
+them): internet sources 3%, publications 0%, submitted student works 5%, with the bibliography
+filtered out; 139 matches carry neither citation nor quotation marks and 6 are close paraphrases.
+The appendix now carries that overview as a table, with two paragraphs saying how to read it --
+that the overall figure counts overlapping sources once, which is why the three source figures do
+not add to it, and that a match is a run of words found elsewhere rather than a finding of
+misconduct. *Alternative:* paste the service's own overview page in as a picture, which is what
+many reports do. *Why not:* a screenshot of a web page sits badly in a typeset appendix at this
+size, and the full Turnitin report, which marks each passage in place, accompanies the submission
+anyway; the appendix says so. *Unverified and left to Raham:* Turnitin reports the checked file as
+**120 pages** where this build is **113**, so the copy that was checked may be an earlier export --
+worth confirming before the result is quoted anywhere, and worth a re-check if the text has moved
+since. The 5% against student papers is most likely revision 1.0 of this same report, submitted on
+19 November, matching itself; that is a guess and is not written in the appendix.

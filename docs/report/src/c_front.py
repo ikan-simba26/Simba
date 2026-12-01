@@ -133,5 +133,5 @@ REVISIONS = [
      "the language model planner and the taught-routine sequences, view layering) and every figure given a written "
      "reading; price comparison, website settling, the readers, the payment hand-over to a payment company, the "
      "interface redesign and the installed application added to the design and the evaluation; screens retaken; "
-     "test results brought up to date", "2.0"),
+     "test results brought up to date; Turnitin similarity result recorded in the plagiarism appendix", "2.0"),
 ]
