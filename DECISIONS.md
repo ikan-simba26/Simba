@@ -8469,6 +8469,8 @@ four rows are now 18.1 pt apart, which is one line each.
 
 **The date.** "December 2026", centred under the college. Two of the template's blank spacer
 paragraphs came out to make room, because the first attempt pushed the date onto page 2 on its
-own. *Flagged:* the review says "date/session", and this adds the date only. The academic session
-(for example "2022-2026") is not written anywhere in the repository and is not something to guess
-on a title page; one line in `c_front.py` adds it if Raham gives the years.
+own. The review says "date/session", and the first
+attempt added the date only, because the academic session is written nowhere in the repository and
+is not a thing to guess on a title page. **Raham gave it the same day: 2022-2026.** The title page
+now carries "Session 2022–2026" above the date, and a third template spacer came out to pay for
+the line. Raham also confirmed "None" as the secondary advisor rather than a name.

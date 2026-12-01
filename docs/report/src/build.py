@@ -79,9 +79,10 @@ out.append('<w:tbl><w:tblPr><w:tblW w:w="3800" w:type="dxa"/><w:jc w:val="center
            f'<w:tblGrid><w:gridCol w:w="{REG_W}"/><w:gridCol w:w="{NAME_W}"/></w:tblGrid>'
            + "".join(f"<w:tr>{cell(a, REG_W, b, jc='right')}{cell(c, NAME_W, b, jc='left')}</w:tr>"
                      for a, c, b in rows) + "</w:tbl>")
-out += [E(i) for i in range(20, 28)]
+out += [E(i) for i in range(21, 28)]
 # The date the report is submitted, under the college (the advisor's review of
 # 1 December: "missing date/session").
+out.append(cover_line(F.SESSION, 28, after=0))
 out.append(cover_line(F.SUBMITTED, 28, after=0))
 p28 = E(28).replace("Topic of Project ", esc(f"{F.TITLE}: {F.SUBTITLE}"))
 p28 = p28.replace('<w:sz w:val="56"/>', '<w:sz w:val="40"/>')

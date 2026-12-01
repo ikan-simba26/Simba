@@ -8,7 +8,9 @@ ADVISOR = "Ms. Samia Asloob Qureshi"
 # supervised by one advisor, so the second line says so rather than being
 # left off the page (the advisor's review of 1 December asked for it back).
 SECOND_ADVISOR = "None (single-advisor project)"
-# Printed under the college on the title page.
+# Printed under the college on the title page (the advisor's review of
+# 1 December asked for a date or session; Raham gave the session on 1 December).
+SESSION = "Session 2022–2026"
 SUBMITTED = "December 2026"
 
 ABSTRACT = [
