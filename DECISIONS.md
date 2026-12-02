@@ -8495,3 +8495,27 @@ so. *Unverified and left to Raham:* Turnitin reports the checked file as
 worth confirming before the result is quoted anywhere, and worth a re-check if the text has moved
 since. The 5% against student papers is most likely revision 1.0 of this same report, submitted on
 19 November, matching itself; that is a guess and is not written in the appendix.
+
+---
+
+## A Readings order signs in first
+
+**Date:** 2026-12-02 (Raham's request, for the evaluation's "Order The Alchemist" run)
+
+**Decision.** On an order on readings.com.pk, before the first move, SIMBA looks
+for the header's Login; if it shows, SIMBA presses it to open the sign-in
+pop-up and hands the sign-in to the person (the existing help-me step, kind
+`signin`). Once a run. A look-up never asks. Stop or a timeout on that step
+ends the task, as for any sign-in handed over. BUGS.md R44.
+
+**Not asked for, settled here:** (1) the signed-in test is the absence of a
+visible header Login, not a call to Readings' own account API, because the
+signed-in page has not been read: a page that shows no Login is taken as
+signed in, so a wrong guess costs the old guest behaviour, never an extra
+question. (2) The person is not offered "carry on as a guest": the guest
+checkout is what failed (R31, R37). (3) Readings only, not every shop: other
+sites' login markup has not been read.
+
+**Why this.** Signed in, the checkout carries the account's email and
+address, which Readings' ways to pay need, and the cart is the account's, so
+it can be emptied once by hand instead of filling up with each run.

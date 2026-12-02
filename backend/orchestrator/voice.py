@@ -1111,6 +1111,10 @@ HELP_SIGN_IN = ("Please sign in to the website here. I can't see your password. 
 HELP_SIGN_IN_AGAIN = ("The website signed you out, so nothing was booked or paid. Please sign "
                       "in again here. Then I'll go back to your booking with the same choices "
                       "and show you the final check again.")
+#: Readings, before an order (2026-12-02, Raham): signed in, the checkout has
+#: the person's email and address, which its ways to pay need (BUGS.md R31).
+READINGS_SIGN_IN = ("First, please sign in to Readings here, with your email and password. "
+                    "I can't see your password. When you are signed in, I'll find your book.")
 HELP_NEVER_SEEN = "I can't see what you type here, and neither can the AI."
 HELP_DONE = "I've done it"
 HELP_STOP = "Stop"

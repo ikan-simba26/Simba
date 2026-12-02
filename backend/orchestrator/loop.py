@@ -3307,6 +3307,7 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
     #: before a final screen (2026-11-28), by requirement: once each.
     put_right_tried: set[str] = set()
     signins = 0  # sign-ins handed to the person (2026-11-22)
+    readings_asked = False  # Readings' sign-in looked at, once a run (2026-12-02)
     refusals_righted = 0  # refusals the planner was sent to put right (2026-11-28)
     last_press = ""  # the words of the last press that worked (R16)
     seats_tried = False  # Railways' seat taken by code (2026-11-28)
@@ -3446,6 +3447,23 @@ async def carry_out(run: _Run, planner: Planner, task: Task,
         # waited for, not pressed for again (2026-11-25, BUGS.md R16).
         live_doing = (not on_replica(page.url) and task_spec.doing(task.spec, task.goal)
                       and signins < MOST_CHECKS)
+        # Readings signs in first (2026-12-02, Raham): as a guest its checkout
+        # has no email or address, so "Change" refuses to show the ways to pay
+        # (BUGS.md R31), and each guest run leaves books in a guest cart
+        # (R37). Its Login is a hidden pop-up, so the check below never sees a
+        # password box until it is opened. Asked once a run, before anything.
+        if live_doing and not readings_asked and helpme.on_readings(page.url):
+            readings_asked = True
+            if (await helpme.readings_signed_out(page)
+                    and await helpme.open_readings_sign_in(page)):
+                log.info("Readings order, not signed in: its sign-in first")
+                signins += 1
+                handed = await run.hand_over("check", voice.READINGS_SIGN_IN, kind="signin")
+                if handed != "done":
+                    await connection.send("task.failed", TaskFailed(
+                        reason=voice.handed_back(handed), recoverable=True))
+                    return
+                continue
         signing_in = bool(live_doing and helpme.SIGN_IN_PRESS.search(last_press))
         last_press = ""
         if live_doing and (await helpme.wait_for_sign_in(page) if signing_in

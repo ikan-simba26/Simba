@@ -18,6 +18,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Locator, Page
@@ -221,6 +222,53 @@ async def wait_for_sign_in(page: Page, seconds: float = 6.0) -> bool:
         if asyncio.get_running_loop().time() >= deadline:
             return False
         await asyncio.sleep(0.4)
+
+
+#: Readings' own Login (2026-12-02, read from the live page): a link in its
+#: sticky header opens a Bootstrap pop-up, `#loginForm`, holding a form with
+#: an email and a password box. The pop-up is in the page from the start, but
+#: hidden, so a password box never shows until the link is pressed. Copies of
+#: the link inside the other pop-ups (Register, Forgot password) are hidden.
+READINGS_LOGIN = 'a[data-target="#loginForm"]'
+
+
+def on_readings(url: str | None) -> bool:
+    """Whether the page is the live Readings bookshop."""
+    host = (urlsplit(url or "").hostname or "").lower()
+    return host == "readings.com.pk" or host.endswith(".readings.com.pk")
+
+
+async def _readings_login_link(page: Page) -> Locator | None:
+    """The Login link the person can see, or None (signed in, or not found)."""
+    found = page.locator(READINGS_LOGIN).filter(has_text=re.compile(r"\blog ?in\b", re.I))
+    try:
+        for index in range(min(await found.count(), 8)):
+            if await found.nth(index).is_visible():
+                return found.nth(index)
+    except PlaywrightError:
+        return None
+    return None
+
+
+async def readings_signed_out(page: Page) -> bool:
+    """Whether Readings shows its Login in the header: the person is not
+    signed in. A page that will not say is taken as signed in, so nothing is
+    asked that the page does not show."""
+    return await _readings_login_link(page) is not None
+
+
+async def open_readings_sign_in(page: Page) -> bool:
+    """Press Readings' header Login so its sign-in pop-up is open when it is
+    handed to the person. Opening the form only: nothing is typed. True once
+    its password box shows."""
+    link = await _readings_login_link(page)
+    if link is None:
+        return False
+    try:
+        await link.click(timeout=3000)
+    except PlaywrightError:
+        return False
+    return await wait_for_sign_in(page)
 
 
 async def kind_of_page(page: Page) -> str:

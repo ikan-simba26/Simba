@@ -711,3 +711,16 @@ Each test named below failed on the code of 24 Nov before its fix.
   (11 of 31). gov.uk/bank-holidays deliberately does not: it was screened only, never run as a
   task. `frontend/test_sites.py` updated to the new sentence; `test_catalogue.py` 41 passed.
   DECISIONS.md, 2026-11-30.
+
+- **R44 — fixed (code, tests), 2 Dec, Raham's direction before the evaluation: a Readings order signs
+  in first.** Every live Readings order so far ran as a guest: the checkout had no email or address,
+  so "Change" refused to show the ways to pay (R31), and each run left books in the guest cart (R37).
+  The loop already hands any visible password form to the person, but Readings' Login is a Bootstrap
+  pop-up (`#loginForm`) that is in the page from the start, hidden, so no password box ever showed.
+  Now, once a run, on an order (not a look-up) on readings.com.pk, if the header shows its Login,
+  SIMBA presses it (opening the form only, nothing typed) and hands the sign-in to the person:
+  "First, please sign in to Readings here…". Already signed in, nothing is asked.
+  `helpme.on_readings`, `readings_signed_out`, `open_readings_sign_in`; `loop.py`, before the
+  sign-in check. **Proof:** `test_readings_sign_in.py` (3) on a copy of the live markup read on
+  2 Dec. The signed-in header was not seen: a header with no visible Login is taken as signed in.
+  **Not yet run live.** DECISIONS.md, 2026-12-02.
